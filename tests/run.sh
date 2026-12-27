@@ -11,11 +11,12 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-blood lint spark example
+blood lint spark example native
 for engine in native vm; do
   BLOOD_NO_VERDICT_CACHE=1 blood test spark --engine "$engine"
 done
 blood build example.main -o "$work/scalar"
+blood build native.main -o "$work/native"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/bridge/target}"
 cargo build --locked --manifest-path bridge/Cargo.toml
 cp "$CARGO_TARGET_DIR/debug/blood-spark-bridge" "$work/bridge"
@@ -43,6 +44,11 @@ for _ in $(seq 1 60); do
   sleep 1
 done
 if [ "${port:-0}" = 0 ]; then tail -20 server.log; exit 1; fi
+
+./native 127.0.0.1 "$port" spark.app.name >actual
+printf 'spark.app.name\tblood-spark-test\n' >expected
+cmp expected actual
+echo 'Pure Blood grpc.Channel against live Spark Connect, no Rust in the path, passed'
 
 check() {
   ./scalar "$work/bridge" "$port" "$1.sql" >actual
