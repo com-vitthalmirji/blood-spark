@@ -45,3 +45,5 @@ that same one bundle, provided in one place - not because they happen to agree, 
 neither one assembles its own stack. Nothing below `main` chooses a transport, a clock or a
 source of randomness. Swapping what backs `std.sys.Host` - for a test, or a different host
 environment - is a change at the entry point, not a change everywhere `connect` is called.
+`with_client` ([Sessions](./sessions)) needs the same bundle for the same reason - it calls
+`connect` and `Client.close_quiet` itself, it doesn't add a capability of its own.

@@ -45,9 +45,10 @@ val counts = lines
 counts.show()
 ```
 
-And from Blood - `col`, `explode`, `split`, `group_by`, `count`, `order_by` building real
-`UnresolvedAttribute`, `UnresolvedFunction`, `Aggregate` and `Sort` relations, the same
-structured expression tree the Python and Scala clients send, not a SQL string. (Every call
+And from Blood - `values_str`, `col`, `explode`, `split`, `group_by`, `count`, `order_by`
+building real `LocalRelation`, `UnresolvedAttribute`, `UnresolvedFunction`, `Aggregate` and
+`Sort` relations, the same structured expression tree the Python and Scala clients send -
+no SQL string anywhere, not even to seed the three input lines. (Every call
 below is written as `spark.col(...)`, not bare `col(...)`: Blood has no `import`/`use`
 statement and no namespace aliasing, so `spark` - blood-spark's own namespace, not Apache
 Spark itself - has to be spelled out in full every time.)
@@ -56,7 +57,9 @@ Spark itself - has to be spelled out in full every time.)
 
 That's the whole transformation from `examples/word_count/main.blood`, a standalone
 program against the `spark` library with no `bspark` CLI in the path - the shape a
-caller's own project looks like after depending on `spark` directly:
+caller's own project looks like after depending on `spark` directly. `with_client` opens
+the session, runs the closure, and closes it either way - connect and close are no longer
+something every caller hand-writes and has to remember on every exit path:
 
 ```sh
 blood build word_count.main -o /tmp/word_count
@@ -80,6 +83,13 @@ and runs this program, the PySpark client and the Scala Spark Connect client aga
 live Spark Connect server on every change, and checks that every one's output matches.
 
 ## The building blocks
+
+`values_str` sends the input itself as a real `spark.connect.LocalRelation` - an Arrow IPC
+stream (schema plus one record batch) this package encodes with `pkg/arrow`'s own
+`StringBuilder` and `write_stream`, the exact wire shape Spark's own `createDataFrame`
+sends. Nothing about the three input lines goes through SQL, not even as a `VALUES` clause:
+
+<<< @/../spark/relation.blood#values{blood}
 
 `Expr` wraps a real `spark.connect.Expression`. `col` builds an `UnresolvedAttribute`;
 `.alias` builds an `Alias`; `.desc`/`.asc` build a `SortOrder` for `order_by`; `lit_str` and
