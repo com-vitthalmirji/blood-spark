@@ -1,0 +1,15 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200" role="img" aria-label="blood-spark">
+<title>blood-spark</title>
+<circle cx="100" cy="100" r="90" fill="#101116"/>
+<circle cx="100" cy="100" r="77" fill="white"/>
+<circle cx="100" cy="100" r="69" fill="#101116"/>
+<circle cx="176.7" cy="131.8" r="7" fill="white"/>
+<circle cx="131.8" cy="176.7" r="7" fill="white"/>
+<circle cx="68.2" cy="176.7" r="7" fill="white"/>
+<circle cx="23.3" cy="131.8" r="7" fill="white"/>
+<circle cx="23.3" cy="68.2" r="7" fill="white"/>
+<circle cx="68.2" cy="23.3" r="7" fill="white"/>
+<circle cx="131.8" cy="23.3" r="7" fill="white"/>
+<circle cx="176.7" cy="68.2" r="7" fill="white"/>
+<path d="M100,56 C141.8,93.4 135.2,133.0 100,144 C64.8,133.0 58.2,93.4 100,56 Z" fill="#ed1525"/>
+</svg>
