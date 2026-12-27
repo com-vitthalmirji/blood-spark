@@ -1,11 +1,26 @@
 namespace example
 
+priv fn display(amount: Option<i64>) -> str {
+    match amount { .Some(n) => "$n", .None => "NULL" }
+}
+
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         try {
             if std.sys.Env.arg(0) is .Some(bridge) && std.sys.Env.arg(1) is .Some(port) &&
                std.sys.Env.arg(2) is .Some(file) {
                 let client = spark.Local { bridge, port: std.num.parse_u16(port)? }
+                if file == "--changes" {
+                    if std.sys.Env.arg(3) is .Some(path) && std.sys.Env.arg(4) is .None {
+                        let changes = spark.changes(client, std.sys.Fs.read_text(path)?)?
+                        for row in changes {
+                            std.sys.Stdio.write_out("${row.id}\t${display(row.expected)}\t${display(row.actual)}\n")?
+                        }
+                        return 0u8
+                    }
+                    std.sys.Stdio.eprintln("expected one change query file")
+                    return 2u8
+                }
                 let queries: Vec<str> = Vec.new()
                 queries.push(std.sys.Fs.read_text(file)?)
                 while std.sys.Env.arg(queries.len() + 2) is .Some(next) {
