@@ -11,16 +11,12 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-blood lint spark example native
+blood lint native
 for engine in native vm; do
-  BLOOD_NO_VERDICT_CACHE=1 blood test spark --engine "$engine"
+  BLOOD_NO_VERDICT_CACHE=1 blood test native --engine "$engine"
 done
-blood build example.main -o "$work/scalar"
 blood build native.main -o "$work/native"
-export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/bridge/target}"
-cargo build --locked --manifest-path bridge/Cargo.toml
-cp "$CARGO_TARGET_DIR/debug/blood-spark-bridge" "$work/bridge"
-cp tests/Reference.scala examples/changes.sql examples/payout.sql examples/frame.sql "$work/"
+cp tests/Reference.scala fixtures/changes.sql fixtures/payout.sql fixtures/frame.sql "$work/"
 mvn -B -f tests/pom.xml dependency:copy-dependencies -DoutputDirectory="$work/jars" >"$work/mvn.log" || {
   tail -20 "$work/mvn.log"
   exit 1
@@ -45,121 +41,95 @@ for _ in $(seq 1 60); do
 done
 if [ "${port:-0}" = 0 ]; then tail -20 server.log; exit 1; fi
 
-./native 127.0.0.1 "$port" spark.app.name >actual
-printf 'spark.app.name\tblood-spark-test\n' >expected
-cmp expected actual
-echo 'Pure Blood grpc.Channel against live Spark Connect, no Rust in the path, passed'
-
-./native 127.0.0.1 "$port" --sql 'SELECT sum(id) AS total FROM range(10)' >actual
-printf '45\n' >expected
-cmp expected actual
-./native 127.0.0.1 "$port" --relation frame.sql >actual
-sort actual >sorted
-printf 'txn_A\t1200\t1300\t1200.0\tfalse\ntxn_B\t-200\t-300\t-200.0\ttrue\n' | sort >expected
-cmp expected sorted
-echo 'ExecutePlan, Arrow decode and a real Project/Filter/Limit relation tree, no Rust, passed'
-
-check() {
-  ./scalar "$work/bridge" "$port" "$1.sql" >actual
-  cmp "$1.sql.expected" actual
-  grep -Fx "$2" actual
-}
-check total 45
-changes() {
-  ./scalar "$work/bridge" "$port" --changes "$1"
-}
-changes changes.sql >actual
-cmp changes.sql.expected actual
-printf 'txn_A\t1200\t1300\ntxn_B\t-200\t-300\n' >expected
-cmp expected actual
-echo 'SELECT "missing" AS id, CAST(NULL AS BIGINT) AS expected, 0L AS actual' >rows.sql
-changes rows.sql >actual
-printf 'missing\tNULL\t0\n' >expected
-cmp expected actual
-echo 'SELECT CAST(id AS STRING) AS id, id AS expected, id AS actual FROM range(100)' >rows.sql
-changes rows.sql >actual
-test "$(wc -l <actual)" -eq 100
-sed 's/range(100)/range(0)/' rows.sql >empty.sql
-changes empty.sql >actual
-test ! -s actual
-refuse_rows() {
-  echo "$1" >bad.sql
-  status=0
-  changes bad.sql >out 2>err || status=$?
-  test "$status" = 1
-  test ! -s out
-  grep -Fq "$2" err || { cat err; exit 1; }
-}
-refuse_rows "SELECT 'A' AS id, 0L AS actual, 1L AS expected WHERE false" 'expected id STRING'
-refuse_rows "SELECT 'A' AS id, 0 AS expected, 1L AS actual" 'expected id STRING'
-refuse_rows "SELECT repeat('x',129) AS id, 0L AS expected, 1L AS actual" 'oversized id'
-refuse_rows "SELECT 'A' AS id, 0L AS expected, 1L AS actual FROM range(101)" 'more than 100'
-refuse_rows "SELECT repeat('x',128) AS id, 9223372036854775807L AS expected, 9223372036854775807L AS actual FROM range(100)" '16384 bytes'
-echo 'Typed rows, nulls, schema and result bounds passed'
-
-./scalar "$work/bridge" "$port" --frame frame.sql >actual
-sort actual >sorted
-printf 'txn_A\t1200\t1300\t1200.0\tfalse\ntxn_B\t-200\t-300\t-200.0\ttrue\n' | sort >expected
-cmp expected sorted
-echo 'Composable select, filter and limit over a typed Spark grid passed'
-
-check payout 2
-check match 0
-check gap 3
-echo 'SELECT CAST(NULL AS BIGINT)' >null.sql
-echo NULL >null.sql.expected
-check null NULL
-for sql in 'SELECT 1 WHERE false' 'SELECT * FROM range(2)' 'SELECT 1,2' "SELECT 'x'" \
-           'SELECT no_such_field' 'DROP TABLE example' 'SELECT 1; SELECT 2'; do
-  echo "$sql" >bad.sql
-  status=0
-  ./scalar "$work/bridge" "$port" bad.sql >out 2>err || status=$?
-  test "$status" = 1
-  test ! -s out
-  grep -q 'query failed' err
-done
-
 # Observe the session IDs on the server independently of the client.
 session_ids() {
   sed -n 's/.*SessionHolder: .*sessionId: \([^ ]*\).*/\1/p' server.log | sort -u
 }
-session_ids >prior
-./scalar "$work/bridge" "$port" total.sql null.sql payout.sql match.sql >actual
-cat total.sql.expected null.sql.expected payout.sql.expected match.sql.expected >expected
+one_fresh_session() {
+  session_ids >after
+  comm -13 "$1" after >fresh
+  test "$(wc -l <fresh)" -eq 1
+  grep 'SessionHolder: Closing session' server.log | grep -Fq "$(cat fresh)"
+  session_ids >"$1"
+}
+
+session_ids >seen
+./native 127.0.0.1 "$port" spark.app.name >actual
+printf 'spark.app.name\tblood-spark-test\n' >expected
 cmp expected actual
-session_ids >after
-comm -13 prior after >fresh
-test "$(wc -l <fresh)" -eq 1
-grep 'SessionHolder: Closing session' server.log | grep -Fq "$(cat fresh)"
+one_fresh_session seen
+echo 'Config/Get over a pure Blood grpc.Channel, with a clean session release, passed'
 
-echo 'SELECT missing_column' >broken.sql
+./native 127.0.0.1 "$port" --sql 'SELECT sum(id) AS total FROM range(10)' >actual
+printf '45\n' >expected
+cmp expected actual
+one_fresh_session seen
+
+./native 127.0.0.1 "$port" --relation frame.sql >actual
+sort actual >sorted
+printf 'txn_A\t1200\t1300\t1200.0\tfalse\ntxn_B\t-200\t-300\t-200.0\ttrue\n' | sort >expected
+cmp expected sorted
+one_fresh_session seen
+echo 'ExecutePlan, Arrow decode and a real Project/Filter/Limit relation tree, no Rust, passed'
+
+scalar() {
+  ./native 127.0.0.1 "$port" --scalar "$(cat "$1.sql")"
+}
+check() {
+  scalar "$1" >actual
+  grep -Fx "$2" actual
+  one_fresh_session seen
+}
+check total 45
+check payout 2
+check match 0
+check gap 3
+echo 'SELECT CAST(NULL AS BIGINT)' >null.sql
+check null NULL
+echo 'Typed scalar reads, nulls and payout reconciliation over the real relation tree passed'
+
+refuse() {
+  status=0
+  ./native 127.0.0.1 "$port" --scalar "$1" >out 2>err || status=$?
+  test "$status" = 1
+  test ! -s out
+  grep -q "$2" err || { cat err; exit 1; }
+  one_fresh_session seen
+}
+# A query rejected before it reaches the server (no SELECT prefix) opens no session.
+refuse_local() {
+  status=0
+  ./native 127.0.0.1 "$port" --scalar "$1" >out 2>err || status=$?
+  test "$status" = 1
+  test ! -s out
+  grep -q "$2" err || { cat err; exit 1; }
+}
+refuse 'SELECT 1 WHERE false' 'expected exactly one row and one column'
+refuse 'SELECT * FROM range(2)' 'expected exactly one row and one column'
+refuse 'SELECT 1,2' 'expected exactly one row and one column'
+refuse "SELECT 'x'" 'expected an integer'
+refuse 'SELECT no_such_field' 'UNRESOLVED_COLUMN'
+refuse_local 'DROP TABLE example' 'expected a trusted SELECT'
+refuse 'SELECT 1; SELECT 2' 'PARSE_SYNTAX_ERROR'
+echo 'Refusals for malformed, non-scalar and non-SELECT queries passed'
+
 status=0
-./scalar "$work/bridge" "$port" total.sql broken.sql match.sql >out 2>err || status=$?
+./native 127.0.0.1 "$port" --sql 'SELECT id FROM range(150)' >out 2>err || status=$?
 test "$status" = 1
 test ! -s out
-grep -q 'query 2:' err
-session_ids >failed
-comm -13 after failed >fresh
-test "$(wc -l <fresh)" -eq 1
-grep 'SessionHolder: Closing session' server.log | grep -Fq "$(cat fresh)"
-echo 'Shared session, independent calls and cleanup after failure passed'
+grep -q 'more than 100 rows' err
+one_fresh_session seen
+echo 'Row bound enforced on an oversized result passed'
 
-./scalar "$work/bridge" "$port" --next total.sql >actual
-grep -Fx 46 actual
-session_ids >interactive
-comm -13 failed interactive >fresh
-test "$(wc -l <fresh)" -eq 1
-grep 'SessionHolder: Closing session' server.log | grep -Fq "$(cat fresh)"
-status=0
-./scalar "$work/bridge" "$port" --next broken.sql >out 2>err || status=$?
-test "$status" = 1
-test ! -s out
-grep -q 'session read failed' err
+./native 127.0.0.1 "$port" --dependent "$(cat total.sql)" >actual
+printf '46\n' >expected
+cmp expected actual
+one_fresh_session seen
+echo 'A dependent query stayed in one session with no subprocess passed'
 
 # Interrupt a real job after the server starts a new task.
 before=$(grep -c 'TaskSetManager: Starting task' server.log)
-echo 'SELECT CAST(sum(sin(id)) AS BIGINT) FROM range(10000000000)' >long.sql
-./scalar "$work/bridge" "$port" long.sql >out 2>err &
+./native 127.0.0.1 "$port" --sql 'SELECT CAST(sum(sin(id)) AS BIGINT) FROM range(10000000000)' >out 2>err &
 client=$!
 for _ in $(seq 1 15); do
   if [ "$(grep -c 'TaskSetManager: Starting task' server.log)" -gt "$before" ]; then break; fi
@@ -173,5 +143,5 @@ status=0
 wait "$client" || status=$?
 test "$status" = 1
 test ! -s out
-grep -q 'query failed' err
-echo 'Spark results, refusals and interrupted query passed'
+grep -q 'request failed' err
+echo 'Interrupted query over a lost connection passed'

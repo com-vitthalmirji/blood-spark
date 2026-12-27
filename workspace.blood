@@ -1,5 +1,5 @@
 Workspace {
-    members: ["spark", "examples", "native"]
+    members: ["native"]
     grants: [
         Grant { via: ["grpc", "http"], caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Grant { via: ["grpc", "http", "schedule"], caps: [.Clock] }

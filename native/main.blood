@@ -42,7 +42,7 @@ priv fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigRespon
     let keys: Vec<str> = Vec.new()
     keys.push(key.clone())
     let request = spark.connect.ConfigRequest {
-        session_id: session_id,
+        session_id: session_id.clone(),
         client_observed_server_side_session_id: .None,
         user_context: .Some(spark.connect.UserContext {
             user_id: "blood-spark",
@@ -57,11 +57,24 @@ priv fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigRespon
         client_type: .None,
         unknown: proto.UnknownFields.empty(),
     }
-    try {
-        let r = spark.connect.SparkConnectServiceClient.config(mut client, request)?
-        spark.connect.SparkConnectServiceClient.close(move client)
-        r
-    } catch { status => { spark.connect.SparkConnectServiceClient.close(move client); fail Failure.Query(status.message) } }
+    let result: Result<spark.connect.ConfigResponse, Failure> = try {
+        .Ok(spark.connect.SparkConnectServiceClient.config(mut client, request)?)
+    } catch { status => .Err(Failure.Query(status.message)) }
+    let release = spark.connect.ReleaseSessionRequest {
+        session_id: session_id.clone(),
+        user_context: .Some(spark.connect.UserContext {
+            user_id: "blood-spark",
+            user_name: "",
+            extensions: Vec.new(),
+            unknown: proto.UnknownFields.empty(),
+        }),
+        client_type: .None,
+        allow_reconnect: false,
+        unknown: proto.UnknownFields.empty(),
+    }
+    let _ = spark.connect.SparkConnectServiceClient.release_session(mut client, release) ?? spark.connect.ReleaseSessionResponse {}
+    spark.connect.SparkConnectServiceClient.close(move client)
+    match result { .Err(reason) => fail reason, .Ok(response) => response }
 }
 
 pub fn main() -> u8 {
@@ -69,12 +82,47 @@ pub fn main() -> u8 {
         try {
             if std.sys.Env.arg(0) is .Some(host) && std.sys.Env.arg(1) is .Some(port_text) && std.sys.Env.arg(2) is .Some(key) {
                 let port = std.num.parse_u16(port_text) catch { _ => fail Failure.Query("expected a local port") }
+                if key == "--scalar" && std.sys.Env.arg(3) is .Some(sql) && std.sys.Env.arg(4) is .None {
+                    let client = connect(host, port)?
+                    let result: Result<Option<i64>, Failure> = try { .Ok(scalar(sql.clone(), mut client)?) } catch { e => .Err(e) }
+                    client.close() ?? ()
+                    match result {
+                        .Err(reason) => fail reason,
+                        .Ok(value) => {
+                            match value {
+                                .Some(n) => std.sys.Stdio.write_out("$n\n")?,
+                                .None => std.sys.Stdio.write_out("NULL\n")?,
+                            }
+                            return 0u8
+                        },
+                    }
+                }
+                if key == "--dependent" && std.sys.Env.arg(3) is .Some(sql) && std.sys.Env.arg(4) is .None {
+                    let client = connect(host, port)?
+                    let result: Result<i64, Failure> = try {
+                        match scalar(sql.clone(), mut client)? {
+                            .Some(n) => match scalar("SELECT CAST($n AS BIGINT) + 1", mut client)? {
+                                .Some(next) => .Ok(next),
+                                .None => .Err(Failure.Query("expected numeric result")),
+                            },
+                            .None => .Err(Failure.Query("expected numeric result")),
+                        }
+                    } catch { e => .Err(e) }
+                    client.close() ?? ()
+                    match result {
+                        .Err(reason) => fail reason,
+                        .Ok(value) => {
+                            std.sys.Stdio.write_out("$value\n")?
+                            return 0u8
+                        },
+                    }
+                }
                 if key == "--sql" && std.sys.Env.arg(3) is .Some(sql) && std.sys.Env.arg(4) is .None {
                     let client = connect(host, port)?
                     let result: Result<Vec<Vec<Cell>>, Failure> = try {
                         .Ok(query(sql.clone())?.collect(mut client)?)
                     } catch { e => .Err(e) }
-                    client.close()
+                    client.close() ?? ()
                     match result {
                         .Err(reason) => fail reason,
                         .Ok(rows) => { print_rows(rows)?; return 0u8 },
@@ -85,12 +133,12 @@ pub fn main() -> u8 {
                     let client = connect(host, port)?
                     let result: Result<Vec<Vec<Cell>>, Failure> = try {
                         .Ok(query(base)?
-                            .filter("approvals <> 1 OR items <> 1 OR NOT (expected <=> actual)")?
-                            .select(["id", "expected", "actual", "CAST(expected AS DOUBLE) AS expected_amount", "actual < 0 AS actual_negative"])?
+                            .filter("approvals <> 1 OR items <> 1 OR NOT (expected <=> actual)")
+                            .select(["id", "expected", "actual", "CAST(expected AS DOUBLE) AS expected_amount", "actual < 0 AS actual_negative"])
                             .limit(100u32)
                             .collect(mut client)?)
                     } catch { e => .Err(e) }
-                    client.close()
+                    client.close() ?? ()
                     match result {
                         .Err(reason) => fail reason,
                         .Ok(rows) => { print_rows(rows)?; return 0u8 },
