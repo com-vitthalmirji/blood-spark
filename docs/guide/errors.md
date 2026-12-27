@@ -1,22 +1,39 @@
 # Errors and scope
 
-Every failure surfaces as `native.Failure.Query(message)`, whichever side rejected the
-request. A query that doesn't start with `SELECT` is rejected before it ever reaches
-Spark; a query Spark itself rejects comes back with Spark's own analysis or parse error as
-the message, not a generic wrapper, because it propagates straight through the gRPC
-status. The two look the same from a caller's side: one `Failure.Query` to match on.
+## The problem with one error type per cause
+
+A client that talks to both a local pre-flight check and a remote server has at least two
+places a query can go wrong: rejected before it leaves the process, or rejected by Spark
+itself. The obvious shape for that is one error type per cause - a local validation error
+distinct from a parse error distinct from an analysis error - which means every caller has
+to match on all of them to handle "this query failed" as one case.
+
+## One failure, wherever it comes from
+
+Every failure here surfaces as `native.Failure.Query(message)`, whichever side rejected the
+request. A query that doesn't start with `SELECT` is rejected before it ever reaches Spark;
+a query Spark itself rejects comes back with Spark's own analysis or parse error as the
+message, not a generic wrapper, because it propagates straight through the gRPC status. The
+two look the same from a caller's side: one `Failure.Query` to match on.
 
 An interrupted connection, such as the server disappearing mid-query, fails the same way
 rather than hanging. `tests/run.sh` checks this directly: it kills the test server while a
 long query is running and asserts the client fails within the test's own timeout, not
 because of any special handling on the client's part.
 
+## What this proves
+
+A caller never needs to ask which side rejected a query to decide whether it failed - there
+is exactly one case to match. What it does need to do itself is read `message`, since that's
+where the distinction between "not a SELECT" and "Spark's own parse error" actually lives.
+
 ## Trust model
 
-Queries are trusted; nothing here sanitizes SQL beyond requiring it to start with
-`SELECT`. Enforce permissions at the server. The examples in this repository run over
-local plaintext without authentication; `grpc.ChannelConfig` separately supports `use_ssl`
-and a bearer token for a remote cluster, neither of which is exercised yet.
+Queries are trusted; nothing here sanitizes SQL beyond requiring it to start with `SELECT`.
+Enforce permissions at the server. The examples in this repository run over local plaintext
+without authentication, using the cleartext channel config described in
+[Configuration](./configuration); reaching an authenticated or TLS-terminated cluster means
+changing `connect` to use `ChannelConfig.tls`, which this repository doesn't exercise yet.
 
 ## What's built and what's schema
 
