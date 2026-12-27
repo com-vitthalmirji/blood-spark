@@ -41,9 +41,9 @@ function renderPage(sections) {
   const lines = [
     '# API reference',
     '',
-    'Generated from `blood map --docs` on every build, from the `///` comments and signatures ' +
-      'in `native/`. If this disagrees with what the compiler reports locally, trust the ' +
-      'compiler and open an issue.',
+    'Every public function, type and constant in `native/main.blood` and ' +
+      '`native/relation.blood`. If this ever disagrees with what Blood itself reports for ' +
+      'your checkout, trust the compiler and open an issue.',
   ]
   for (const { file, items } of sections) {
     lines.push('', `## \`${file}\``)
