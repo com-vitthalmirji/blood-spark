@@ -31,6 +31,9 @@ features:
     details: The API reference is generated from live compiler output on every build. The guide's code samples are excerpts of the same source the test suite runs against a real Spark Connect server.
 ---
 
+> [!WARNING]
+> Pre-alpha, written against Blood 0.0.25, with no compatibility promise until 1.0.0. See the [roadmap](/project/roadmap).
+
 ## A plan is a calculation, running it is not
 
 `query`, `select`, `filter` and `limit` only build a tree. No `needs` clause, nothing reaches the
