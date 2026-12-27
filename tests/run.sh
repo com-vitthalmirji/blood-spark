@@ -19,7 +19,7 @@ blood build example.main -o "$work/scalar"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/bridge/target}"
 cargo build --locked --manifest-path bridge/Cargo.toml
 cp "$CARGO_TARGET_DIR/debug/blood-spark-bridge" "$work/bridge"
-cp tests/Reference.scala examples/changes.sql examples/payout.sql "$work/"
+cp tests/Reference.scala examples/changes.sql examples/payout.sql examples/frame.sql "$work/"
 mvn -B -f tests/pom.xml dependency:copy-dependencies -DoutputDirectory="$work/jars" >"$work/mvn.log" || {
   tail -20 "$work/mvn.log"
   exit 1
@@ -81,6 +81,12 @@ refuse_rows "SELECT repeat('x',129) AS id, 0L AS expected, 1L AS actual" 'oversi
 refuse_rows "SELECT 'A' AS id, 0L AS expected, 1L AS actual FROM range(101)" 'more than 100'
 refuse_rows "SELECT repeat('x',128) AS id, 9223372036854775807L AS expected, 9223372036854775807L AS actual FROM range(100)" '16384 bytes'
 echo 'Typed rows, nulls, schema and result bounds passed'
+
+./scalar "$work/bridge" "$port" --frame frame.sql >actual
+sort actual >sorted
+printf 'txn_A\t1200\t1300\t1200.0\tfalse\ntxn_B\t-200\t-300\t-200.0\ttrue\n' | sort >expected
+cmp expected sorted
+echo 'Composable select, filter and limit over a typed Spark grid passed'
 
 check payout 2
 check match 0

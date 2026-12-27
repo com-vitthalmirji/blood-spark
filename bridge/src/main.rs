@@ -1,19 +1,26 @@
 mod changes;
+mod frame;
 use spark_connect::SparkSession;
 use std::io::{self, BufRead, Write};
 use std::{env, process::ExitCode, sync::mpsc, thread, time::Duration};
 
 type Error = Box<dyn std::error::Error>;
 
+enum Kind {
+    Scalars,
+    Changes,
+    Frame,
+}
+
 /// Return results only after every query and session release succeed.
-fn session(port: u16, queries: &[String], rows: bool) -> Result<String, Error> {
+fn session(port: u16, queries: &[String], kind: Kind) -> Result<String, Error> {
     let spark = SparkSession::builder()
         .remote(&format!("sc://127.0.0.1:{port}"))
         .get_or_create()?;
-    let result = if rows {
-        changes::read(&spark, &queries[0])
-    } else {
-        queries
+    let result = match kind {
+        Kind::Changes => changes::read(&spark, &queries[0]),
+        Kind::Frame => frame::read(&spark, &queries[0]),
+        Kind::Scalars => queries
             .iter()
             .enumerate()
             .map(|(i, sql)| {
@@ -22,7 +29,7 @@ fn session(port: u16, queries: &[String], rows: bool) -> Result<String, Error> {
                     .map_err(|e| Error::from(format!("query {}: {e}", i + 1)))
             })
             .collect::<Result<Vec<_>, _>>()
-            .map(|parts| parts.join("\n"))
+            .map(|parts| parts.join("\n")),
     };
     let stopped = spark.stop();
     let values = result?;
@@ -90,15 +97,23 @@ fn run() -> Result<String, String> {
         stopped.map_err(|e| e.to_string())?;
         return Ok(String::new());
     }
-    let rows = args.next_if(|s| s == "--changes").is_some();
+    let kind = if args.next_if(|s| s == "--changes").is_some() {
+        Kind::Changes
+    } else if args.next_if(|s| s == "--frame").is_some() {
+        Kind::Frame
+    } else {
+        Kind::Scalars
+    };
     let queries: Vec<_> = args.collect();
-    if rows && queries.len() != 1 {
-        return Err("expected one change query".into());
+    if !matches!(kind, Kind::Scalars) && queries.len() != 1 {
+        return Err("expected exactly one query".into());
     }
     if queries.is_empty() {
         return Err("expected SQL".into());
     }
     // Guard against mistakes before opening a session. Permissions belong on the server.
+    // A frame plan is one trusted SELECT on line 1 followed by op lines; this rejects a
+    // semicolon anywhere in the plan and requires the base query to start with SELECT.
     for (i, sql) in queries.iter().enumerate() {
         if !valid(sql) {
             return Err(format!(
@@ -109,7 +124,7 @@ fn run() -> Result<String, String> {
     }
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        let _ = tx.send(session(port, &queries, rows).map_err(|e| e.to_string()));
+        let _ = tx.send(session(port, &queries, kind).map_err(|e| e.to_string()));
     });
     rx.recv_timeout(Duration::from_secs(30))
         .map_err(|e| e.to_string())?

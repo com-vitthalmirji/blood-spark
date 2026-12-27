@@ -136,8 +136,9 @@ Other version combinations and broader protocol compatibility are unverified.
 The harness opens java.nio for Arrow on JDK 21 and includes Spark MLlib
 because this server loaded its Connect helper during session cleanup.
 
-The experiment covers scalar reads and bounded comparisons. It does not expose DataFrames,
-run Blood computations on executors or establish a performance advantage.
+The experiment covers scalar reads, bounded comparisons and a small composable
+read over an arbitrary typed grid (below). It does not run Blood computations
+on executors or establish a performance advantage.
 
 ## Find the changed transactions
 
@@ -168,3 +169,44 @@ The bridge decodes their columns and sends typed values as delimited text
 to Blood. These limits bound accepted data. They do not cap total Arrow
 allocation, network traffic, error messages, Spark computation or process
 memory. Schema analysis and execution are separate calls. Use stable inputs.
+
+## Compose a bounded read over any typed grid
+
+`spark.frame(base)?` starts a lazy, bounded plan from one trusted SELECT.
+Nothing runs on Spark until `collect`. Compose it with `select`, `filter`
+and `limit`, in any order, before collecting:
+
+```blood
+let rows = spark.frame(base)?
+    .filter("approvals <> 1 OR items <> 1 OR NOT (expected <=> actual)")?
+    .select(["id", "expected", "actual"])?
+    .limit(100u32)
+    .collect(client)?
+for row in rows {
+    match row[0] { .Str(id) => ..., _ => ... }
+}
+```
+
+Unlike `scalar` and `changes`, which each assume one fixed schema, `collect`
+accepts any schema of 1 to 64 columns typed `LONG`, `DOUBLE`, `STRING` or
+`BOOLEAN`, and returns `Vec<Vec<spark.Cell>>` in column order. `select`
+replaces the column list each time it is called, matching `selectExpr`
+semantics; there is no column-add form yet. `filter` takes one boolean SQL
+expression. `limit` is a soft cap: `collect` always bounds the result at 100
+rows and 16384 bytes regardless, the same budget `changes` uses, and fails
+the whole call rather than return a partial grid. There is no `order_by`;
+sort in the query that supplies `base`, or treat row order as unspecified.
+
+The [frame example](examples/main.blood) rebuilds the same payout
+discrepancy as `changes`, adding a derived double and boolean column to
+show every supported type end to end.
+
+```sh
+./bridge/target/scalar "$PWD/bridge/target/debug/blood-spark-bridge" 15002 --frame examples/frame.sql
+```
+
+`base` is still one trusted line, checked the same way as any scalar query.
+The wire format is a header (`ncols`, a tab-separated type-code line, then
+`nrows`) followed by one tab-separated line per row. A lone NUL byte in a
+field means null; every other field is a literal for its column's type.
+String cells may not contain a tab, newline, carriage return or NUL.
