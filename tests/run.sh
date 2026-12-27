@@ -123,6 +123,18 @@ test "$(wc -l <fresh)" -eq 1
 grep 'SessionHolder: Closing session' server.log | grep -Fq "$(cat fresh)"
 echo 'Shared session, independent calls and cleanup after failure passed'
 
+./scalar "$work/bridge" "$port" --next total.sql >actual
+grep -Fx 46 actual
+session_ids >interactive
+comm -13 failed interactive >fresh
+test "$(wc -l <fresh)" -eq 1
+grep 'SessionHolder: Closing session' server.log | grep -Fq "$(cat fresh)"
+status=0
+./scalar "$work/bridge" "$port" --next broken.sql >out 2>err || status=$?
+test "$status" = 1
+test ! -s out
+grep -q 'session read failed' err
+
 # Interrupt a real job after the server starts a new task.
 before=$(grep -c 'TaskSetManager: Starting task' server.log)
 echo 'SELECT CAST(sum(sin(id)) AS BIGINT) FROM range(10000000000)' >long.sql

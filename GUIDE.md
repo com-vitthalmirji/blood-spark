@@ -63,6 +63,32 @@ workers and idle sessions between calls, but cannot preserve interactive state.
 A shared session gives no snapshot guarantee. Data can change between queries.
 Discarding results cannot undo server work.
 
+## Chain a query that depends on a previous answer
+
+`spark.open(client)?` starts one bridge process that keeps a single Spark
+session open across calls. Pass each one-line SELECT to
+`session.scalar(mut session, sql)?` and close the session when done.
+
+```blood
+let session = spark.open(client)?
+let first = session.scalar("SELECT sum(id) FROM range(10)")?
+let next = match first {
+    .Some(n) => session.scalar("SELECT CAST($n AS BIGINT) + 1")?,
+    .None => .None,
+}
+session.close()?
+```
+
+Reading 45 then asking for 45 + 1 returns 46 from the same session, without
+a second process. A session read waits up to 30 seconds per call. A reply
+over 21 bytes or a query containing a newline fails without a retry.
+
+Once a round trip fails, the session is poisoned: later `scalar` calls fail
+immediately without touching the pipe, and `close` aborts the worker instead
+of attempting a clean release. This avoids ever pairing a late reply with a
+new request. The [dependent example](examples/main.blood) always closes the
+session, even when the first query failed, so the worker process never leaks.
+
 ## Use your own local server
 
 With a trusted Spark Connect server already listening on 127.0.0.1:15002
