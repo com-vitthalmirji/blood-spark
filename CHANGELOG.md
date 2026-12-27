@@ -11,10 +11,16 @@ verified](https://com-vitthalmirji.github.io/blood-spark/guide/errors) in the gu
 ### Added
 
 - `spark/`: a pure-Blood Spark Connect client over gRPC - `connect`, `query` / `select` /
-  `filter` / `limit` / `group_by` / `agg` building a real `spark.connect.Relation` tree,
-  `collect` over `ExecutePlan` with Arrow decoding, and session reuse via `connect` / `close`.
+  `filter` / `limit` / `group_by` / `agg` / `order_by` building a real
+  `spark.connect.Relation` tree, `collect` over `ExecutePlan` with Arrow decoding, and
+  session reuse via `connect` / `close`.
+- A typed `Expr` column API (`col`, `explode`, `split`, `.alias`, `.desc`/`.asc`) building
+  real `UnresolvedAttribute` / `UnresolvedFunction` / `Alias` / `SortOrder` expressions,
+  alongside the existing SQL-expression-string path.
 - `bspark`, a real subcommand CLI (`scalar`, `sql`, `dependent`, `groupby`, `relation`,
   `config`), replacing the original positional-argument `native` binary.
+- `examples/word_count`, a standalone program against the `spark` library with no CLI in
+  the path, showing the typed `Expr` API end to end.
 - A published guide and a generated API reference.
 
 ### Changed

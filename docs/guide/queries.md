@@ -45,9 +45,16 @@ Reading a fixture that hides a 1200-to-1300-cent and a -200-to--300-cent change 
 rows with a derived double and boolean column added - every supported cell type exercised
 through the real tree, not a stand-in for it, in one test run.
 
-## Grouping and aggregating
+## Grouping, aggregating and ordering
 
-`group_by`/`agg` are the same kind of typed, in-memory relation builder: `query(sql)?.group_by(["word"]).agg(["count(*) AS n"])`
-builds a real `spark.connect.Aggregate` relation, grouping keys included in the output
-automatically. See [Word count across Python, Scala and Blood](./word-count) for the full
-example, verified against a live server.
+`group_by`/`agg` are the same kind of typed, in-memory relation builder:
+`query(sql)?.group_by(["word"]).agg(["count(*) AS n"])` builds a real
+`spark.connect.Aggregate` relation, grouping keys included in the output automatically.
+`order_by` builds a real `Sort` relation the same way.
+
+There's also a typed column API - `col`, `explode`, `split`, `.alias`, `.desc`/`.asc` -
+alongside the SQL-expression-string one, for building real `UnresolvedAttribute` /
+`UnresolvedFunction` / `SortOrder` expressions instead of strings:
+`select_expr([explode(split(col("line"), " ")).alias("word")])`. See [Word count across
+Python, Scala and Blood](./word-count) for the full example, verified against a live
+server.
