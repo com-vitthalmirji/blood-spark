@@ -1,0 +1,39 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 30 800 600" role="img" aria-label="blood-spark">
+<title>blood-spark</title>
+<path d="M347.0,210.0 L344.7,232.5 L377.0,239.2 L362.5,279.0 L333.5,263.3 L320.8,282.0 L304.6,297.8 L325.1,323.6 L288.4,344.8 L276.2,314.1 L254.4,320.3 L231.9,322.0 L231.0,354.9 L189.2,347.6 L199.6,316.3 L179.0,307.0 L160.6,293.8 L138.7,318.4 L111.5,286.0 L139.6,268.7 L129.8,248.3 L124.2,226.4 L91.6,231.2 L91.6,188.8 L124.2,193.6 L129.8,171.7 L139.6,151.3 L111.5,134.0 L138.7,101.6 L160.6,126.2 L179.0,113.0 L199.6,103.7 L189.2,72.4 L231.0,65.1 L231.9,98.0 L254.4,99.7 L276.2,105.9 L288.4,75.2 L325.1,96.4 L304.6,122.2 L320.8,138.0 L333.5,156.7 L362.5,141.0 L377.0,180.8 L344.7,187.5 Z" fill="#101116"/>
+<circle cx="235.0" cy="210.0" r="46" fill="white"/>
+<circle cx="235.0" cy="210.0" r="30" fill="#101116"/>
+<path d="M670.2,248.3 L660.4,268.7 L688.5,286.0 L661.3,318.4 L639.4,293.8 L621.0,307.0 L600.4,316.3 L610.8,347.6 L569.0,354.9 L568.1,322.0 L545.6,320.3 L523.8,314.1 L511.6,344.8 L474.9,323.6 L495.4,297.8 L479.2,282.0 L466.5,263.3 L437.5,279.0 L423.0,239.2 L455.3,232.5 L453.0,210.0 L455.3,187.5 L423.0,180.8 L437.5,141.0 L466.5,156.7 L479.2,138.0 L495.4,122.2 L474.9,96.4 L511.6,75.2 L523.8,105.9 L545.6,99.7 L568.1,98.0 L569.0,65.1 L610.8,72.4 L600.4,103.7 L621.0,113.0 L639.4,126.2 L661.3,101.6 L688.5,134.0 L660.4,151.3 L670.2,171.7 L675.8,193.6 L708.4,188.8 L708.4,231.2 L675.8,226.4 Z" fill="#101116"/>
+<circle cx="565.0" cy="210.0" r="46" fill="white"/>
+<circle cx="565.0" cy="210.0" r="30" fill="#101116"/>
+<circle cx="400" cy="440" r="95" fill="#101116"/>
+<circle cx="400" cy="440" r="81" fill="white"/>
+<circle cx="400" cy="440" r="73" fill="#101116"/>
+<circle cx="481.3" cy="473.7" r="7" fill="white"/>
+<circle cx="433.7" cy="521.3" r="7" fill="white"/>
+<circle cx="366.3" cy="521.3" r="7" fill="white"/>
+<circle cx="318.7" cy="473.7" r="7" fill="white"/>
+<circle cx="318.7" cy="406.3" r="7" fill="white"/>
+<circle cx="366.3" cy="358.7" r="7" fill="white"/>
+<circle cx="433.7" cy="358.7" r="7" fill="white"/>
+<circle cx="481.3" cy="406.3" r="7" fill="white"/>
+<path d="M400,398 C443.7,437.1 436.8,478.5 400,490 C363.2,478.5 356.3,437.1 400,398 Z" fill="#ed1525"/>
+<path d="M565.0,350.0 L540.0,400.0 L425.0,355.0" fill="none" stroke="#ed1525" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M235.0,350.0 L260.0,400.0 L375.0,355.0" fill="none" stroke="#ed1525" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/>
+<path d="M640.0,230.0 L730.0,215.0 L800.0,240.0" fill="none" stroke="#ed1525" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="800" cy="240" r="9" fill="none" stroke="#ed1525" stroke-width="6"/>
+<path d="M160.0,230.0 L70.0,215.0 L0.0,240.0" fill="none" stroke="#ed1525" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="0" cy="240" r="9" fill="none" stroke="#ed1525" stroke-width="6"/>
+<path d="M655.0,320.0 L745.0,330.0 L810.0,315.0" fill="none" stroke="#ed1525" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="810" cy="315" r="9" fill="none" stroke="#ed1525" stroke-width="6"/>
+<path d="M145.0,320.0 L55.0,330.0 L-10.0,315.0" fill="none" stroke="#ed1525" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="-10" cy="315" r="9" fill="none" stroke="#ed1525" stroke-width="6"/>
+<path d="M610.0,410.0 L700.0,435.0 L765.0,428.0" fill="none" stroke="#ed1525" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="765" cy="428" r="9" fill="none" stroke="#ed1525" stroke-width="6"/>
+<path d="M190.0,410.0 L100.0,435.0 L35.0,428.0" fill="none" stroke="#ed1525" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="35" cy="428" r="9" fill="none" stroke="#ed1525" stroke-width="6"/>
+<path d="M560.0,490.0 L650.0,520.0 L710.0,550.0" fill="none" stroke="#ed1525" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="710" cy="550" r="9" fill="none" stroke="#ed1525" stroke-width="6"/>
+<path d="M240.0,490.0 L150.0,520.0 L90.0,550.0" fill="none" stroke="#ed1525" stroke-width="7" stroke-linecap="round" stroke-linejoin="round"/>
+<circle cx="90" cy="550" r="9" fill="none" stroke="#ed1525" stroke-width="6"/>
+</svg>

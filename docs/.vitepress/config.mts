@@ -19,10 +19,12 @@ export default defineConfig({
   description: 'A pure Blood client for Apache Spark Connect: no subprocess, no other language in the path.',
   cleanUrls: true,
   lastUpdated: true,
+  head: [['link', { rel: 'icon', type: 'image/svg+xml', href: `${base}favicon.svg` }]],
   markdown: {
     languages: [bloodGrammar],
   },
   themeConfig: {
+    logo: '/favicon.svg',
     nav: [
       { text: 'Guide', link: '/guide/getting-started' },
       { text: 'API reference', link: '/api/' },

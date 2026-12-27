@@ -6,6 +6,9 @@ titleTemplate: A pure Blood client for Apache Spark
 hero:
   name: blood-spark
   text: Apache Spark, straight from Blood
+  image:
+    src: /logo.svg
+    alt: blood-spark
   tagline: native/ opens a real gRPC connection to a Spark Connect server and speaks the protocol itself. No subprocess, no other language in the path.
   actions:
     - theme: brand
@@ -26,3 +29,15 @@ features:
   - title: Docs that cannot drift
     details: The API reference is generated from live compiler output on every build. The guide's code samples are excerpts of the same source the test suite runs against a real Spark Connect server.
 ---
+
+## A plan is a calculation, running it is not
+
+`query`, `select`, `filter` and `limit` only build a tree. No `needs` clause, nothing reaches the
+network, and nothing can fail beyond rejecting a bad SELECT up front:
+
+<<< @/../native/relation.blood#plan{blood}
+
+The effects are declared separately, where they actually happen: opening the gRPC channel,
+running the plan through `ExecutePlan`, and releasing the session:
+
+<<< @/../native/main.blood#relation{blood}
