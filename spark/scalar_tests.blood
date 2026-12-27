@@ -1,0 +1,17 @@
+namespace spark
+
+test "null and zero are different" {
+    assert decode("NULL")? == .None
+    assert decode("0")? == .Some(0i64)
+    assert decode("-200")? == .Some(-200i64)
+}
+
+test "reject incomplete, overflowing and extra output" {
+    for reply in ["", "9223372036854775808", "1\n2", "1x"] {
+        let rejected = try {
+            let _ = decode(reply)?
+            false
+        } catch { Failure.InvalidReply => true, Failure.Launch => false, Failure.Query(_) => false }
+        assert rejected
+    }
+}

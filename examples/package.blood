@@ -1,0 +1,7 @@
+Package {
+    name: "example"
+    src: "."
+    entry: "example.main"
+    caps: [.Process, .Env, .Stdio, .Fs]
+    deps: [Dep { name: "spark", caps: [.Process] }]
+}

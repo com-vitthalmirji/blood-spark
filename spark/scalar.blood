@@ -1,0 +1,28 @@
+namespace spark
+
+pub struct Local {
+    bridge: str,
+    port: u16,
+}
+
+pub enum Failure {
+    Launch,
+    Query(str),
+    InvalidReply,
+}
+
+priv fn decode(reply: str) -> Option<i64> fails { Failure } {
+    if reply == "NULL" { return .None }
+    let n = std.num.parse_i64(reply) catch { _ => fail Failure.InvalidReply }
+    .Some(n)
+}
+
+/// Execute a trusted SELECT on loopback. Only a single SQL null becomes None.
+pub fn scalar(client: Local, sql: str) -> Option<i64> needs { std.sys.Process } fails { Failure } {
+    let cmd = std.sys.command(client.bridge)
+    std.sys.arg(mut cmd, "${client.port}")
+    std.sys.arg(mut cmd, sql)
+    let out = std.sys.Process.run_status(cmd) catch { _ => fail Failure.Launch }
+    if out.status != .Code(0) { fail Failure.Query(out.stderr) }
+    decode(out.stdout)?
+}
