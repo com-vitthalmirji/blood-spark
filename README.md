@@ -1,11 +1,26 @@
+<div align="center">
+
+<a href="https://com-vitthalmirji.github.io/blood-spark/">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/public/logo-dark.svg">
+    <img src="docs/public/logo.svg" alt="blood-spark" width="220">
+  </picture>
+</a>
+
 # blood-spark
 
 Talk to [Apache Spark](https://spark.apache.org) from [Blood](https://blood-lang.org), entirely
 in Blood. `native/` opens a real gRPC connection straight to a Spark Connect server and
 speaks the protocol itself, with no subprocess in the path.
 
+[![Docs](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/docs.yml)
+[![License: MIT](https://img.shields.io/badge/license-MIT-ed1525)](LICENSE)
+[![Blood 0.0.25](https://img.shields.io/badge/Blood-0.0.25-ed1525)](https://github.com/anomalyco/blood)
+
 **[Guide](https://com-vitthalmirji.github.io/blood-spark/) ·
 [API reference](https://com-vitthalmirji.github.io/blood-spark/api/)**
+
+</div>
 
 ## Try it in 5 minutes
 
@@ -85,3 +100,8 @@ This builds `native/`, runs its tests on both engines, starts a local Spark Conn
 server on an ephemeral port, and checks everything in the
 [Guide](https://com-vitthalmirji.github.io/blood-spark/) against it, including an
 interrupted connection. Needs Blood, JDK 21 and Maven on PATH.
+
+---
+
+Not affiliated with, endorsed by, or sponsored by the Apache Software Foundation or Anomaly.
+Apache Spark and Blood are trademarks of their respective owners.
