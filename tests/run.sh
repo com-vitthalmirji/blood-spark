@@ -66,6 +66,31 @@ for sql in 'SELECT 1 WHERE false' 'SELECT * FROM range(2)' 'SELECT 1,2' "SELECT 
   grep -q 'query failed' err
 done
 
+# Observe the session IDs on the server independently of the client.
+session_ids() {
+  sed -n 's/.*SessionHolder: .*sessionId: \([^ ]*\).*/\1/p' server.log | sort -u
+}
+session_ids >prior
+./scalar "$work/bridge" "$port" total.sql null.sql payout.sql match.sql >actual
+cat total.sql.expected null.sql.expected payout.sql.expected match.sql.expected >expected
+cmp expected actual
+session_ids >after
+comm -13 prior after >fresh
+test "$(wc -l <fresh)" -eq 1
+grep 'SessionHolder: Closing session' server.log | grep -Fq "$(cat fresh)"
+
+echo 'SELECT missing_column' >broken.sql
+status=0
+./scalar "$work/bridge" "$port" total.sql broken.sql match.sql >out 2>err || status=$?
+test "$status" = 1
+test ! -s out
+grep -q 'query 2:' err
+session_ids >failed
+comm -13 after failed >fresh
+test "$(wc -l <fresh)" -eq 1
+grep 'SessionHolder: Closing session' server.log | grep -Fq "$(cat fresh)"
+echo 'Shared session, independent calls and cleanup after failure passed'
+
 # Interrupt a real job after the server starts a new task.
 before=$(grep -c 'TaskSetManager: Starting task' server.log)
 echo 'SELECT CAST(sum(sin(id)) AS BIGINT) FROM range(10000000000)' >long.sql

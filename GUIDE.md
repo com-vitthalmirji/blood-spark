@@ -36,6 +36,33 @@ with the expected number. Both paths use the same SQL. The literal expected
 numbers check the business examples. The suite also rejects missing fields,
 wrong result shapes, text results and non-SELECT statements.
 
+## Share a session across related checks
+
+Pass multiple SQL files to the example in the order you want them executed.
+With two copies of the sample query you should see 2 on each of two lines.
+From Blood, pass the queries together.
+
+```blood
+let checks: Vec<str> = Vec.new()
+checks.push("SELECT sum(id) FROM range(10)")
+checks.push("SELECT CAST(NULL AS BIGINT)")
+let answers = spark.scalars(client, checks)?
+```
+
+This returns 45 followed by a missing value. An empty list returns immediately.
+For a nonempty list, one bridge process owns one session. It checks all statement
+prefixes before connecting, runs the queries sequentially and stops at the first
+error. Query numbers start at 1. Blood checks the number and format of replies
+before returning any values. The test compares session IDs and close events in
+the Spark 4.1.3 server log on both success and failure.
+
+The 30-second budget covers the whole group, including session release. All SQL
+must fit in the operating system argument limit. Use small groups of trusted
+queries. A second call opens an independent session. This avoids background
+workers and idle sessions between calls, but cannot preserve interactive state.
+A shared session gives no snapshot guarantee. Data can change between queries.
+Discarding results cannot undo server work.
+
 ## Use your own local server
 
 With a trusted Spark Connect server already listening on 127.0.0.1:15002
@@ -56,7 +83,7 @@ let result = spark.scalar(client, "SELECT sum(id) FROM range(10)")?
 ```
 
 See the [example dependency grant](examples/package.blood). The library is
-a local workspace package. Each call starts a Rust process and opens a new
+a local workspace package. Each nonempty call starts a Rust process and opens a new
 Spark session. The [bridge](bridge/src/main.rs) asks Spark for at most two
 rows to detect excess rows. Only one row with one integer or null is valid.
 The row limit does not bound cell size, server work or memory use.
