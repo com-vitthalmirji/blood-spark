@@ -33,3 +33,36 @@ features:
 
 > [!WARNING]
 > Pre-alpha, written against Blood 0.0.25, with no compatibility promise until 1.0.0. See the [roadmap](/project/roadmap).
+
+## Word count, the same server, three clients
+
+The classic RDD word count has no blood-spark equivalent - Spark Connect doesn't expose
+RDDs to any client, Blood included. The `GROUP BY` version does, against the same Spark
+Connect server:
+
+::: code-group
+
+```python [Python]
+spark = SparkSession.builder.remote("sc://127.0.0.1:15002").getOrCreate()
+counts = (
+    lines.select(explode(split(col("line"), " ")).alias("word"))
+         .groupBy("word").count().orderBy(col("count").desc(), col("word"))
+)
+```
+
+```scala [Scala]
+val spark = SparkSession.builder.remote("sc://127.0.0.1:15002").getOrCreate()
+val counts = lines
+  .select(explode(split(col("line"), " ")).as("word"))
+  .groupBy("word").count().orderBy(col("count").desc, col("word"))
+```
+
+```sh [Blood]
+/tmp/native 127.0.0.1 15002 --sql "$(cat fixtures/wordcount.sql)"
+```
+
+:::
+
+The Blood output is real and checked on every change; see [Word count: RDD vs
+DataFrame](/guide/word-count) for the full comparison, the fixture, and why RDDs are off
+the table for every Spark Connect client, not just this one.
