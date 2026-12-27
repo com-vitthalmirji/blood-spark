@@ -49,6 +49,12 @@ export default defineConfig({
           ],
         },
       ],
+      '/project/': [
+        {
+          text: 'Project',
+          items: [{ text: 'Roadmap', link: '/project/roadmap' }],
+        },
+      ],
     },
     socialLinks: [{ icon: 'github', link: repo }],
     search: { provider: 'local' },
