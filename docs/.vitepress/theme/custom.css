@@ -1,0 +1,67 @@
+/* Blood-red as a restrained accent against warm neutrals, not a flooded surface:
+   60-30-10 restraint, warm alabaster/obsidian instead of stark white/black, a
+   complementary teal for tip/info callouts, and a brighter crimson lift in dark mode
+   so the brand color stays readable instead of vanishing into the background. */
+:root {
+  /* 10% Primary Brand: Blood Red */
+  --vp-c-brand-1: #880808;
+  --vp-c-brand-2: #a61414;
+  --vp-c-brand-3: #660404;
+  --vp-c-brand-soft: rgba(136, 8, 8, 0.1);
+
+  /* 60% / 30% Warm Alabaster Neutrals (replaces stark white) */
+  --vp-c-bg: #fcfaf8;
+  --vp-c-bg-alt: #f4efec;
+  --vp-c-bg-elv: #ffffff;
+  --vp-c-bg-soft: #efe8e4;
+
+  /* Warm Charcoal Text & Subtle Borders */
+  --vp-c-text-1: #1f1919;
+  --vp-c-text-2: #574b4b;
+  --vp-c-divider: #e4dad6;
+
+  /* Complementary Secondary Accent: Deep Slate-Teal (for ::: tip blocks) */
+  --vp-c-tip-1: #1d5b68;
+  --vp-c-tip-2: #267383;
+  --vp-c-tip-3: #15444e;
+  --vp-c-tip-soft: rgba(29, 91, 104, 0.1);
+
+  /* Keep Danger Distinct from Brand Blood-Red */
+  --vp-c-danger-1: #dc2626;
+  --vp-c-danger-soft: rgba(220, 38, 38, 0.12);
+}
+
+.dark {
+  /* Lifted Crimson for Dark Mode Readability */
+  --vp-c-brand-1: #e04848;
+  --vp-c-brand-2: #ef6363;
+  --vp-c-brand-3: #b91c1c;
+  --vp-c-brand-soft: rgba(224, 72, 72, 0.15);
+
+  /* Warm Obsidian Neutrals (replaces cold blue-grey dark mode) */
+  --vp-c-bg: #131010;
+  --vp-c-bg-alt: #1a1515;
+  --vp-c-bg-elv: #211b1b;
+  --vp-c-bg-soft: #261f1f;
+
+  /* Warm Ivory Text & Borders */
+  --vp-c-text-1: #f3ecea;
+  --vp-c-text-2: #b5a6a4;
+  --vp-c-divider: #332929;
+
+  /* Complementary Secondary Accent: Muted Seafoam-Teal */
+  --vp-c-tip-1: #56b4c4;
+  --vp-c-tip-2: #72c6d4;
+  --vp-c-tip-3: #3d98a8;
+  --vp-c-tip-soft: rgba(86, 180, 196, 0.14);
+
+  /* Keep Danger Distinct */
+  --vp-c-danger-1: #f87171;
+  --vp-c-danger-soft: rgba(248, 113, 113, 0.16);
+}
+
+/* Soften primary hero buttons so blood-red feels refined, not like an alert */
+.VPButton.brand {
+  border-radius: 9999px;
+  font-weight: 500;
+}
