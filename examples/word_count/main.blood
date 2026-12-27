@@ -1,6 +1,8 @@
 /// A standalone word count, written against the spark library directly - no bspark, no
 /// SQL GROUP BY, no SQL expression strings. This is what `blood add spark` and a caller's
-/// own main() looks like.
+/// own main() looks like. `spark` below is blood-spark's own namespace (`spark/relation.blood`),
+/// not Apache Spark itself - Blood has no import/use statement and no namespace aliasing,
+/// so every call is written out as `spark.col(...)`, `spark.explode(...)` and so on in full.
 namespace word_count
 
 priv fn display_cell(move cell: spark.Cell) -> str {

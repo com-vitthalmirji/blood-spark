@@ -1,3 +1,6 @@
+/// blood-spark's own library namespace - not Apache Spark itself. `spark.col`, `spark.query`
+/// and the rest of this file are blood-spark's typed Blood API; the generated wire schema
+/// this talks to lives one level deeper, under `spark.connect.*`.
 namespace spark
 
 pub enum Failure {
@@ -143,8 +146,10 @@ pub struct Expr {
     priv inner: spark.connect.Expression,
 }
 
-priv fn str_lit(move s: str) -> spark.connect.Expression {
-    spark.connect.Expression {
+/// A string literal, for an argument position that isn't itself a column - split's
+/// delimiter, for example.
+pub fn lit_str(move s: str) -> Expr {
+    Expr { inner: spark.connect.Expression {
         common: .None,
         expr_type: .Some(.Literal(spark.connect.Expression_Literal {
             literal_type: .Some(.String(s)),
@@ -152,15 +157,39 @@ priv fn str_lit(move s: str) -> spark.connect.Expression {
             unknown: proto.UnknownFields.empty(),
         })),
         unknown: proto.UnknownFields.empty(),
-    }
+    } }
 }
 
-priv fn call(move name: str, move args: Vec<spark.connect.Expression>) -> Expr {
+/// An i64 literal - count(lit_i64(1)) is how GroupedQuery.count builds "count(*)" without
+/// SQL text, the same way Spark's own DataFrame.groupBy(...).count() does it.
+pub fn lit_i64(n: i64) -> Expr {
+    Expr { inner: spark.connect.Expression {
+        common: .None,
+        expr_type: .Some(.Literal(spark.connect.Expression_Literal {
+            literal_type: .Some(.Long(n)),
+            data_type: .None,
+            unknown: proto.UnknownFields.empty(),
+        })),
+        unknown: proto.UnknownFields.empty(),
+    } }
+}
+
+priv fn inner_of(move exprs: Vec<Expr>) -> Vec<spark.connect.Expression> {
+    let args: Vec<spark.connect.Expression> = Vec.new()
+    for e in move exprs { args.push(e.inner) }
+    args
+}
+
+/// Build any unresolved function call by name - the general mechanism col/explode/split and
+/// every other named helper are thin wrappers over, not a closed set. Spark's own function
+/// catalog is too large to enumerate one named wrapper per entry; this reaches the rest of
+/// it directly, the same escape hatch Spark's own Column.fn and Scala 3 client expose.
+pub fn call(move name: str, move args: Vec<Expr>) -> Expr {
     Expr { inner: spark.connect.Expression {
         common: .None,
         expr_type: .Some(.UnresolvedFunction(spark.connect.Expression_UnresolvedFunction {
             function_name: name,
-            arguments: args,
+            arguments: inner_of(move args),
             is_distinct: false,
             is_user_defined_function: false,
             is_internal: .None,
@@ -186,10 +215,10 @@ pub fn col(move name: str) -> Expr {
 }
 
 /// One row per array element of e, matching Spark's own explode function.
-pub fn explode(move e: Expr) -> Expr { call("explode", [e.inner]) }
+pub fn explode(move e: Expr) -> Expr { call("explode", [e]) }
 
 /// e split into an array on the literal delimiter, matching Spark's own split function.
-pub fn split(move e: Expr, move delimiter: str) -> Expr { call("split", [e.inner, str_lit(delimiter)]) }
+pub fn split(move e: Expr, move delimiter: str) -> Expr { call("split", [e, lit_str(delimiter)]) }
 
 /// Name e in the output, the typed equivalent of "expr AS name" in a SQL expression string.
 pub fn Expr.alias(move e: Expr, move name: str) -> Expr {
@@ -225,8 +254,8 @@ pub fn Expr.desc(move e: Expr) -> Expr { sort_order(move e, .Descending) }
 pub fn Expr.asc(move e: Expr) -> Expr { sort_order(move e, .Ascending) }
 
 /// Replace the select list with typed column expressions instead of SQL expression strings.
-/// Named select_expr, not select, since Blood has no overloading by parameter type and
-/// Query.select(Vec<str>) already owns that name.
+/// Named `select_expr`, not `select`, since Blood has no overloading by parameter type and
+/// `Query.select` already owns that name.
 pub fn Query.select_expr(move q: Query, move exprs: Vec<Expr>) -> Query {
     let expressions: Vec<spark.connect.Expression> = Vec.new()
     for e in move exprs { expressions.push(e.inner) }
@@ -268,9 +297,31 @@ pub fn Query.order_by(move q: Query, move exprs: Vec<Expr>) -> Query {
     } }
 }
 
-/// Shorthand for agg(["count(*) AS count"]) - row count per group, named "count" the same
-/// way Spark's own DataFrame.groupBy(...).count() names it.
-pub fn GroupedQuery.count(move g: GroupedQuery) -> Query { g.agg(["count(*) AS count"]) }
+/// Finish a group_by with typed aggregate expressions instead of SQL expression strings -
+/// the `Expr` counterpart to `agg`, named `agg_expr` for the same reason `select_expr`
+/// isn't an overload of `select`.
+pub fn GroupedQuery.agg_expr(move g: GroupedQuery, move aggs: Vec<Expr>) -> Query {
+    Query { relation: spark.connect.Relation {
+        common: .None,
+        rel_type: .Some(.Aggregate(std.Box.new(spark.connect.Aggregate {
+            input: .Some(std.Box.new(g.relation)),
+            group_type: .Groupby,
+            grouping_expressions: g.keys,
+            aggregate_expressions: inner_of(move aggs),
+            pivot: .None,
+            grouping_sets: Vec.new(),
+            unknown: proto.UnknownFields.empty(),
+        }))),
+        unknown: proto.UnknownFields.empty(),
+    } }
+}
+
+/// Row count per group, named "count" the same way Spark's own DataFrame.groupBy(...).count()
+/// names it - built the same way the real Spark Connect clients build it, count(lit(1)), not
+/// the SQL text "count(*)".
+pub fn GroupedQuery.count(move g: GroupedQuery) -> Query {
+    g.agg_expr([call("count", [lit_i64(1)]).alias("count")])
+}
 // #endregion expr
 
 // #region connect

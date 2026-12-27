@@ -47,7 +47,10 @@ counts.show()
 
 And from Blood - `col`, `explode`, `split`, `group_by`, `count`, `order_by` building real
 `UnresolvedAttribute`, `UnresolvedFunction`, `Aggregate` and `Sort` relations, the same
-structured expression tree the Python and Scala clients send, not a SQL string:
+structured expression tree the Python and Scala clients send, not a SQL string. (Every call
+below is written as `spark.col(...)`, not bare `col(...)`: Blood has no `import`/`use`
+statement and no namespace aliasing, so `spark` - blood-spark's own namespace, not Apache
+Spark itself - has to be spelled out in full every time.)
 
 <<< @/../examples/word_count/main.blood#word-count-chain{blood}
 
@@ -79,20 +82,25 @@ live Spark Connect server on every change, and checks that every one's output ma
 ## The building blocks
 
 `Expr` wraps a real `spark.connect.Expression`. `col` builds an `UnresolvedAttribute`;
-`explode` and `split` build `UnresolvedFunction` calls; `.alias` builds an `Alias`; `.desc`
-and `.asc` build a `SortOrder` for `order_by`. None of this is SQL text:
+`.alias` builds an `Alias`; `.desc`/`.asc` build a `SortOrder` for `order_by`; `lit_str` and
+`lit_i64` build `Literal` values. `explode` and `split` are named wrappers over one generic,
+public mechanism, `call(name, args)`, that builds an `UnresolvedFunction` - the same escape
+hatch both the Scala 3 Spark Connect client (`Column.fn`) and Apache Spark's own `Column`
+expose, for the rest of Spark's function catalog this package hasn't named a wrapper for
+yet. None of this is SQL text:
 
 <<< @/../spark/relation.blood#expr{blood}
 
-`group_by`/`agg` are the same kind of typed call, building a real `spark.connect.Aggregate`
-relation - `GroupedQuery.count()` is a shorthand for `agg(["count(*) AS count"])`, named
-`count` the same way Spark's own `.groupBy(...).count()` names it:
+`group_by`/`agg_expr` are the same kind of typed call, building a real
+`spark.connect.Aggregate` relation - `GroupedQuery.count()` is `count(lit_i64(1)).alias("count")`,
+built exactly the way the real Spark Connect clients build `.groupBy(...).count()`, not the
+SQL text `"count(*)"`:
 
 <<< @/../spark/relation.blood#groupby{blood}
 
-`select_expr` takes `Vec<Expr>` where `select` takes `Vec<str>` - Blood has no overloading
-by parameter type, so the typed and the SQL-expression-string paths get different names
-rather than one name doing two things depending on what you pass it.
+`select_expr`/`agg_expr` take `Vec<Expr>` where `select`/`agg` take `Vec<str>` - Blood has
+no overloading by parameter type, so the typed and the SQL-expression-string paths get
+different names rather than one name doing two things depending on what you pass it.
 
 ## Also available: the CLI, and SQL text
 
