@@ -27,8 +27,6 @@ features:
     details: pkg/grpc for HTTP/2 and gRPC framing, pkg/proto and apps/bproto for Protobuf generated from Spark Connect's real schema, and pkg/arrow for decoding the Arrow batches that come back.
   - title: A real query plan
     details: query/select/filter/limit build an actual spark.connect.Relation tree, the same recursive structure Spark's own planner works with, and run it through ExecutePlan.
-  - title: Docs that cannot drift
-    details: The API reference is generated from live compiler output on every build. The guide's code samples are excerpts of the same source the test suite runs against a real Spark Connect server.
 ---
 
 > [!WARNING]
