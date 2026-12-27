@@ -1,0 +1,87 @@
+# Check a payout with Spark from Blood
+
+The deposit is 1000 cents. The approved entries are 1200 and -200.
+The received entries are 1300 and -300. Both sets add up to the deposit.
+[The query](examples/payout.sql) counts each transaction ID whose amount
+or multiplicity differs, then adds one if the deposit differs. It returns 2.
+The fixture covers one payout with non-null integer amounts in one currency.
+
+## Run the experiment
+
+From the repository root on a Unix host, put Blood 0.0.25, Rust with Cargo,
+protoc, JDK 21 and Maven on PATH. The first run downloads build dependencies.
+The tested Rust version was 1.98.1.
+
+```sh
+sh tests/run.sh
+```
+
+This builds the [example](examples/main.blood), runs the Blood tests on
+native and VM engines, and checks a local Spark Connect server on an
+ephemeral loopback port. No existing cluster is required. The test stops
+its own server during the final query to simulate a lost connection.
+Allow 30 seconds for the client to give up after that interruption.
+
+| Query | Expected result |
+| --- | --- |
+| Sum 0 through 9 | 45 |
+| Two changed amounts with the same total | 2 |
+| Reordered matching entries | 0 |
+| Two changes and a deposit gap | 3 |
+| SQL null | NULL |
+
+[Scala](tests/Reference.scala) executes the first four queries independently
+using Spark SQL in local mode. The test compares each result with Blood and
+with the expected number. Both paths use the same SQL. The literal expected
+numbers check the business examples. The suite also rejects missing fields,
+wrong result shapes, text results and non-SELECT statements.
+
+## Use your own local server
+
+With a trusted Spark Connect server already listening on 127.0.0.1:15002
+and Cargo's default target directory, run the following.
+
+```sh
+cargo build --locked --manifest-path bridge/Cargo.toml
+blood build example.main -o ./bridge/target/scalar
+./bridge/target/scalar "$PWD/bridge/target/debug/blood-spark-bridge" 15002 examples/payout.sql
+```
+
+In a Blood function with the Process capability that propagates
+`spark.Failure`, the same interface accepts a query directly.
+
+```blood
+let client = spark.Local { bridge, port: 15002u16 }
+let result = spark.scalar(client, "SELECT sum(id) FROM range(10)")?
+```
+
+See the [example dependency grant](examples/package.blood). The library is
+a local workspace package. Each call starts a Rust process and opens a new
+Spark session. The [bridge](bridge/src/main.rs) asks Spark for at most two
+rows to detect excess rows. Only one row with one integer or null is valid.
+The row limit does not bound cell size, server work or memory use.
+
+- A signed integer becomes `Some(i64)`. SQL null becomes `None`.
+- An unsuccessful bridge exit, including a failed session close, yields
+  `Failure.Query`. A process launch error or malformed reply has its own
+  failure. The example prints errors to stderr and exits nonzero.
+- The bridge waits up to 30 seconds for its worker. A timeout does not
+  prove Spark cancelled the operation. No result is safe to infer.
+
+## Scope and compatibility
+
+Use trusted queries and a trusted bridge executable only. The query goes
+through a process argument and may appear in process listings or logs.
+Keep secrets out of it. The bridge requires SELECT as the first word and
+rejects semicolons. This is a mistake check. Enforce permissions at the
+server. This example uses local plaintext communication without authentication.
+
+The [Apache Rust client](https://github.com/apache/spark-connect-rust)
+4.3.0 handles the Spark protocol and Arrow decoding. These cases ran against
+[Spark Connect 4.1.3](https://spark.apache.org/docs/4.1.3/spark-connect-overview.html).
+Other version combinations and broader protocol compatibility are unverified.
+The harness opens java.nio for Arrow on JDK 21 and includes Spark MLlib
+because this server loaded its Connect helper during session cleanup.
+
+The current experiment covers scalar reads. It does not expose DataFrames,
+run Blood computations on executors or establish a performance advantage.
