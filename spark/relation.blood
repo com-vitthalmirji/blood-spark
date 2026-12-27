@@ -60,6 +60,31 @@ pub fn query(move sql: str) -> Query fails { Failure } {
     } }
 }
 
+// #region values
+/// Start a lazy query from literal in-memory rows, one str column - a real
+/// `spark.connect.LocalRelation`, the same wire shape Spark's own `createDataFrame` sends,
+/// with no SQL text anywhere. Nothing runs on Spark until collect, same as query.
+pub fn values_str(move column: str, move rows: Vec<str>) -> Query fails { Failure } {
+    let builder = arrow.StringBuilder.new()
+    try { builder.append_slice(rows.view_of())? } catch { _ => fail Failure.Query("invalid utf8 in literal rows") }
+    let values_col = builder.finish()
+    let fields: Vec<arrow.Field> = Vec.new()
+    fields.push(arrow.Field.new(column, .Utf8, false))
+    let schema = arrow.Schema.new(fields)
+    let batch = try { arrow.RecordBatch.new(schema.clone(), [values_col])? } catch { _ => fail Failure.Query("invalid record batch") }
+    let bytes = try { arrow.write_stream(schema, [batch])? } catch { _ => fail Failure.Query("failed to encode Arrow IPC stream") }
+    Query { relation: spark.connect.Relation {
+        common: .None,
+        rel_type: .Some(.LocalRelation(spark.connect.LocalRelation {
+            data: .Some(bytes.into_vec()),
+            schema: .Some("$column:string"),
+            unknown: proto.UnknownFields.empty(),
+        })),
+        unknown: proto.UnknownFields.empty(),
+    } }
+}
+// #endregion values
+
 /// Replace the select list, matching selectExpr semantics.
 pub fn Query.select(move q: Query, move exprs: Vec<str>) -> Query {
     let expressions: Vec<spark.connect.Expression> = Vec.new()
@@ -363,6 +388,26 @@ pub fn Client.close(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.C
     spark.connect.SparkConnectServiceClient.close(move client)
     match result { .Err(reason) => fail reason, .Ok(_) => {} }
 }
+
+/// Like Client.close, but swallows a release failure - for defer, where the result can't be
+/// handled. The channel still closes either way, matching std.test.TempDir.close_quiet.
+pub fn Client.close_quiet(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    let _ = try Client.close(move c)
+}
+
+// #region with-client
+/// Opens a session, runs body, and closes it either way - connect, defer close_quiet,
+/// call body, the same shape as std.with_temp_dir. No caller has to pair connect with its
+/// own close or remember to do it on every exit path; this is the one place that does.
+@inline
+pub fn with_client<T>(host: str, port: u16, body: (mut Client) -> T from { body } fails E) -> T
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
+    fails { Failure, E } {
+    let c: Client = connect(host, port)?
+    defer Client.close_quiet(move c)
+    body(mut c)?
+}
+// #endregion with-client
 
 priv fn decode_cell(column: arrow.Array, i: u64) -> Cell fails { Failure } {
     match column {

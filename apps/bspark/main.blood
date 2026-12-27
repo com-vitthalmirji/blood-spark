@@ -90,87 +90,63 @@ priv fn run(move c: Cli) -> u8
         match c.cmd {
             .Scalar { sql } => {
                 // #region scalar
-                let client = spark.connect(host, port)?
-                let result: Result<Option<i64>, spark.Failure> = try { .Ok(spark.scalar(sql.clone(), mut client)?) } catch { e => .Err(e) }
-                client.close() ?? ()
+                let value = spark.with_client<Option<i64>>(host, port) { client =>
+                    spark.scalar(sql.clone(), mut client)?
+                }?
                 // #endregion scalar
-                match result {
-                    .Err(reason) => fail reason,
-                    .Ok(value) => {
-                        match value {
-                            .Some(n) => std.sys.Stdio.write_out("$n\n")?,
-                            .None => std.sys.Stdio.write_out("NULL\n")?,
-                        }
-                        return 0u8
-                    },
+                match value {
+                    .Some(n) => std.sys.Stdio.write_out("$n\n")?,
+                    .None => std.sys.Stdio.write_out("NULL\n")?,
                 }
+                return 0u8
             },
             .Sql { limit, sql } => {
-                let client = spark.connect(host, port)?
-                let result: Result<Vec<Vec<spark.Cell>>, spark.Failure> = try {
+                let rows = spark.with_client<Vec<Vec<spark.Cell>>>(host, port) { client =>
                     match limit {
-                        .Some(n) => .Ok(spark.query(sql.clone())?.limit(n).collect(mut client)?),
-                        .None => .Ok(spark.query(sql.clone())?.collect(mut client)?),
+                        .Some(n) => spark.query(sql.clone())?.limit(n).collect(mut client)?,
+                        .None => spark.query(sql.clone())?.collect(mut client)?,
                     }
-                } catch { e => .Err(e) }
-                client.close() ?? ()
-                match result {
-                    .Err(reason) => fail reason,
-                    .Ok(rows) => { print_rows(rows)?; return 0u8 },
-                }
+                }?
+                print_rows(rows)?
+                return 0u8
             },
             .Dependent { sql } => {
                 // #region dependent
-                let client = spark.connect(host, port)?
-                let result: Result<i64, spark.Failure> = try {
+                let value = spark.with_client<i64>(host, port) { client =>
                     match spark.scalar(sql.clone(), mut client)? {
                         .Some(n) => match spark.scalar("SELECT CAST($n AS BIGINT) + 1", mut client)? {
-                            .Some(next) => .Ok(next),
-                            .None => .Err(spark.Failure.Query("expected numeric result")),
+                            .Some(next) => next,
+                            .None => fail spark.Failure.Query("expected numeric result"),
                         },
-                        .None => .Err(spark.Failure.Query("expected numeric result")),
+                        .None => fail spark.Failure.Query("expected numeric result"),
                     }
-                } catch { e => .Err(e) }
-                client.close() ?? ()
+                }?
                 // #endregion dependent
-                match result {
-                    .Err(reason) => fail reason,
-                    .Ok(value) => {
-                        std.sys.Stdio.write_out("$value\n")?
-                        return 0u8
-                    },
-                }
+                std.sys.Stdio.write_out("$value\n")?
+                return 0u8
             },
             .Groupby { by, agg, sql } => {
                 // #region groupby-cli
-                let client = spark.connect(host, port)?
-                let result: Result<Vec<Vec<spark.Cell>>, spark.Failure> = try {
-                    .Ok(spark.query(sql.clone())?.group_by(by.clone()).agg(agg.clone()).collect(mut client)?)
-                } catch { e => .Err(e) }
-                client.close() ?? ()
+                let rows = spark.with_client<Vec<Vec<spark.Cell>>>(host, port) { client =>
+                    spark.query(sql.clone())?.group_by(by.clone()).agg(agg.clone()).collect(mut client)?
+                }?
                 // #endregion groupby-cli
-                match result {
-                    .Err(reason) => fail reason,
-                    .Ok(rows) => { print_rows(rows)?; return 0u8 },
-                }
+                print_rows(rows)?
+                return 0u8
             },
             .Relation { file } => {
                 let base = std.text.trim(std.sys.Fs.read_text(file)?)
                 // #region relation
-                let client = spark.connect(host, port)?
-                let result: Result<Vec<Vec<spark.Cell>>, spark.Failure> = try {
-                    .Ok(spark.query(base)?
+                let rows = spark.with_client<Vec<Vec<spark.Cell>>>(host, port) { client =>
+                    spark.query(base)?
                         .filter("approvals <> 1 OR items <> 1 OR NOT (expected <=> actual)")
                         .select(["id", "expected", "actual", "CAST(expected AS DOUBLE) AS expected_amount", "actual < 0 AS actual_negative"])
                         .limit(100u32)
-                        .collect(mut client)?)
-                } catch { e => .Err(e) }
-                client.close() ?? ()
+                        .collect(mut client)?
+                }?
                 // #endregion relation
-                match result {
-                    .Err(reason) => fail reason,
-                    .Ok(rows) => { print_rows(rows)?; return 0u8 },
-                }
+                print_rows(rows)?
+                return 0u8
             },
             .Config { key } => {
                 let reply = spark.config_get(host, port, key)?

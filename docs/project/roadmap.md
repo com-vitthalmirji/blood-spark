@@ -12,10 +12,12 @@ Connect schema this repository carries and what it actually runs.
 
 ## What's here today
 
-A session (`connect` / `close`), a scalar read, and a real query plan: `query` / `select` /
-`filter` / `limit` / `group_by` / `agg` / `order_by` building a `spark.connect.Relation`
-tree, run through `ExecutePlan` and decoded from Arrow - a typed `Expr` builder (`col`,
-`explode`, `split`, `.alias`, `.desc`/`.asc`) alongside the SQL-expression-string path, and
+A session (`connect` / `close`, or `with_client` for both at once), a scalar read, and a
+real query plan: `query` / `values_str` / `select` / `filter` / `limit` / `group_by` /
+`agg` / `order_by` building a `spark.connect.Relation` tree, run through `ExecutePlan` and
+decoded from Arrow - a typed `Expr` builder (`col`, `explode`, `split`, `.alias`,
+`.desc`/`.asc`) alongside the SQL-expression-string path, `values_str` sending literal rows
+as a real `LocalRelation` (this package's own Arrow IPC encoder, not SQL text), and
 `bspark`, a real subcommand CLI over all of it (`bspark --help`), not a
 positional-argument dispatcher. Each piece has its own
 guide page - [Getting started](/guide/getting-started), [Running queries](/guide/queries),

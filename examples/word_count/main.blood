@@ -1,9 +1,19 @@
 /// A standalone word count, written against the spark library directly - no bspark, no
-/// SQL GROUP BY, no SQL expression strings. This is what `blood add spark` and a caller's
-/// own main() looks like. `spark` below is blood-spark's own namespace (`spark/relation.blood`),
-/// not Apache Spark itself - Blood has no import/use statement and no namespace aliasing,
-/// so every call is written out as `spark.col(...)`, `spark.explode(...)` and so on in full.
+/// SQL text anywhere, not even to seed the input: values_str sends these lines as a real
+/// spark.connect.LocalRelation (an Arrow IPC stream this package encodes itself), the same
+/// wire shape Spark's own createDataFrame sends. See Running queries / Word count for the
+/// query(sql) / fixtures/wordcount.sql version instead, where SQL text is the point.
+/// This is what `blood add spark` and a caller's own main() looks like. `spark` below is
+/// blood-spark's own namespace (`spark/relation.blood`), not Apache Spark itself - Blood has
+/// no import/use statement and no namespace aliasing, so every call is written out as
+/// `spark.col(...)`, `spark.explode(...)` and so on in full.
 namespace word_count
+
+const LINES: str = """
+the quick brown fox
+the lazy dog
+the fox jumps over the lazy dog
+"""
 
 priv fn display_cell(move cell: spark.Cell) -> str {
     match cell {
@@ -21,33 +31,22 @@ pub fn main() -> u8 {
         let port_text = std.sys.Env.arg(1) ?? "15002"
         try {
             let port = std.num.parse_u16(port_text) catch { _ => fail spark.Failure.Query("expected a local port") }
-            let client = spark.connect(host, port)?
-
-            let result: Result<Vec<Vec<spark.Cell>>, spark.Failure> = try {
-                let lines = spark.query(
-                    "SELECT line FROM VALUES ('the quick brown fox'), ('the lazy dog'), ('the fox jumps over the lazy dog') AS lines(line)"
-                )?
-                // #region word-count-chain
-                let counts = lines
+            // #region word-count-chain
+            let rows = spark.with_client<Vec<Vec<spark.Cell>>>(host, port) { client =>
+                spark.values_str("line", std.text.lines(LINES))?
                     .select_expr([spark.explode(spark.split(spark.col("line"), " ")).alias("word")])
                     .group_by(["word"])
                     .count()
                     .order_by([spark.col("count").desc(), spark.col("word")])
-                // #endregion word-count-chain
-                .Ok(counts.collect(mut client)?)
-            } catch { e => .Err(e) }
-            client.close() ?? ()
-            match result {
-                .Err(reason) => fail reason,
-                .Ok(rows) => {
-                    for row in rows {
-                        let cells: Vec<str> = Vec.new()
-                        for cell in row { cells.push(display_cell(cell.clone())) }
-                        std.sys.Stdio.write_out("${std.text.join(cells, "\t")}\n")?
-                    }
-                    0u8
-                },
+                    .collect(mut client)?
+            }?
+            // #endregion word-count-chain
+            for row in rows {
+                let cells: Vec<str> = Vec.new()
+                for cell in row { cells.push(display_cell(cell.clone())) }
+                std.sys.Stdio.write_out("${std.text.join(cells, "\t")}\n")?
             }
+            0u8
         } catch {
             spark.Failure.Query(message) => { std.sys.Stdio.eprintln("word_count: $message"); 1u8 },
             std.sys.IoError { .. } => 1u8,

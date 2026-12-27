@@ -39,9 +39,11 @@ the path. Here is the whole round trip `scalar` just ran, pulled straight from
 
 <<< @/../apps/bspark/main.blood#scalar{blood}
 
-`connect` opens one `grpc.Channel` and a fresh Spark session. `scalar` runs one trusted
-SELECT and expects exactly one row with one integer or null column back. `close` releases
-the session server-side and closes the channel, even if the query itself failed.
+`with_client` opens one `grpc.Channel` and a fresh Spark session, runs the closure you give
+it, and closes the session afterward either way - on success, on failure, even if the
+closure itself fails partway through. `scalar` runs one trusted SELECT and expects exactly
+one row with one integer or null column back. No caller has to remember to close what
+`connect` opened; `with_client` is the one place that does.
 
 ## What a DataFrame-style chain looks like
 

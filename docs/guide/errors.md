@@ -39,11 +39,12 @@ changing `connect` to use `ChannelConfig.tls`, which this repository doesn't exe
 
 `spark/schema/` holds Spark Connect's real `.proto` files, which already describe joins,
 window functions, reads, writes, catalog operations and streaming control. `Config`, the
-`select`/`filter`/`limit`/`group_by`/`agg`/`order_by` slice of `relations.proto`, and the
-typed `Expr` slice of `expressions.proto` this guide covers, and nothing else, are wired up
-to real behavior today; the rest is schema sitting there, not a capability yet. See
-`spark/schema/google/protobuf/` for the two hand-written, wire-compatible stand-ins for the
-well-known types the code generator doesn't bundle; neither packs nor unpacks an `Any`.
+`select`/`filter`/`limit`/`group_by`/`agg`/`order_by`/`LocalRelation` slice of
+`relations.proto`, and the typed `Expr` slice of `expressions.proto` this guide covers, and
+nothing else, are wired up to real behavior today; the rest is schema sitting there, not a
+capability yet. See `spark/schema/google/protobuf/` for the two hand-written,
+wire-compatible stand-ins for the well-known types the code generator doesn't bundle;
+neither packs nor unpacks an `Any`.
 
 ## What's verified
 
