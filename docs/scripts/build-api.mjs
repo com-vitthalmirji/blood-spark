@@ -10,7 +10,7 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const out = join(root, 'docs/api/index.md')
 
-const raw = execFileSync('blood', ['map', 'native/relation.blood', 'native/main.blood', '--docs'], {
+const raw = execFileSync('blood', ['map', 'spark/relation.blood', 'apps/bspark/main.blood', '--docs'], {
   cwd: root,
   encoding: 'utf8',
 })
@@ -41,8 +41,8 @@ function renderPage(sections) {
   const lines = [
     '# API reference',
     '',
-    'Every public function, type and constant in `native/main.blood` and ' +
-      '`native/relation.blood`. If this ever disagrees with what Blood itself reports for ' +
+    'Every public function, type and constant in `spark/relation.blood` and ' +
+      '`apps/bspark/main.blood`. If this ever disagrees with what Blood itself reports for ' +
       'your checkout, trust the compiler and open an issue.',
   ]
   for (const { file, items } of sections) {

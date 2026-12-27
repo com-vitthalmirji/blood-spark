@@ -1,0 +1,7 @@
+Package {
+    name: "bspark"
+    src: "."
+    entry: "bspark.main"
+    caps: [.Clock, .Net, .Random, .Fs, .Process, .Scheduler, .Env, .Stdio]
+    deps: [Dep { name: "spark", caps: [.Clock, .Net, .Random, .Fs, .Process, .Scheduler] }]
+}

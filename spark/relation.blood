@@ -1,4 +1,8 @@
-namespace native
+namespace spark
+
+pub enum Failure {
+    Query(str),
+}
 
 pub enum Cell {
     I64(i64),
@@ -94,6 +98,42 @@ pub fn Query.limit(move q: Query, n: u32) -> Query {
     } }
 }
 // #endregion plan
+
+// #region groupby
+pub struct GroupedQuery {
+    priv relation: spark.connect.Relation,
+    priv keys: Vec<spark.connect.Expression>,
+}
+
+/// Group rows by one or more SQL expressions, usually column names. Nothing runs on
+/// Spark until the agg that follows is collected; group_by alone builds no relation.
+pub fn Query.group_by(move q: Query, move keys: Vec<str>) -> GroupedQuery {
+    let exprs: Vec<spark.connect.Expression> = Vec.new()
+    for k in keys { exprs.push(string_expr(k.clone())) }
+    GroupedQuery { relation: q.relation, keys: exprs }
+}
+
+/// Finish a group_by with one or more aggregate expressions, such as "count(*) AS n".
+/// The grouping keys appear in the output automatically, the same as Query.select never
+/// needing them restated: group_by(["word"]).agg(["count(*) AS n"]) returns word and n.
+pub fn GroupedQuery.agg(move g: GroupedQuery, move aggs: Vec<str>) -> Query {
+    let agg_exprs: Vec<spark.connect.Expression> = Vec.new()
+    for a in aggs { agg_exprs.push(string_expr(a.clone())) }
+    Query { relation: spark.connect.Relation {
+        common: .None,
+        rel_type: .Some(.Aggregate(std.Box.new(spark.connect.Aggregate {
+            input: .Some(std.Box.new(g.relation)),
+            group_type: .Groupby,
+            grouping_expressions: g.keys,
+            aggregate_expressions: agg_exprs,
+            pivot: .None,
+            grouping_sets: Vec.new(),
+            unknown: proto.UnknownFields.empty(),
+        }))),
+        unknown: proto.UnknownFields.empty(),
+    } }
+}
+// #endregion groupby
 
 // #region connect
 /// Open one gRPC channel and a fresh Spark session, with no subprocess. Reuse the same
@@ -209,6 +249,56 @@ pub fn Query.collect(move q: Query, mut client: Client) -> Vec<Vec<Cell>>
         }
     }
     rows
+}
+
+/// Call Config/Get over a pure Blood grpc.Channel against the generated
+/// spark.connect.SparkConnectServiceClient. Proves pkg/grpc, bproto codegen and the
+/// real server (grpc-java over Netty) agree on the wire.
+pub fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigResponse
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
+    fails { Failure } {
+    let session_id = try { std.Uuid.v4()?.text() } catch { _ => fail Failure.Query("random source unavailable") }
+    let cfg = try {
+        grpc.ChannelConfig.cleartext(host, port)?.with_private_ips().with_default_timeout_ms(30_000)
+    } catch { status => fail Failure.Query(status.message) }
+    let channel = try { grpc.Channel.open(move cfg)? } catch { status => fail Failure.Query(status.message) }
+    let client = spark.connect.SparkConnectServiceClient.new(move channel)
+    let keys: Vec<str> = Vec.new()
+    keys.push(key.clone())
+    let request = spark.connect.ConfigRequest {
+        session_id: session_id.clone(),
+        client_observed_server_side_session_id: .None,
+        user_context: .Some(spark.connect.UserContext {
+            user_id: "blood-spark",
+            user_name: "",
+            extensions: Vec.new(),
+            unknown: proto.UnknownFields.empty(),
+        }),
+        operation: .Some(spark.connect.ConfigRequest_Operation {
+            op_type: .Some(.Get(spark.connect.ConfigRequest_Get { keys: keys, unknown: proto.UnknownFields.empty() })),
+            unknown: proto.UnknownFields.empty(),
+        }),
+        client_type: .None,
+        unknown: proto.UnknownFields.empty(),
+    }
+    let result: Result<spark.connect.ConfigResponse, Failure> = try {
+        .Ok(spark.connect.SparkConnectServiceClient.config(mut client, request)?)
+    } catch { status => .Err(Failure.Query(status.message)) }
+    let release = spark.connect.ReleaseSessionRequest {
+        session_id: session_id.clone(),
+        user_context: .Some(spark.connect.UserContext {
+            user_id: "blood-spark",
+            user_name: "",
+            extensions: Vec.new(),
+            unknown: proto.UnknownFields.empty(),
+        }),
+        client_type: .None,
+        allow_reconnect: false,
+        unknown: proto.UnknownFields.empty(),
+    }
+    let _ = spark.connect.SparkConnectServiceClient.release_session(mut client, release) ?? spark.connect.ReleaseSessionResponse {}
+    spark.connect.SparkConnectServiceClient.close(move client)
+    match result { .Err(reason) => fail reason, .Ok(response) => response }
 }
 
 /// Run one trusted SELECT expected to return exactly one row and one integer or

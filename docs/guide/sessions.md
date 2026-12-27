@@ -10,16 +10,16 @@ not just the same server.
 
 ## One Client, one session
 
-A `native.Client` is just one `grpc.Channel` plus one session id. There's no separate session
+A `spark.Client` is just one `grpc.Channel` plus one session id. There's no separate session
 type to learn: reusing the same `Client` across calls keeps one Spark session open, and a
 fresh `connect` call starts an independent one. No subprocess is involved either way.
 
 That's enough to answer a query that depends on an earlier answer, in one session:
 
-<<< @/../native/main.blood#dependent{blood}
+<<< @/../apps/bspark/main.blood#dependent{blood}
 
 ```sh
-/tmp/native 127.0.0.1 15002 --dependent "SELECT sum(id) FROM range(10)"
+/tmp/bspark dependent "SELECT sum(id) FROM range(10)"
 ```
 
 ## What this proves
@@ -38,5 +38,5 @@ gRPC channel's own settings (timeouts, TLS, private addresses), see
 [Configuration](./configuration).
 
 ```sh
-/tmp/native 127.0.0.1 15002 spark.app.name
+/tmp/bspark config spark.app.name
 ```

@@ -12,20 +12,20 @@ one rule this client enforces before anything reaches the network.
 
 ## A real relation tree instead
 
-`native.query(sql)?` wraps one trusted SELECT in a real `spark.connect.Relation` - the same
+`spark.query(sql)?` wraps one trusted SELECT in a real `spark.connect.Relation` - the same
 recursive, boxed structure Spark's own planner works with, not a string. `select` and
 `filter` wrap that relation in real `Project` and `Filter` relations (each boxes its input,
 since a relation nests arbitrarily deep); `limit` wraps it in a real `Limit`. None of the
 three can fail, since they only assemble data in memory; `collect` is the only step that
 touches the network.
 
-Here is a full example, taken directly from the same handler the `--relation` flag runs:
+Here is a full example, taken directly from the same handler the `relation` subcommand runs:
 
-<<< @/../native/main.blood#relation{blood}
+<<< @/../apps/bspark/main.blood#relation{blood}
 
 `collect` sends the whole tree in one `ExecutePlanRequest`, a server-streaming RPC, reads
 responses until `ResultComplete`, and decodes each returned Arrow IPC batch with
-`arrow.read_stream`, returning `Vec<Vec<native.Cell>>` in column order. `select` replaces the
+`arrow.read_stream`, returning `Vec<Vec<spark.Cell>>` in column order. `select` replaces the
 column list each time it's called, matching `selectExpr` semantics rather than adding to it.
 There's no `order_by` yet; sort inside the SQL that supplies the base relation, or treat row
 order as unspecified.
@@ -38,9 +38,16 @@ fails closed with an unsupported-column error instead of guessing at a represent
 ## What this proves
 
 ```sh
-/tmp/native 127.0.0.1 15002 --relation fixtures/frame.sql
+/tmp/bspark relation fixtures/frame.sql
 ```
 
 Reading a fixture that hides a 1200-to-1300-cent and a -200-to--300-cent change prints both
 rows with a derived double and boolean column added - every supported cell type exercised
 through the real tree, not a stand-in for it, in one test run.
+
+## Grouping and aggregating
+
+`group_by`/`agg` are the same kind of typed, in-memory relation builder: `query(sql)?.group_by(["word"]).agg(["count(*) AS n"])`
+builds a real `spark.connect.Aggregate` relation, grouping keys included in the output
+automatically. See [Word count across Python, Scala and Blood](./word-count) for the full
+example, verified against a live server.

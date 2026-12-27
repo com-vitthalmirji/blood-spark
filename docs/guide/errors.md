@@ -10,7 +10,7 @@ to match on all of them to handle "this query failed" as one case.
 
 ## One failure, wherever it comes from
 
-Every failure here surfaces as `native.Failure.Query(message)`, whichever side rejected the
+Every failure here surfaces as `spark.Failure.Query(message)`, whichever side rejected the
 request. A query that doesn't start with `SELECT` is rejected before it ever reaches Spark;
 a query Spark itself rejects comes back with Spark's own analysis or parse error as the
 message, not a generic wrapper, because it propagates straight through the gRPC status. The
@@ -37,12 +37,13 @@ changing `connect` to use `ChannelConfig.tls`, which this repository doesn't exe
 
 ## What's built and what's schema
 
-`native/schema/` holds Spark Connect's real `.proto` files, which already describe joins,
-aggregates, window functions, reads, writes, catalog operations and streaming control. Only
-`Config` and the `select`/`filter`/`limit` slice of `relations.proto` this guide covers are
-wired up to real behavior today; the rest is schema sitting there, not a capability yet. See
-`native/schema/google/protobuf/` for the two hand-written, wire-compatible stand-ins for the
-well-known types the code generator doesn't bundle; neither packs nor unpacks an `Any`.
+`spark/schema/` holds Spark Connect's real `.proto` files, which already describe joins,
+window functions, reads, writes, catalog operations and streaming control. `Config`, the
+`select`/`filter`/`limit`/`group_by`/`agg` slice of `relations.proto` this guide covers, and
+nothing else, are wired up to real behavior today; the rest is schema sitting there, not a
+capability yet. See `spark/schema/google/protobuf/` for the two hand-written,
+wire-compatible stand-ins for the well-known types the code generator doesn't bundle;
+neither packs nor unpacks an `Any`.
 
 ## What's verified
 

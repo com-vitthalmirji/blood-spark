@@ -1,0 +1,199 @@
+/// `bspark`: a command-line Spark Connect client, entirely in Blood. Every subcommand opens
+/// one gRPC channel, runs one query, and closes the session - no subprocess, no other
+/// language in the path. See the `spark` package for the library this wraps.
+namespace bspark
+
+priv fn display(move value: Option<str>) -> str {
+    match value { .Some(s) => s, .None => "NULL" }
+}
+
+priv fn print_rows(move rows: Vec<Vec<spark.Cell>>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    for row in rows {
+        let cells: Vec<str> = Vec.new()
+        for cell in row { cells.push(display_cell(cell.clone())) }
+        std.sys.Stdio.write_out("${std.text.join(cells, "\t")}\n")?
+    }
+}
+
+priv fn display_cell(move cell: spark.Cell) -> str {
+    match cell {
+        .I64(n) => "$n",
+        .F64(n) => "$n",
+        .Bool(b) => "$b",
+        .Str(s) => s,
+        .Null => "NULL",
+    }
+}
+
+@derive(cli.Command)
+priv struct GlobalOpts {
+    @cli.Command(long: "host", last_wins: true, default: "127.0.0.1", value_name: "HOST", help: "Spark Connect server host")
+    host: str,
+    @cli.Command(long: "port", last_wins: true, default: "15002", value_name: "PORT", help: "Spark Connect server port")
+    port: u16,
+}
+
+@derive(cli.Command)
+priv enum SubCmd {
+    @cli.Command(help: "Run one trusted SELECT expected to return exactly one row and one integer or null column")
+    Scalar {
+        @cli.Command(positional: true, value_name: "SQL", help: "The SELECT to run")
+        sql: str,
+    },
+    @cli.Command(help: "Run one trusted SELECT and print every row, column-ordered as selected")
+    Sql {
+        @cli.Command(long: "limit", last_wins: true, value_name: "N", help: "Cap the result at N rows with a typed Query.limit, on top of the 100-row bound collect always enforces")
+        limit: Option<u32>,
+        @cli.Command(positional: true, value_name: "SQL", help: "The SELECT to run")
+        sql: str,
+    },
+    @cli.Command(help: "Run a scalar read, then one that depends on its answer, in one session")
+    Dependent {
+        @cli.Command(positional: true, value_name: "SQL", help: "The first SELECT; the second asks for its result plus one")
+        sql: str,
+    },
+    @cli.Command(help: "Group and aggregate a base query - the typed DataFrame-style groupBy/agg API, not SQL text")
+    Groupby {
+        @cli.Command(long: "by", value_name: "COLUMN", help: "A grouping column, repeatable; appears in the output automatically")
+        by: Vec<str>,
+        @cli.Command(long: "agg", value_name: "EXPR", help: "An aggregate expression such as \"count(*) AS n\", repeatable")
+        agg: Vec<str>,
+        @cli.Command(positional: true, value_name: "SQL", help: "The base SELECT to group")
+        sql: str,
+    },
+    @cli.Command(help: "Compose filter/select/limit over a payout-reconciliation query plan from a file")
+    Relation {
+        @cli.Command(positional: true, value_name: "FILE", help: "A file holding the base SELECT")
+        file: str,
+    },
+    @cli.Command(help: "Read Spark's own session configuration, such as spark.app.name")
+    Config {
+        @cli.Command(positional: true, value_name: "KEY", help: "The configuration key to read")
+        key: str,
+    },
+}
+
+@derive(cli.Command)
+@cli.Command(name: "bspark", about: "A command-line Spark Connect client, entirely in Blood")
+priv struct Cli {
+    global: GlobalOpts,
+    cmd: SubCmd,
+}
+
+priv fn run(move c: Cli) -> u8
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Stdio, http.HostLookup }
+    fails { std.sys.IoError, std.Malformed } {
+    let host = c.global.host
+    let port = c.global.port
+    try {
+        match c.cmd {
+            .Scalar { sql } => {
+                // #region scalar
+                let client = spark.connect(host, port)?
+                let result: Result<Option<i64>, spark.Failure> = try { .Ok(spark.scalar(sql.clone(), mut client)?) } catch { e => .Err(e) }
+                client.close() ?? ()
+                // #endregion scalar
+                match result {
+                    .Err(reason) => fail reason,
+                    .Ok(value) => {
+                        match value {
+                            .Some(n) => std.sys.Stdio.write_out("$n\n")?,
+                            .None => std.sys.Stdio.write_out("NULL\n")?,
+                        }
+                        return 0u8
+                    },
+                }
+            },
+            .Sql { limit, sql } => {
+                let client = spark.connect(host, port)?
+                let result: Result<Vec<Vec<spark.Cell>>, spark.Failure> = try {
+                    match limit {
+                        .Some(n) => .Ok(spark.query(sql.clone())?.limit(n).collect(mut client)?),
+                        .None => .Ok(spark.query(sql.clone())?.collect(mut client)?),
+                    }
+                } catch { e => .Err(e) }
+                client.close() ?? ()
+                match result {
+                    .Err(reason) => fail reason,
+                    .Ok(rows) => { print_rows(rows)?; return 0u8 },
+                }
+            },
+            .Dependent { sql } => {
+                // #region dependent
+                let client = spark.connect(host, port)?
+                let result: Result<i64, spark.Failure> = try {
+                    match spark.scalar(sql.clone(), mut client)? {
+                        .Some(n) => match spark.scalar("SELECT CAST($n AS BIGINT) + 1", mut client)? {
+                            .Some(next) => .Ok(next),
+                            .None => .Err(spark.Failure.Query("expected numeric result")),
+                        },
+                        .None => .Err(spark.Failure.Query("expected numeric result")),
+                    }
+                } catch { e => .Err(e) }
+                client.close() ?? ()
+                // #endregion dependent
+                match result {
+                    .Err(reason) => fail reason,
+                    .Ok(value) => {
+                        std.sys.Stdio.write_out("$value\n")?
+                        return 0u8
+                    },
+                }
+            },
+            .Groupby { by, agg, sql } => {
+                // #region groupby-cli
+                let client = spark.connect(host, port)?
+                let result: Result<Vec<Vec<spark.Cell>>, spark.Failure> = try {
+                    .Ok(spark.query(sql.clone())?.group_by(by.clone()).agg(agg.clone()).collect(mut client)?)
+                } catch { e => .Err(e) }
+                client.close() ?? ()
+                // #endregion groupby-cli
+                match result {
+                    .Err(reason) => fail reason,
+                    .Ok(rows) => { print_rows(rows)?; return 0u8 },
+                }
+            },
+            .Relation { file } => {
+                let base = std.text.trim(std.sys.Fs.read_text(file)?)
+                // #region relation
+                let client = spark.connect(host, port)?
+                let result: Result<Vec<Vec<spark.Cell>>, spark.Failure> = try {
+                    .Ok(spark.query(base)?
+                        .filter("approvals <> 1 OR items <> 1 OR NOT (expected <=> actual)")
+                        .select(["id", "expected", "actual", "CAST(expected AS DOUBLE) AS expected_amount", "actual < 0 AS actual_negative"])
+                        .limit(100u32)
+                        .collect(mut client)?)
+                } catch { e => .Err(e) }
+                client.close() ?? ()
+                // #endregion relation
+                match result {
+                    .Err(reason) => fail reason,
+                    .Ok(rows) => { print_rows(rows)?; return 0u8 },
+                }
+            },
+            .Config { key } => {
+                let reply = spark.config_get(host, port, key)?
+                for pair in reply.pairs {
+                    std.sys.Stdio.write_out("${pair.key}\t${display(pair.value.clone())}\n")?
+                }
+                return 0u8
+            },
+        }
+    } catch {
+        spark.Failure.Query(message) => { std.sys.Stdio.eprintln("bspark: $message"); 1u8 },
+        _ => ?,
+    }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, http.DnsLookup } {
+        try {
+            let parsed = cli.parse<Cli>(std.os.args())?
+            run(parsed)?
+        } catch {
+            std.sys.IoError { .. } => 1u8,
+            std.Malformed { .. } => { std.sys.Stdio.eprintln("bspark: --port must be a valid port number"); 1u8 },
+            u => cli.report(u),
+        }
+    }
+}
