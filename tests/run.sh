@@ -16,14 +16,25 @@ for engine in native vm; do
   BLOOD_NO_VERDICT_CACHE=1 blood test native --engine "$engine"
 done
 blood build native.main -o "$work/native"
-cp tests/Reference.scala fixtures/changes.sql fixtures/payout.sql fixtures/frame.sql fixtures/wordcount.sql "$work/"
+cp tests/Reference.scala tests/WordCount.scala tests/wordcount.py \
+  fixtures/changes.sql fixtures/payout.sql fixtures/frame.sql fixtures/wordcount.sql "$work/"
 mvn -B -f tests/pom.xml dependency:copy-dependencies -DoutputDirectory="$work/jars" >"$work/mvn.log" || {
   tail -20 "$work/mvn.log"
+  exit 1
+}
+mvn -B -f tests/pom-client.xml dependency:copy-dependencies -DoutputDirectory="$work/client-jars" >"$work/mvn-client.log" || {
+  tail -20 "$work/mvn-client.log"
+  exit 1
+}
+python3 -m venv "$work/venv"
+"$work/venv/bin/pip" install --quiet "pyspark[connect]==4.1.3" >"$work/pip.log" 2>&1 || {
+  tail -20 "$work/pip.log"
   exit 1
 }
 cd "$work"
 export SPARK_LOCAL_IP=127.0.0.1
 java -cp 'jars/*' scala.tools.nsc.Main -usejavacp Reference.scala
+java -cp 'client-jars/*' scala.tools.nsc.Main -usejavacp WordCount.scala
 set -- java --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED \
   '-Dspark.master=local[2]' -Dspark.app.name=blood-spark-test -Dspark.ui.enabled=false -cp '.:jars/*'
 sed 's/-300/-200/;s/1300/1200/' payout.sql >match.sql
@@ -76,7 +87,31 @@ echo 'ExecutePlan, Arrow decode and a real Project/Filter/Limit relation tree, n
 printf 'the\t4\ndog\t2\nfox\t2\nlazy\t2\nbrown\t1\njumps\t1\nover\t1\nquick\t1\n' >expected
 cmp expected actual
 one_fresh_session seen
-echo 'Word count by GROUP BY over a literal VALUES source, no RDD and no DataFrame builder required, passed'
+echo 'Word count by GROUP BY over a literal VALUES source, no RDD required, passed'
+
+./native 127.0.0.1 "$port" --sql-limit "$(cat wordcount.sql)" 5 >actual
+printf 'the\t4\ndog\t2\nfox\t2\nlazy\t2\nbrown\t1\n' >expected
+cmp expected actual
+one_fresh_session seen
+echo 'A typed limit composed on top of a SQL-sourced GROUP BY relation, passed'
+
+wordcount_expected() {
+  printf 'the\t4\ndog\t2\nfox\t2\nlazy\t2\nbrown\t1\njumps\t1\nover\t1\nquick\t1\n'
+}
+"$work/venv/bin/python3" wordcount.py "sc://127.0.0.1:$port" >actual
+wordcount_expected >expected
+cmp expected actual
+echo 'The same word count from the PySpark Spark Connect client passed'
+
+java --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED \
+  -cp '.:client-jars/*' WordCount "sc://127.0.0.1:$port" >actual
+wordcount_expected >expected
+cmp expected actual
+echo 'The same word count from the Scala Spark Connect client passed'
+
+# Python and Scala above each opened their own session; resync before the Blood-only checks
+# that follow assume exactly one new session per call.
+session_ids >seen
 
 scalar() {
   ./native 127.0.0.1 "$port" --scalar "$(cat "$1.sql")"

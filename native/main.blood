@@ -131,6 +131,20 @@ pub fn main() -> u8 {
                         .Ok(rows) => { print_rows(rows)?; return 0u8 },
                     }
                 }
+                if key == "--sql-limit" && std.sys.Env.arg(3) is .Some(sql) && std.sys.Env.arg(4) is .Some(n_text) && std.sys.Env.arg(5) is .None {
+                    let n = std.num.parse_u32(n_text) catch { _ => fail Failure.Query("expected a row limit") }
+                    // #region sql-limit
+                    let client = connect(host, port)?
+                    let result: Result<Vec<Vec<Cell>>, Failure> = try {
+                        .Ok(query(sql.clone())?.limit(n).collect(mut client)?)
+                    } catch { e => .Err(e) }
+                    client.close() ?? ()
+                    // #endregion sql-limit
+                    match result {
+                        .Err(reason) => fail reason,
+                        .Ok(rows) => { print_rows(rows)?; return 0u8 },
+                    }
+                }
                 if key == "--relation" && std.sys.Env.arg(3) is .Some(path) && std.sys.Env.arg(4) is .None {
                     let base = std.text.trim(std.sys.Fs.read_text(path)?)
                     // #region relation
