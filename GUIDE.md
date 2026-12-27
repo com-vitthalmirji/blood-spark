@@ -225,19 +225,32 @@ blood build native.main -o /tmp/native
 
 This opens a `grpc.Channel` straight to the Spark Connect server and calls its
 `Config` RPC with a `Get` for the config key given on the command line, printing
-`key<TAB>value` or `key<TAB>NULL`. [native/schema/spark/connect/base.proto](native/schema/spark/connect/base.proto)
-is a small, hand-trimmed subset of Spark Connect's real schema: only the
-messages `Config` needs, with the same package, service, method and field
-numbers as the original, so it stays wire compatible without pulling in
-Spark's full relation and expression tree. `native/src/generated/` holds the
+`key<TAB>value` or `key<TAB>NULL`. `native/schema/` holds Spark Connect's real
+proto schema (`base`, `relations`, `expressions`, `commands`, `catalog`, `types`,
+`common`, plus the `ml`, `ml_common` and `pipelines` files Spark's own schema
+pulls in transitively), copied from the Apache Spark Connect protobuf
+definitions, unchanged except for two hand-written stand-ins for the well-known
+types `bproto` does not bundle: `google/protobuf/any.proto` and
+`timestamp.proto`. Both match the real wire layout field for field; nothing
+here packs or unpacks an `Any` yet. `native/src/generated/` holds the
 `bproto`-generated `.pb.blood` and `.grpc.blood` sidecars; regenerate them with
-`bproto generate --grpc --proto-path native/schema --out native/src/generated spark/connect/base.proto`
+
+```sh
+bproto generate --grpc --proto-path native/schema --out native/src/generated \
+  google/protobuf/any.proto google/protobuf/timestamp.proto \
+  spark/connect/base.proto spark/connect/relations.proto spark/connect/expressions.proto \
+  spark/connect/commands.proto spark/connect/common.proto spark/connect/types.proto \
+  spark/connect/catalog.proto spark/connect/ml.proto spark/connect/ml_common.proto \
+  spark/connect/pipelines.proto
+```
+
 after editing the schema.
 
-This does not replace `spark/` or `bridge/`. It answers one narrower question:
+This does not replace `spark/` or `bridge/` yet. It answers one question first:
 whether Blood's pure-Blood HTTP/2, gRPC and Protobuf stack actually interoperates
 with Spark Connect's real server, which runs on grpc-java over Netty, not just
-with itself. It does. `tests/run.sh` asserts this on every run, independently of
-the Rust-bridge checks. Turning this into a real DataFrame client would mean
-generating Spark Connect's actual relation and expression messages and decoding
-Arrow IPC batches with `pkg/arrow`, both bigger jobs than this proof attempts.
+with itself. It does, for `Config`, and `tests/run.sh` asserts this on every run,
+independently of the Rust-bridge checks. The one capability call that runs today
+is deliberately small; the schema behind it already covers joins, aggregates,
+window functions, reads, writes, catalog operations and streaming control, which
+is what later work in this package builds on.

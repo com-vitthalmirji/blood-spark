@@ -1,0 +1,11 @@
+syntax = "proto3";
+package google.protobuf;
+
+// bproto has no built-in well-known types, so Spark Connect's schema needs this file on
+// --proto-path to resolve google.protobuf.Any. Field numbers match the real type exactly;
+// code in this repository never packs or unpacks the value, so the plain two fields are
+// enough to stay wire compatible without reimplementing Any's pack/unpack semantics.
+message Any {
+  string type_url = 1;
+  bytes value = 2;
+}
