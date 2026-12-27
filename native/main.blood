@@ -82,9 +82,11 @@ pub fn main() -> u8 {
             if std.sys.Env.arg(0) is .Some(host) && std.sys.Env.arg(1) is .Some(port_text) && std.sys.Env.arg(2) is .Some(key) {
                 let port = std.num.parse_u16(port_text) catch { _ => fail Failure.Query("expected a local port") }
                 if key == "--scalar" && std.sys.Env.arg(3) is .Some(sql) && std.sys.Env.arg(4) is .None {
+                    // #region scalar
                     let client = connect(host, port)?
                     let result: Result<Option<i64>, Failure> = try { .Ok(scalar(sql.clone(), mut client)?) } catch { e => .Err(e) }
                     client.close() ?? ()
+                    // #endregion scalar
                     match result {
                         .Err(reason) => fail reason,
                         .Ok(value) => {
@@ -97,6 +99,7 @@ pub fn main() -> u8 {
                     }
                 }
                 if key == "--dependent" && std.sys.Env.arg(3) is .Some(sql) && std.sys.Env.arg(4) is .None {
+                    // #region dependent
                     let client = connect(host, port)?
                     let result: Result<i64, Failure> = try {
                         match scalar(sql.clone(), mut client)? {
@@ -108,6 +111,7 @@ pub fn main() -> u8 {
                         }
                     } catch { e => .Err(e) }
                     client.close() ?? ()
+                    // #endregion dependent
                     match result {
                         .Err(reason) => fail reason,
                         .Ok(value) => {
@@ -129,6 +133,7 @@ pub fn main() -> u8 {
                 }
                 if key == "--relation" && std.sys.Env.arg(3) is .Some(path) && std.sys.Env.arg(4) is .None {
                     let base = std.text.trim(std.sys.Fs.read_text(path)?)
+                    // #region relation
                     let client = connect(host, port)?
                     let result: Result<Vec<Vec<Cell>>, Failure> = try {
                         .Ok(query(base)?
@@ -138,6 +143,7 @@ pub fn main() -> u8 {
                             .collect(mut client)?)
                     } catch { e => .Err(e) }
                     client.close() ?? ()
+                    // #endregion relation
                     match result {
                         .Err(reason) => fail reason,
                         .Ok(rows) => { print_rows(rows)?; return 0u8 },
