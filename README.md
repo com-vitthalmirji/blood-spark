@@ -30,9 +30,9 @@ That prints `45`. You just ran a real Spark query from pure Blood.
 /tmp/native 127.0.0.1 15002 --sql "SELECT id, id * 10 AS v FROM range(3)"
 ```
 
-That prints a small table. Read on in [GUIDE.md](GUIDE.md) for the rest: a persistent
-session for a dependent query, composing `select`/`filter`/`limit` into a real query
-plan, and what happens when something goes wrong.
+That prints a small table. Read on in the [Guide](https://com-vitthalmirji.github.io/blood-spark/)
+for the rest: a persistent session for a dependent query, composing `select`/`filter`/`limit`
+into a real query plan, and what happens when something goes wrong.
 
 ## Architecture
 
@@ -71,10 +71,9 @@ blood map native/relation.blood native/main.blood --docs
 blood show --docs native.Query.collect
 ```
 
-[GUIDE.md](GUIDE.md) (also published as the [Guide](https://com-vitthalmirji.github.io/blood-spark/))
-is the narrative walkthrough: what each function does, why the bounds and failure modes
-are what they are, and a worked example using a payout reconciliation whose total hides
-two changes.
+The [Guide](https://com-vitthalmirji.github.io/blood-spark/) is the narrative walkthrough:
+what each function does, why the bounds and failure modes are what they are, and a worked
+example using a payout reconciliation whose total hides two changes.
 
 ## Run the full check
 
@@ -83,5 +82,6 @@ sh tests/run.sh
 ```
 
 This builds `native/`, runs its tests on both engines, starts a local Spark Connect
-server on an ephemeral port, and checks everything in [GUIDE.md](GUIDE.md) against it,
-including an interrupted connection. Needs Blood, JDK 21 and Maven on PATH.
+server on an ephemeral port, and checks everything in the
+[Guide](https://com-vitthalmirji.github.io/blood-spark/) against it, including an
+interrupted connection. Needs Blood, JDK 21 and Maven on PATH.
