@@ -4,16 +4,23 @@ pub fn main() -> u8 {
     provide { std.sys.Host } {
         try {
             if std.sys.Env.arg(0) is .Some(bridge) && std.sys.Env.arg(1) is .Some(port) &&
-               std.sys.Env.arg(2) is .Some(file) && std.sys.Env.arg(3) is .None {
+               std.sys.Env.arg(2) is .Some(file) {
                 let client = spark.Local { bridge, port: std.num.parse_u16(port)? }
-                let sql = std.sys.Fs.read_text(file)?
-                match spark.scalar(client, sql)? {
-                    .Some(value) => std.sys.Stdio.write_out("$value\n")?,
-                    .None => std.sys.Stdio.write_out("NULL\n")?,
+                let queries: Vec<str> = Vec.new()
+                queries.push(std.sys.Fs.read_text(file)?)
+                while std.sys.Env.arg(queries.len() + 2) is .Some(next) {
+                    queries.push(std.sys.Fs.read_text(next)?)
+                }
+                let results = spark.scalars(client, queries)?
+                for result in results {
+                    match result {
+                        .Some(value) => std.sys.Stdio.write_out("$value\n")?,
+                        .None => std.sys.Stdio.write_out("NULL\n")?,
+                    }
                 }
                 0u8
             } else {
-                std.sys.Stdio.eprintln("usage: scalar BRIDGE PORT SQL_FILE")
+                std.sys.Stdio.eprintln("usage: scalar BRIDGE PORT SQL_FILE ...")
                 2u8
             }
         } catch {
