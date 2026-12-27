@@ -398,6 +398,7 @@ name = "blood-spark-bridge"
 version = "0.1.0"
 dependencies = [
  "apache-spark-connect",
+ "arrow-array",
 ]
 
 [[package]]
