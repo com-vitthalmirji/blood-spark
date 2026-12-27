@@ -61,5 +61,8 @@ val counts = lines
 
 :::
 
-The Blood output is real and checked on every change; see [Word count across Python, Scala
-and Blood](/guide/word-count) for the full examples and the fixture.
+All three are real: `tests/run.sh` runs the PySpark client, the Scala Spark Connect client,
+and this Blood invocation against one live Spark Connect server on every change, and checks
+that every client's output matches. See [Word count across Python, Scala and
+Blood](/guide/word-count) for the full examples, the fixture, and Blood's own typed
+`select`/`filter`/`limit` API composed on top of the same aggregate.
