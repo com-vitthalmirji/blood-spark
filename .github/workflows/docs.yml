@@ -2,19 +2,22 @@ name: Docs
 
 on:
   push:
-    branches: [main]
   pull_request:
   workflow_dispatch:
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  group: docs-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.ref_name != 'main' }}
 
 env:
   # Pinned, not floating: a silent Blood upgrade should never be able to turn
   # a green docs build red on an unrelated commit. install.sh verifies this
   # exact version's SHA-256 against the release's own SHA256SUMS.txt.
   BLOOD_VERSION: "0.0.25"
+
+defaults:
+  run:
+    shell: bash
 
 jobs:
   # Always runs, so a future required-status-check for `build` still gets a
@@ -35,52 +38,90 @@ jobs:
           filters: |
             docs:
               - 'native/**'
+              - 'docs/**'
               - 'README.md'
-              - 'docs/guide.md'
-              - 'tools/build-docs.sh'
-              - 'tools/format-api.awk'
               - '.github/workflows/docs.yml'
 
   build:
+    name: Build the site
     needs: changes
+    # A pull request from a branch of this repository is already built by its push; only a
+    # fork's pull_request has no push of its own to rely on.
+    if: |
+      (needs.changes.outputs.docs == 'true' || github.event_name == 'workflow_dispatch') &&
+      (github.event_name != 'pull_request' || github.event.pull_request.head.repo.fork)
     runs-on: ubuntu-latest
-    if: needs.changes.outputs.docs == 'true' || github.event_name == 'workflow_dispatch'
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
       - name: Install Blood
         run: |
-          set -eu
           curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
           sh install.sh --version "$BLOOD_VERSION"
           rm install.sh
           echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
       - run: blood pkg fetch
-      - run: bash tools/build-docs.sh site
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: docs/package-lock.json
+      - name: Install the site's dependencies
+        working-directory: docs
+        run: npm ci
+      - name: Build the site
+        working-directory: docs
+        run: npm run build
+      - name: The build leaves the checkout as it was
+        run: |
+          if [ -n "$(git status --porcelain)" ]; then
+            echo "::error::building the site changed or added files that are not ignored"
+            git status --short
+            exit 1
+          fi
+      - name: Pack the site for GitHub Pages
+        if: github.event_name != 'pull_request' && github.ref_name == 'main'
+        uses: actions/upload-pages-artifact@v5
+        with:
+          path: docs/.vitepress/dist
 
   deploy:
+    name: Publish to GitHub Pages
     needs: build
+    if: github.event_name != 'pull_request' && github.ref_name == 'main' && github.repository == 'com-vitthalmirji/blood-spark'
     runs-on: ubuntu-latest
-    if: github.repository == 'com-vitthalmirji/blood-spark' && github.ref == 'refs/heads/main'
+    timeout-minutes: 10
     permissions:
+      contents: read
       pages: write
       id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - uses: actions/checkout@v7
-      - name: Install Blood
+      # Publishing is switched on by a person: Settings > Pages > Source: GitHub Actions.
+      # Until then the site is built and checked, and this job says why it published nothing.
+      - name: Is GitHub Pages set up to deploy from GitHub Actions?
+        id: pages
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          set -eu
-          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
-          sh install.sh --version "$BLOOD_VERSION"
-          rm install.sh
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-      - run: blood pkg fetch
-      - run: bash tools/build-docs.sh site
+          if ! build_type=$(gh api "repos/$GITHUB_REPOSITORY/pages" --jq .build_type 2> "$RUNNER_TEMP/pages.err"); then
+            if ! grep -q 'HTTP 404' "$RUNNER_TEMP/pages.err"; then
+              cat "$RUNNER_TEMP/pages.err" >&2
+              echo "::error::could not ask GitHub whether Pages is set up"
+              exit 1
+            fi
+            build_type=
+          fi
+          if [ "$build_type" = workflow ]; then
+            echo "enabled=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "enabled=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::The site was built but not published: GitHub Pages is not set up to deploy from GitHub Actions (Settings > Pages > Source: GitHub Actions)."
+          fi
       - uses: actions/configure-pages@v6
-      - uses: actions/upload-pages-artifact@v5
-        with:
-          path: site
+        if: steps.pages.outputs.enabled == 'true'
       - id: deployment
         uses: actions/deploy-pages@v5
+        if: steps.pages.outputs.enabled == 'true'
