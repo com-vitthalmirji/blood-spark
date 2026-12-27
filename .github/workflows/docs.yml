@@ -1,0 +1,86 @@
+name: Docs
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  # Pinned, not floating: a silent Blood upgrade should never be able to turn
+  # a green docs build red on an unrelated commit. install.sh verifies this
+  # exact version's SHA-256 against the release's own SHA256SUMS.txt.
+  BLOOD_VERSION: "0.0.25"
+
+jobs:
+  # Always runs, so a future required-status-check for `build` still gets a
+  # status posted. Path filtering happens by skipping `build` below, not by
+  # skipping the workflow trigger itself.
+  changes:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pull-requests: read
+    outputs:
+      docs: ${{ steps.filter.outputs.docs }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: dorny/paths-filter@v4
+        id: filter
+        with:
+          filters: |
+            docs:
+              - 'native/**'
+              - 'README.md'
+              - 'GUIDE.md'
+              - 'tools/build-docs.sh'
+              - 'tools/format-api.awk'
+              - '.github/workflows/docs.yml'
+
+  build:
+    needs: changes
+    runs-on: ubuntu-latest
+    if: needs.changes.outputs.docs == 'true' || github.event_name == 'workflow_dispatch'
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Blood
+        run: |
+          set -eu
+          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          sh install.sh --version "$BLOOD_VERSION"
+          rm install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: blood pkg fetch
+      - run: bash tools/build-docs.sh site
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    if: github.repository == 'com-vitthalmirji/blood-spark' && github.ref == 'refs/heads/main'
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Blood
+        run: |
+          set -eu
+          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          sh install.sh --version "$BLOOD_VERSION"
+          rm install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: blood pkg fetch
+      - run: bash tools/build-docs.sh site
+      - uses: actions/configure-pages@v6
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - id: deployment
+        uses: actions/deploy-pages@v5
