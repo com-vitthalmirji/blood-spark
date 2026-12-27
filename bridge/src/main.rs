@@ -1,5 +1,6 @@
 mod changes;
 use spark_connect::SparkSession;
+use std::io::{self, BufRead, Write};
 use std::{env, process::ExitCode, sync::mpsc, thread, time::Duration};
 
 type Error = Box<dyn std::error::Error>;
@@ -43,6 +44,30 @@ fn scalar(spark: &SparkSession, sql: &str) -> Result<Option<i64>, Error> {
     Ok(Some(value.as_i64().ok_or("expected an integer")?))
 }
 
+fn valid(sql: &str) -> bool {
+    sql.split_whitespace()
+        .next()
+        .is_some_and(|s| s.eq_ignore_ascii_case("select"))
+        && !sql.contains(';')
+}
+
+/// A request is one line. An error terminates the stream before another query can run.
+fn interact(spark: &SparkSession) -> Result<(), Error> {
+    let mut out = io::stdout().lock();
+    for line in io::stdin().lock().lines() {
+        let sql = line?;
+        if !valid(&sql) {
+            return Err("expected one SELECT".into());
+        }
+        match scalar(spark, &sql)? {
+            Some(n) => writeln!(out, "{n}")?,
+            None => writeln!(out, "NULL")?,
+        }
+        out.flush()?;
+    }
+    Ok(())
+}
+
 fn run() -> Result<String, String> {
     let mut args = env::args().skip(1);
     let port = args
@@ -51,6 +76,20 @@ fn run() -> Result<String, String> {
         .filter(|p| *p > 0)
         .ok_or("expected a local port")?;
     let mut args = args.peekable();
+    if args.next_if(|s| s == "--session").is_some() {
+        if args.next().is_some() {
+            return Err("unexpected session arguments".into());
+        }
+        let spark = SparkSession::builder()
+            .remote(&format!("sc://127.0.0.1:{port}"))
+            .get_or_create()
+            .map_err(|e| e.to_string())?;
+        let result = interact(&spark);
+        let stopped = spark.stop();
+        result.map_err(|e| e.to_string())?;
+        stopped.map_err(|e| e.to_string())?;
+        return Ok(String::new());
+    }
     let rows = args.next_if(|s| s == "--changes").is_some();
     let queries: Vec<_> = args.collect();
     if rows && queries.len() != 1 {
@@ -61,12 +100,7 @@ fn run() -> Result<String, String> {
     }
     // Guard against mistakes before opening a session. Permissions belong on the server.
     for (i, sql) in queries.iter().enumerate() {
-        if !sql
-            .split_whitespace()
-            .next()
-            .is_some_and(|s| s.eq_ignore_ascii_case("select"))
-            || sql.contains(';')
-        {
+        if !valid(sql) {
             return Err(format!(
                 "query {}: expected a trusted SELECT without a semicolon",
                 i + 1

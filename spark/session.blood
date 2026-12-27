@@ -1,0 +1,44 @@
+namespace spark
+
+pub struct Session {
+    priv child: std.sys.PipeChild,
+    priv failed: bool,
+}
+
+/// Open a worker for dependent one-line reads. The first read verifies connectivity.
+pub fn open(client: Local) -> Session needs { std.sys.Process } fails { Failure } {
+    let cmd = std.sys.command(client.bridge)
+    std.sys.arg(mut cmd, "${client.port}")
+    std.sys.arg(mut cmd, "--session")
+    std.sys.timeout(mut cmd, 120_000_000_000u64)
+    let child = std.sys.spawn_stdin(cmd) catch { _ => fail Failure.Launch }
+    Session { child, failed: false }
+}
+
+/// After an interrupted reply only close is allowed. Never pair a late reply with a new request.
+pub fn Session.scalar(mut s: Session, sql: str) -> Option<i64> needs { std.sys.Process } fails { Failure } {
+    if s.failed { fail Failure.Query("session unavailable") }
+    if sql.contains("\n") || sql.contains("\r") { fail Failure.Query("expected one line") }
+    s.failed = true
+    let out = std.bytes.Bytes.new()
+    let reply = try {
+        s.child.write_all("$sql\n")?
+        loop {
+            let n = s.child.read_within(mut out, 30_000_000_000u64)?
+            if n == 0 || out.len() > 21 { fail Failure.InvalidReply }
+            if out.byte(out.len() - 1) == '\n' { break }
+        }
+        std.text.from_utf8_slice(out.view_of()[0..out.len() - 1])?
+    } catch { _ => fail Failure.Query("session read failed") }
+    let result = decode(reply)?
+    s.failed = false
+    result
+}
+
+/// Consume the worker and check the Spark release result.
+pub fn Session.close(move s: Session) needs { std.sys.Process } fails { Failure } {
+    let Session { child, failed } = s
+    if failed { child.abort(); fail Failure.Query("session aborted") }
+    let out = child.close() catch { _ => fail Failure.Query("session close failed") }
+    if out.status != .Code(0) { fail Failure.Query(out.stderr) }
+}
