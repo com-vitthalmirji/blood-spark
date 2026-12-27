@@ -56,15 +56,17 @@ nav_api='<a href="../">Guide</a><a href="./">API</a><a href="'"$repo"'">Source</
 
 # Rewrite relative markdown links to the GitHub source tree: the published site
 # only ships these two pages, not the rest of the repository. A link ending in
-# "/" names a directory and needs /tree/, not /blob/.
+# "/" names a directory and needs /tree/, not /blob/. Leading "../" segments
+# (docs/guide.md's own links, relative to its real file location) are stripped
+# first so the result is root-relative before the repo URL is prepended.
 rewrite_links() {
   perl -pe "
-    s{\]\((?!https?://|#)([^)]+/)\)}{](${repo}/tree/main/\$1)}g;
-    s{\]\((?!https?://|#)([^)]+)\)}{](${repo}/blob/main/\$1)}g;
+    s{\]\((?!https?://|#)(?:\.\./)*([^)]+/)\)}{](${repo}/tree/main/\$1)}g;
+    s{\]\((?!https?://|#)(?:\.\./)*([^)]+)\)}{](${repo}/blob/main/\$1)}g;
   "
 }
 
-{ rewrite_links <README.md; echo; echo '---'; echo; rewrite_links <GUIDE.md; } \
+{ rewrite_links <README.md; echo; echo '---'; echo; rewrite_links <docs/guide.md; } \
   | npx -y marked@${marked_version} \
   | wrap "blood-spark" "$nav_guide" \
   > "$out/index.html"
