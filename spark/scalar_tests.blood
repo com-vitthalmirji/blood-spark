@@ -15,3 +15,15 @@ test "reject incomplete, overflowing and extra output" {
         assert rejected
     }
 }
+
+test "replies preserve order and require exactly one field per query" {
+    let values = replies("0\nNULL\n-7", 3)?
+    assert values[0] == .Some(0i64) && values[1] == .None && values[2] == .Some(-7i64)
+    for reply in ["1", "1\n2\n3", "1\nx", "1\n"] {
+        let rejected = try {
+            let _ = replies(reply, 2)?
+            false
+        } catch { Failure.InvalidReply => true, Failure.Launch => false, Failure.Query(_) => false }
+        assert rejected
+    }
+}
