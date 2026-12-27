@@ -19,7 +19,10 @@ pub struct Query {
     priv relation: spark.connect.Relation,
 }
 
-pub struct Client {
+/// `linear`: every Client connect() returns must be consumed exactly once, by close or
+/// close_quiet, on every path including failure - the compiler refuses to compile a
+/// function that lets one go unconsumed, rather than leaving that to convention and review.
+linear struct Client {
     priv client: spark.connect.SparkConnectServiceClient,
     priv session_id: str,
 }
@@ -64,6 +67,20 @@ pub fn query(move sql: str) -> Query fails { Failure } {
 /// Start a lazy query from literal in-memory rows, one str column - a real
 /// `spark.connect.LocalRelation`, the same wire shape Spark's own `createDataFrame` sends,
 /// with no SQL text anywhere. Nothing runs on Spark until collect, same as query.
+///
+/// Deliberately one str column, not a general `values(fields, columns)` over arbitrary
+/// Arrow types: the decode side (decode_cell) only covers Int64/Int32/Int16/Int8/
+/// Float64/Float32/Boolean/Utf8 today, and a general encoder would need a builder and a
+/// DataType match arm per type on top of that, mirroring decode_cell's own match - a
+/// second, separately-scoped piece of work, not a parameter this function is missing.
+/// Multiple columns need the same kind of widening: one builder and one schema field per
+/// column, with the column order on both sides kept in sync by construction.
+///
+/// The Arrow IPC bytes come from `arrow.write_stream`'s default options - no explicit
+/// compression or dictionary encoding requested, and none verified here beyond this one
+/// server round-tripping it correctly. That default is a real, if usually stable, wire
+/// commitment: a server that assumes different IPC write options falls outside what this
+/// function has been checked against.
 pub fn values_str(move column: str, move rows: Vec<str>) -> Query fails { Failure } {
     let builder = arrow.StringBuilder.new()
     try { builder.append_slice(rows.view_of())? } catch { _ => fail Failure.Query("invalid utf8 in literal rows") }

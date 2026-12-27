@@ -54,31 +54,38 @@ project's open-ended work actually is, more than in any single tracked issue.
    `group_by` / `agg` / `order_by` builds. Every later item is "build a different
    `Relation`, call this same core," so hardening it (arbitrary schemas, not just the
    current fixed `Cell` set) is the one piece everything else depends on.
-2. **Column and expression builder.** Shipped as `Expr` (`col`, `explode`, `split`,
+2. **LocalRelation beyond one str column.** `values_str` sends literal rows as a real
+   `LocalRelation` for exactly one str column - deliberately narrow, not a placeholder. A
+   general `values(fields, columns)` needs an Arrow builder and a `DataType` match arm per
+   type the way `decode_cell` already has one per decoded type, plus the same multi-column
+   bookkeeping `RecordBatch.new` already takes a `Vec<Array>` for. Widen `decode_cell`'s
+   type coverage and this one together, not separately - they're the same type list, encode
+   and decode sides of it.
+3. **Column and expression builder.** Shipped as `Expr` (`col`, `explode`, `split`,
    `.alias`, `.desc`/`.asc`), wrapping `expressions.proto`'s real `UnresolvedAttribute` /
    `UnresolvedFunction` / `Alias` / `SortOrder` messages, alongside - not replacing - the
    SQL-expression-string path `select` / `filter` / `group_by` / `agg` also take. Function
    calls are covered by the generic `UnresolvedFunction` builder; a named wrapper exists for
    each function actually used (`explode`, `split`) rather than the whole Spark function
    catalog at once.
-3. **The rest of core DataFrame operations.** `join` and window functions, now that (2)
+4. **The rest of core DataFrame operations.** `join` and window functions, now that (3)
    gives them real expressions to work with, over the same `Relation` tree. `order_by` /
-   `Sort` shipped with (2) rather than waiting, since `Expr.desc` / `Expr.asc` made it a
+   `Sort` shipped with (3) rather than waiting, since `Expr.desc` / `Expr.asc` made it a
    small addition once `Expr` existed.
-4. **Write path.** A `DataFrameWriter` equivalent (format, mode, save) through
+5. **Write path.** A `DataFrameWriter` equivalent (format, mode, save) through
    `commands.proto`'s write relation. A new trust boundary, to document explicitly rather
    than inherit quietly from the read path.
-5. **Data sources.** Parquet, CSV and JSON through the Read relation's `DataSource` message.
-   JDBC likely needs its own relation variant - worth checking once (3) lands.
-6. **Catalog.** `relations.proto` has dedicated catalog relation variants (list tables,
-   databases, functions); wire a few through the same execution core as (3).
-7. **Streaming control.** `commands.proto`'s `StreamingQueryCommand` and
+6. **Data sources.** Parquet, CSV and JSON through the Read relation's `DataSource` message.
+   JDBC likely needs its own relation variant - worth checking once (4) lands.
+7. **Catalog.** `relations.proto` has dedicated catalog relation variants (list tables,
+   databases, functions); wire a few through the same execution core as (4).
+8. **Streaming control.** `commands.proto`'s `StreamingQueryCommand` and
    `WriteStreamOperationStart` are unary commands, not a different transport. A
    `Trigger.Once` micro-batch is the realistic first slice.
-8. **Security.** Session config get/set is already proven via `Config`; `pkg/grpc`'s
+9. **Security.** Session config get/set is already proven via `Config`; `pkg/grpc`'s
    metadata support still needs wiring for a bearer-token header. TLS rides on Blood's own
    pre-alpha `pkg/tls` - flagged honestly here rather than assumed solid.
-9. **Iceberg / Delta catalogs.** Needs `tests/run.sh` to launch the test Spark Connect
+10. **Iceberg / Delta catalogs.** Needs `tests/run.sh` to launch the test Spark Connect
    server with the relevant JARs and `spark.sql.catalog.*` / `spark.sql.extensions` set - a
-   test-harness change, not client code. Once that lands, reads go through (3) / (5) with no
+   test-harness change, not client code. Once that lands, reads go through (4) / (6) with no
    new client code at all.
