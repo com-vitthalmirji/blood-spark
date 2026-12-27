@@ -210,3 +210,34 @@ The wire format is a header (`ncols`, a tab-separated type-code line, then
 `nrows`) followed by one tab-separated line per row. A lone NUL byte in a
 field means null; every other field is a literal for its column's type.
 String cells may not contain a tab, newline, carriage return or NUL.
+
+## A second path with no Rust at all
+
+Everything above goes through the Rust bridge. The [native](native/) package is a
+separate, additive proof that Blood does not need it: `pkg/grpc`, `pkg/proto` and
+`apps/bproto` code generation are enough to talk to a real Spark Connect server
+directly, with no subprocess and no non-Blood client library.
+
+```sh
+blood build native.main -o /tmp/native
+/tmp/native 127.0.0.1 15002 spark.app.name
+```
+
+This opens a `grpc.Channel` straight to the Spark Connect server and calls its
+`Config` RPC with a `Get` for the config key given on the command line, printing
+`key<TAB>value` or `key<TAB>NULL`. [native/schema/spark/connect/base.proto](native/schema/spark/connect/base.proto)
+is a small, hand-trimmed subset of Spark Connect's real schema: only the
+messages `Config` needs, with the same package, service, method and field
+numbers as the original, so it stays wire compatible without pulling in
+Spark's full relation and expression tree. `native/src/generated/` holds the
+`bproto`-generated `.pb.blood` and `.grpc.blood` sidecars; regenerate them with
+`bproto generate --grpc --proto-path native/schema --out native/src/generated spark/connect/base.proto`
+after editing the schema.
+
+This does not replace `spark/` or `bridge/`. It answers one narrower question:
+whether Blood's pure-Blood HTTP/2, gRPC and Protobuf stack actually interoperates
+with Spark Connect's real server, which runs on grpc-java over Netty, not just
+with itself. It does. `tests/run.sh` asserts this on every run, independently of
+the Rust-bridge checks. Turning this into a real DataFrame client would mean
+generating Spark Connect's actual relation and expression messages and decoding
+Arrow IPC batches with `pkg/arrow`, both bigger jobs than this proof attempts.

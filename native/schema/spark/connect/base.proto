@@ -1,0 +1,46 @@
+syntax = "proto3";
+package spark.connect;
+
+// A minimal, hand-trimmed subset of Spark Connect's real base.proto, kept wire
+// compatible by matching field numbers and the service/method names exactly.
+// It omits every relation, command and ML message that ConfigRequest and
+// ConfigResponse do not need, including the Any-typed UserContext.extensions
+// field, which this subset never sets.
+
+message UserContext {
+  string user_id = 1;
+  string user_name = 2;
+}
+
+message KeyValue {
+  string key = 1;
+  optional string value = 2;
+}
+
+message ConfigRequest {
+  string session_id = 1;
+  UserContext user_context = 2;
+  Operation operation = 3;
+  optional string client_type = 4;
+
+  message Operation {
+    oneof op_type {
+      Get get = 2;
+    }
+  }
+
+  message Get {
+    repeated string keys = 1;
+  }
+}
+
+message ConfigResponse {
+  string session_id = 1;
+  string server_side_session_id = 4;
+  repeated KeyValue pairs = 2;
+  repeated string warnings = 3;
+}
+
+service SparkConnectService {
+  rpc Config(ConfigRequest) returns (ConfigResponse) {}
+}

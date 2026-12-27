@@ -1,0 +1,65 @@
+namespace native
+
+pub enum Failure {
+    Query(str),
+}
+
+priv fn display(move value: Option<str>) -> str {
+    match value { .Some(s) => s, .None => "NULL" }
+}
+
+/// Call Config/Get on a live Spark Connect server with no Rust in the path: pure Blood
+/// grpc.Channel over the generated spark.connect.SparkConnectServiceClient. Proves pkg/grpc,
+/// bproto codegen and the real server (grpc-java over Netty) agree on the wire, independent
+/// of the Rust bridge the rest of this repository uses.
+priv fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigResponse
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
+    fails { Failure } {
+    let session_id = try { std.Uuid.v4()?.text() } catch { _ => fail Failure.Query("random source unavailable") }
+    let cfg = try {
+        grpc.ChannelConfig.cleartext(host, port)?.with_private_ips().with_default_timeout_ms(30_000)
+    } catch { status => fail Failure.Query(status.message) }
+    let channel = try { grpc.Channel.open(move cfg)? } catch { status => fail Failure.Query(status.message) }
+    let client = spark.connect.SparkConnectServiceClient.new(move channel)
+    let keys: Vec<str> = Vec.new()
+    keys.push(key.clone())
+    let request = spark.connect.ConfigRequest {
+        session_id: session_id,
+        user_context: .Some(spark.connect.UserContext {
+            user_id: "blood-spark",
+            user_name: "",
+            unknown: proto.UnknownFields.empty(),
+        }),
+        operation: .Some(spark.connect.ConfigRequest_Operation {
+            op_type: .Some(.Get(spark.connect.ConfigRequest_Get { keys: keys, unknown: proto.UnknownFields.empty() })),
+            unknown: proto.UnknownFields.empty(),
+        }),
+        client_type: .None,
+        unknown: proto.UnknownFields.empty(),
+    }
+    try {
+        let r = spark.connect.SparkConnectServiceClient.config(mut client, request)?
+        spark.connect.SparkConnectServiceClient.close(move client)
+        r
+    } catch { status => { spark.connect.SparkConnectServiceClient.close(move client); fail Failure.Query(status.message) } }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, http.DnsLookup } {
+        try {
+            if std.sys.Env.arg(0) is .Some(host) && std.sys.Env.arg(1) is .Some(port_text) && std.sys.Env.arg(2) is .Some(key) {
+                let port = std.num.parse_u16(port_text) catch { _ => fail Failure.Query("expected a local port") }
+                let reply = config_get(host, port, key)?
+                for pair in reply.pairs {
+                    std.sys.Stdio.write_out("${pair.key}\t${display(pair.value.clone())}\n")?
+                }
+                return 0u8
+            }
+            std.sys.Stdio.eprintln("usage: native HOST PORT CONFIG_KEY")
+            2u8
+        } catch {
+            Failure.Query(message) => { std.sys.Stdio.eprintln("request failed: $message"); 1u8 },
+            _ => { std.sys.Stdio.eprintln("request failed"); 1u8 },
+        }
+    }
+}
