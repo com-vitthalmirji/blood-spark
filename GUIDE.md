@@ -8,10 +8,10 @@ The fixture covers one payout with non-null integer amounts in one currency.
 
 Everything here is pure Blood: `pkg/grpc` for HTTP/2 and gRPC, `pkg/proto`
 and `apps/bproto` for Protobuf code generation against Spark Connect's real
-schema, and `pkg/arrow` for decoding Arrow IPC batches. There is no
-subprocess, no Rust client and no text-based wire format of our own. The
+schema, and `pkg/arrow` for decoding Arrow IPC batches. The
 [native](native/) package opens a `grpc.Channel` straight to a Spark Connect
-server and speaks the real protocol end to end.
+server and speaks the real protocol end to end, with no subprocess and no
+text-based wire format of our own.
 
 ## Run the experiment
 

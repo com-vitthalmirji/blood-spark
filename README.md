@@ -1,8 +1,11 @@
 # blood-spark
 
-Talk to [Apache Spark](https://spark.apache.org) from [Blood](https://blood-lang.org), with
-no Rust, no subprocess, and no other language in the path. `native/` opens a real gRPC
-connection straight to a Spark Connect server and speaks the protocol itself.
+Talk to [Apache Spark](https://spark.apache.org) from [Blood](https://blood-lang.org), entirely
+in Blood. `native/` opens a real gRPC connection straight to a Spark Connect server and
+speaks the protocol itself, with no subprocess in the path.
+
+**[Guide](https://com-vitthalmirji.github.io/blood-spark/) ·
+[API reference](https://com-vitthalmirji.github.io/blood-spark/api/)**
 
 ## Try it in 5 minutes
 
@@ -52,24 +55,26 @@ flowchart LR
 
 Everything inside `native/` is Blood: `pkg/grpc` for HTTP/2 and gRPC framing, `pkg/proto`
 and `apps/bproto` for Protobuf code generated straight from Spark Connect's real schema,
-and `pkg/arrow` for decoding the Arrow batches Spark sends back. There is no Rust
-anywhere in this repository.
+and `pkg/arrow` for decoding the Arrow batches Spark sends back.
 
 ## API reference
 
-The public API is `native/main.blood` and `native/relation.blood`; everything else under
-`native/src/generated/` is generated and not meant to be read directly. Blood's own
-convention is to query live docs instead of hand-maintaining a copy that goes stale, so
-do the same here:
+The published [API reference](https://com-vitthalmirji.github.io/blood-spark/api/) is
+generated straight from the same doc comments on every push, so it never drifts from the
+code. The public API is `native/main.blood` and `native/relation.blood`; everything else
+under `native/src/generated/` is generated and not meant to be read directly. Working from
+a local checkout, Blood's own convention is to query live docs instead of hand-maintaining
+a copy, so do the same here:
 
 ```sh
 blood map native/relation.blood native/main.blood --docs
 blood show --docs native.Query.collect
 ```
 
-[GUIDE.md](GUIDE.md) is the narrative walkthrough: what each function does, why the bounds
-and failure modes are what they are, and a worked example using a payout reconciliation
-whose total hides two changes.
+[GUIDE.md](GUIDE.md) (also published as the [Guide](https://com-vitthalmirji.github.io/blood-spark/))
+is the narrative walkthrough: what each function does, why the bounds and failure modes
+are what they are, and a worked example using a payout reconciliation whose total hides
+two changes.
 
 ## Run the full check
 
