@@ -23,23 +23,13 @@ hero:
       link: https://github.com/com-vitthalmirji/blood-spark
 
 features:
-  - title: One language, start to finish
-    details: pkg/grpc for HTTP/2 and gRPC framing, pkg/proto and apps/bproto for Protobuf generated from Spark Connect's real schema, and pkg/arrow for decoding the Arrow batches that come back.
-  - title: A real query plan
-    details: query/select/filter/limit build an actual spark.connect.Relation tree, the same recursive structure Spark's own planner works with, and run it through ExecutePlan.
+  - title: No JVM gateway, no subprocess to babysit
+    details: Most Spark clients reach Spark through a JVM gateway (py4j) or by shelling out to another process. native/ speaks Spark Connect's real gRPC protocol directly from Blood - one binary, one process, nothing else to install or watch crash.
+  - title: A query plan you build, not a string you hope is right
+    details: Concatenating SQL strings to compose a query is fragile and gives no structural guarantee. select/filter/limit build an actual spark.connect.Relation tree, the same structure Spark's own planner works with - only collect touches the network.
+  - title: One failure to handle, a result you can trust
+    details: Rejected locally, rejected by Spark's analyzer, or a dropped connection - every failure surfaces as one Failure.Query(message), and every read is capped at 100 rows, failing closed instead of handing back a silent partial result.
 ---
 
 > [!WARNING]
 > Pre-alpha, written against Blood 0.0.25, with no compatibility promise until 1.0.0. See the [roadmap](/project/roadmap).
-
-## A plan is a calculation, running it is not
-
-`query`, `select`, `filter` and `limit` only build a tree. No `needs` clause, nothing reaches the
-network, and nothing can fail beyond rejecting a bad SELECT up front:
-
-<<< @/../native/relation.blood#plan{blood}
-
-The effects are declared separately, where they actually happen: opening the gRPC channel,
-running the plan through `ExecutePlan`, and releasing the session:
-
-<<< @/../native/main.blood#relation{blood}
