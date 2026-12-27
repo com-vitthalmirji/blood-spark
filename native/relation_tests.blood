@@ -1,0 +1,24 @@
+namespace native
+
+test "query rejects a multiline statement" {
+    let rejected = try {
+        let _ = query("SELECT 1\nSELECT 2")?
+        false
+    } catch { Failure.Query(_) => true }
+    assert rejected
+}
+
+test "select and filter reject an embedded newline" {
+    let q = query("SELECT 1")?
+    let rejected = try {
+        let _ = q.select(["a\nb"])?
+        false
+    } catch { Failure.Query(_) => true }
+    assert rejected
+    let q = query("SELECT 1")?
+    let rejected = try {
+        let _ = q.filter("a\nb")?
+        false
+    } catch { Failure.Query(_) => true }
+    assert rejected
+}

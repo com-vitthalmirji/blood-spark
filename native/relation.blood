@@ -1,0 +1,185 @@
+namespace native
+
+pub enum Cell {
+    I64(i64),
+    F64(f64),
+    Str(str),
+    Bool(bool),
+    Null,
+}
+
+pub struct Query {
+    priv relation: spark.connect.Relation,
+}
+
+pub struct Client {
+    priv client: spark.connect.SparkConnectServiceClient,
+    priv session_id: str,
+}
+
+priv const ROWS: u64 = 100u64
+
+priv fn string_expr(move expr: str) -> spark.connect.Expression {
+    spark.connect.Expression {
+        common: .None,
+        expr_type: .Some(.ExpressionString(spark.connect.Expression_ExpressionString {
+            expression: expr,
+            unknown: proto.UnknownFields.empty(),
+        })),
+        unknown: proto.UnknownFields.empty(),
+    }
+}
+
+/// Start a lazy query from one trusted SQL statement. Nothing runs on Spark until collect.
+pub fn query(move sql: str) -> Query fails { Failure } {
+    if sql.contains("\n") || sql.contains("\r") { fail Failure.Query("expected one line") }
+    Query { relation: spark.connect.Relation {
+        common: .None,
+        rel_type: .Some(.Sql(spark.connect.SQL {
+            query: sql,
+            args: Vec.new(),
+            pos_args: Vec.new(),
+            named_arguments: Vec.new(),
+            pos_arguments: Vec.new(),
+            unknown: proto.UnknownFields.empty(),
+        })),
+        unknown: proto.UnknownFields.empty(),
+    } }
+}
+
+/// Replace the select list, matching selectExpr semantics.
+pub fn Query.select(move q: Query, move exprs: Vec<str>) -> Query fails { Failure } {
+    let expressions: Vec<spark.connect.Expression> = Vec.new()
+    for expr in exprs {
+        if expr.contains("\n") { fail Failure.Query("expected one line") }
+        expressions.push(string_expr(expr.clone()))
+    }
+    Query { relation: spark.connect.Relation {
+        common: .None,
+        rel_type: .Some(.Project(std.Box.new(spark.connect.Project {
+            input: .Some(std.Box.new(q.relation)),
+            expressions: expressions,
+            unknown: proto.UnknownFields.empty(),
+        }))),
+        unknown: proto.UnknownFields.empty(),
+    } }
+}
+
+/// Keep only rows matching a boolean SQL expression.
+pub fn Query.filter(move q: Query, move expr: str) -> Query fails { Failure } {
+    if expr.contains("\n") { fail Failure.Query("expected one line") }
+    Query { relation: spark.connect.Relation {
+        common: .None,
+        rel_type: .Some(.Filter(std.Box.new(spark.connect.Filter {
+            input: .Some(std.Box.new(q.relation)),
+            condition: .Some(string_expr(expr)),
+            unknown: proto.UnknownFields.empty(),
+        }))),
+        unknown: proto.UnknownFields.empty(),
+    } }
+}
+
+/// Cap the row count. collect bounds the result at 100 rows regardless of this value.
+pub fn Query.limit(move q: Query, n: u32) -> Query {
+    Query { relation: spark.connect.Relation {
+        common: .None,
+        rel_type: .Some(.Limit(std.Box.new(spark.connect.Limit {
+            input: .Some(std.Box.new(q.relation)),
+            limit: n.to_i32(),
+            unknown: proto.UnknownFields.empty(),
+        }))),
+        unknown: proto.UnknownFields.empty(),
+    } }
+}
+
+/// Open one gRPC channel and a fresh Spark session, with no subprocess. Reuse the same
+/// Client across calls to keep one session; a second connect opens an independent one.
+pub fn connect(host: str, port: u16) -> Client
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
+    fails { Failure } {
+    let session_id = try { std.Uuid.v4()?.text() } catch { _ => fail Failure.Query("random source unavailable") }
+    let cfg = try {
+        grpc.ChannelConfig.cleartext(host, port)?.with_private_ips().with_default_timeout_ms(30_000)
+    } catch { status => fail Failure.Query(status.message) }
+    let channel = try { grpc.Channel.open(move cfg)? } catch { status => fail Failure.Query(status.message) }
+    let client = spark.connect.SparkConnectServiceClient.new(move channel)
+    Client { client, session_id }
+}
+
+pub fn Client.close(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    let Client { client, session_id } = c
+    let _ = session_id
+    spark.connect.SparkConnectServiceClient.close(move client)
+}
+
+priv fn decode_cell(column: arrow.Array, i: u64) -> Cell fails { Failure } {
+    match column {
+        .Primitive(p) => {
+            if !p.is_valid(i) { return .Null }
+            match p.data_type() {
+                .Int64 => .I64(p.i64_at(i)),
+                .Float64 => .F64(p.f64_at(i)),
+                _ => fail Failure.Query("unsupported numeric column type"),
+            }
+        },
+        .Boolean(b) => if b.is_valid(i) { .Bool(b.value(i)) } else { .Null },
+        .Binary(s) => {
+            let text = try { s.get_str(i)? } catch { _ => fail Failure.Query("invalid utf8 in string column") }
+            match text { .Some(t) => .Str(t), .None => .Null }
+        },
+        _ => fail Failure.Query("unsupported column type"),
+    }
+}
+
+/// Run the composed query in one session and return a bounded typed grid, column-ordered
+/// as selected. At most 100 rows; any excess fails the whole call. No partial results.
+pub fn Query.collect(move q: Query, mut client: Client) -> Vec<Vec<Cell>>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
+    fails { Failure } {
+    let Query { relation } = q
+    let request = spark.connect.ExecutePlanRequest {
+        session_id: client.session_id.clone(),
+        client_observed_server_side_session_id: .None,
+        user_context: .Some(spark.connect.UserContext {
+            user_id: "blood-spark",
+            user_name: "",
+            extensions: Vec.new(),
+            unknown: proto.UnknownFields.empty(),
+        }),
+        operation_id: .None,
+        plan: .Some(spark.connect.Plan {
+            op_type: .Some(.Root(relation)),
+            unknown: proto.UnknownFields.empty(),
+        }),
+        client_type: .None,
+        request_options: Vec.new(),
+        tags: Vec.new(),
+        unknown: proto.UnknownFields.empty(),
+    }
+    let stream = try {
+        spark.connect.SparkConnectServiceClient.execute_plan(mut client.client, request)?
+    } catch { status => fail Failure.Query(status.message) }
+    let rows: Vec<Vec<Cell>> = Vec.new()
+    loop {
+        let next = try {
+            spark.connect.SparkConnectServiceExecutePlanStream.recv(mut stream, mut client.client)?
+        } catch { status => fail Failure.Query(status.message) }
+        let resp = match next { .Some(r) => r, .None => break }
+        match resp.response_type {
+            .Some(.ArrowBatch(batch)) => {
+                let (_, batches) = try { arrow.read_stream(batch.data.view_of())? } catch { _ => fail Failure.Query("invalid Arrow batch") }
+                for b in batches {
+                    if rows.len() + b.num_rows() > ROWS { fail Failure.Query("more than 100 rows") }
+                    for r in 0..b.num_rows() {
+                        let row: Vec<Cell> = Vec.new()
+                        for c in 0..b.num_columns() { row.push(decode_cell(b.column(c), r)?) }
+                        rows.push(row)
+                    }
+                }
+            },
+            .Some(.ResultComplete(_)) => break,
+            _ => {},
+        }
+    }
+    rows
+}
