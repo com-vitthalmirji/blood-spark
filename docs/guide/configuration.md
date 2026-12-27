@@ -18,7 +18,7 @@ endpoint on the open internet.
 
 `connect` builds its `grpc.ChannelConfig` from three calls, nothing more:
 
-<<< @/../native/relation.blood#connect{blood}
+<<< @/../spark/relation.blood#connect{blood}
 
 `cleartext(host, port)` rejects anything that isn't a bare host (no scheme, no path, no
 userinfo), then refuses private and loopback addresses unless you also call
@@ -44,6 +44,6 @@ The underlying `grpc.ChannelConfig` can do more than `connect` uses:
 - `with_envelope_limits` and `with_queue_limits` to bound message size and how much can
   queue up on the channel.
 
-None of these are wired into `native/relation.blood` today. Reaching a TLS-terminated Spark
+None of these are wired into `spark/relation.blood` today. Reaching a TLS-terminated Spark
 Connect server, or tuning these limits, means changing `connect` itself rather than passing
 a flag through.

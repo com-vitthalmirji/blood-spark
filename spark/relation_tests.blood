@@ -1,4 +1,4 @@
-namespace native
+namespace spark
 
 test "query accepts a trusted SELECT, case-insensitively" {
     let _ = query("select 1")?

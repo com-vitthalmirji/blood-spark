@@ -10,7 +10,7 @@ hero:
     light: /logo.svg
     dark: /logo-dark.svg
     alt: blood-spark
-  tagline: native/ opens a real gRPC connection to a Spark Connect server and speaks the protocol itself. No subprocess, no other language in the path.
+  tagline: spark/ opens a real gRPC connection to a Spark Connect server and speaks the protocol itself. No subprocess, no other language in the path.
   actions:
     - theme: brand
       text: Get started
@@ -24,7 +24,7 @@ hero:
 
 features:
   - title: No JVM gateway, no subprocess to babysit
-    details: Most Spark clients reach Spark through a JVM gateway (py4j) or by shelling out to another process. native/ speaks Spark Connect's real gRPC protocol directly from Blood - one binary, one process, nothing else to install or watch crash.
+    details: Most Spark clients reach Spark through a JVM gateway (py4j) or by shelling out to another process. spark/ speaks Spark Connect's real gRPC protocol directly from Blood - one binary, one process, nothing else to install or watch crash.
   - title: A query plan you build, not a string you hope is right
     details: Concatenating SQL strings to compose a query is fragile and gives no structural guarantee. select/filter/limit build an actual spark.connect.Relation tree, the same structure Spark's own planner works with - only collect touches the network.
   - title: One failure to handle, a result you can trust
@@ -56,13 +56,14 @@ val counts = lines
 ```
 
 ```sh [Blood]
-/tmp/native 127.0.0.1 15002 --sql "$(cat fixtures/wordcount.sql)"
+/tmp/bspark groupby --by word --agg "count(*) AS n" "$(cat fixtures/wordcount_base.sql)"
 ```
 
 :::
 
 All three are real: `tests/run.sh` runs the PySpark client, the Scala Spark Connect client,
-and this Blood invocation against one live Spark Connect server on every change, and checks
-that every client's output matches. See [Word count across Python, Scala and
-Blood](/guide/word-count) for the full examples, the fixture, and Blood's own typed
-`select`/`filter`/`limit` API composed on top of the same aggregate.
+and this `bspark groupby` invocation - Blood's own typed `group_by`/`agg` API, not SQL text
+- against one live Spark Connect server on every change, and checks that every client's
+output matches. See [Word count across Python, Scala and Blood](/guide/word-count) for the
+full examples, the fixture, and where SQL text is still the answer (joins, window
+functions - see the [roadmap](/project/roadmap)).

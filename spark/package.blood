@@ -1,7 +1,6 @@
 Package {
-    name: "native"
+    name: "spark"
     src: "."
-    entry: "native.main"
-    caps: [.Clock, .Net, .Random, .Fs, .Process, .Scheduler, .Env, .Stdio]
+    caps: [.Clock, .Net, .Random, .Fs, .Process, .Scheduler]
     deps: [Dep { name: "proto", source: .Blood }, Dep { name: "grpc", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }, Dep { name: "arrow", source: .Blood }]
 }

@@ -17,10 +17,10 @@ There are no tagged releases yet; a fix lands on `main`.
 
 ## In scope
 
-The Blood code in this repository: `native/` (the gRPC client, the relation builder, Arrow
-decoding) and the generated Protobuf code it depends on. A request built for the wrong
-session, a crash or hang on a malformed server response, or a bound (such as the 100-row
-cap in `collect`) that doesn't actually hold, are all in scope.
+The Blood code in this repository: `spark/` (the gRPC client, the relation builder, Arrow
+decoding), `apps/bspark` (the CLI), and the generated Protobuf code they depend on. A
+request built for the wrong session, a crash or hang on a malformed server response, or a
+bound (such as the 100-row cap in `collect`) that doesn't actually hold, are all in scope.
 
 ## Not in scope
 

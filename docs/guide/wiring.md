@@ -19,14 +19,14 @@ site that opens a connection.
 A function's `needs` clause is the whole list of what it can reach outside itself. `query`,
 `select`, `filter` and `limit` have none:
 
-<<< @/../native/relation.blood#plan{blood}
+<<< @/../spark/relation.blood#plan{blood}
 
 They only build a `spark.connect.Relation` tree in memory, so there's nothing to provide and
 nothing network-shaped that can fail beyond the one local check in `query`.
 
 `connect`, `Query.collect` and `Client.close` are different: each declares
 `needs { std.sys.Net, std.sys.Poll, std.sys.Clock, ... }`, because each one actually talks to
-a socket. Those capabilities aren't provided function by function. `native/main.blood`
+a socket. Those capabilities aren't provided function by function. `apps/bspark/main.blood`
 provides them once, at the entry point:
 
 ```blood

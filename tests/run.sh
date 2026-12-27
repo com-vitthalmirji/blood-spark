@@ -11,13 +11,13 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-blood lint native
+blood lint spark apps/bspark
 for engine in native vm; do
-  BLOOD_NO_VERDICT_CACHE=1 blood test native --engine "$engine"
+  BLOOD_NO_VERDICT_CACHE=1 blood test spark --engine "$engine"
 done
-blood build native.main -o "$work/native"
+blood build bspark.main -o "$work/bspark"
 cp tests/Reference.scala tests/WordCount.scala tests/wordcount.py \
-  fixtures/changes.sql fixtures/payout.sql fixtures/frame.sql fixtures/wordcount.sql "$work/"
+  fixtures/changes.sql fixtures/payout.sql fixtures/frame.sql fixtures/wordcount.sql fixtures/wordcount_base.sql "$work/"
 mvn -B -f tests/pom.xml dependency:copy-dependencies -DoutputDirectory="$work/jars" >"$work/mvn.log" || {
   tail -20 "$work/mvn.log"
   exit 1
@@ -52,6 +52,10 @@ for _ in $(seq 1 60); do
 done
 if [ "${port:-0}" = 0 ]; then tail -20 server.log; exit 1; fi
 
+bspark() {
+  ./bspark --port "$port" "$@"
+}
+
 # Observe the session IDs on the server independently of the client.
 session_ids() {
   sed -n 's/.*SessionHolder: .*sessionId: \([^ ]*\).*/\1/p' server.log | sort -u
@@ -65,39 +69,47 @@ one_fresh_session() {
 }
 
 session_ids >seen
-./native 127.0.0.1 "$port" spark.app.name >actual
+bspark config spark.app.name >actual
 printf 'spark.app.name\tblood-spark-test\n' >expected
 cmp expected actual
 one_fresh_session seen
 echo 'Config/Get over a pure Blood grpc.Channel, with a clean session release, passed'
 
-./native 127.0.0.1 "$port" --sql 'SELECT sum(id) AS total FROM range(10)' >actual
+bspark sql 'SELECT sum(id) AS total FROM range(10)' >actual
 printf '45\n' >expected
 cmp expected actual
 one_fresh_session seen
 
-./native 127.0.0.1 "$port" --relation frame.sql >actual
+bspark relation frame.sql >actual
 sort actual >sorted
 printf 'txn_A\t1200\t1300\t1200.0\tfalse\ntxn_B\t-200\t-300\t-200.0\ttrue\n' | sort >expected
 cmp expected sorted
 one_fresh_session seen
 echo 'ExecutePlan, Arrow decode and a real Project/Filter/Limit relation tree, no Rust, passed'
 
-./native 127.0.0.1 "$port" --sql "$(cat wordcount.sql)" >actual
-printf 'the\t4\ndog\t2\nfox\t2\nlazy\t2\nbrown\t1\njumps\t1\nover\t1\nquick\t1\n' >expected
+wordcount_expected() {
+  printf 'the\t4\ndog\t2\nfox\t2\nlazy\t2\nbrown\t1\njumps\t1\nover\t1\nquick\t1\n'
+}
+
+bspark sql "$(cat wordcount.sql)" >actual
+wordcount_expected >expected
 cmp expected actual
 one_fresh_session seen
 echo 'Word count by GROUP BY over a literal VALUES source, no RDD required, passed'
 
-./native 127.0.0.1 "$port" --sql-limit "$(cat wordcount.sql)" 5 >actual
+bspark sql --limit 5 "$(cat wordcount.sql)" >actual
 printf 'the\t4\ndog\t2\nfox\t2\nlazy\t2\nbrown\t1\n' >expected
 cmp expected actual
 one_fresh_session seen
 echo 'A typed limit composed on top of a SQL-sourced GROUP BY relation, passed'
 
-wordcount_expected() {
-  printf 'the\t4\ndog\t2\nfox\t2\nlazy\t2\nbrown\t1\njumps\t1\nover\t1\nquick\t1\n'
-}
+bspark groupby --by word --agg 'count(*) AS n' "$(cat wordcount_base.sql)" >actual
+sort actual >sorted
+wordcount_expected | sort >expected
+cmp expected sorted
+one_fresh_session seen
+echo 'Word count by the typed group_by/agg DataFrame API, no SQL GROUP BY in the text, passed'
+
 "$work/venv/bin/python3" wordcount.py "sc://127.0.0.1:$port" >actual
 wordcount_expected >expected
 cmp expected actual
@@ -114,7 +126,7 @@ echo 'The same word count from the Scala Spark Connect client passed'
 session_ids >seen
 
 scalar() {
-  ./native 127.0.0.1 "$port" --scalar "$(cat "$1.sql")"
+  bspark scalar "$(cat "$1.sql")"
 }
 check() {
   scalar "$1" >actual
@@ -131,7 +143,7 @@ echo 'Typed scalar reads, nulls and payout reconciliation over the real relation
 
 refuse() {
   status=0
-  ./native 127.0.0.1 "$port" --scalar "$1" >out 2>err || status=$?
+  bspark scalar "$1" >out 2>err || status=$?
   test "$status" = 1
   test ! -s out
   grep -q "$2" err || { cat err; exit 1; }
@@ -140,7 +152,7 @@ refuse() {
 # A query rejected before it reaches the server (no SELECT prefix) opens no session.
 refuse_local() {
   status=0
-  ./native 127.0.0.1 "$port" --scalar "$1" >out 2>err || status=$?
+  bspark scalar "$1" >out 2>err || status=$?
   test "$status" = 1
   test ! -s out
   grep -q "$2" err || { cat err; exit 1; }
@@ -155,14 +167,14 @@ refuse 'SELECT 1; SELECT 2' 'PARSE_SYNTAX_ERROR'
 echo 'Refusals for malformed, non-scalar and non-SELECT queries passed'
 
 status=0
-./native 127.0.0.1 "$port" --sql 'SELECT id FROM range(150)' >out 2>err || status=$?
+bspark sql 'SELECT id FROM range(150)' >out 2>err || status=$?
 test "$status" = 1
 test ! -s out
 grep -q 'more than 100 rows' err
 one_fresh_session seen
 echo 'Row bound enforced on an oversized result passed'
 
-./native 127.0.0.1 "$port" --dependent "$(cat total.sql)" >actual
+bspark dependent "$(cat total.sql)" >actual
 printf '46\n' >expected
 cmp expected actual
 one_fresh_session seen
@@ -170,7 +182,7 @@ echo 'A dependent query stayed in one session with no subprocess passed'
 
 # Interrupt a real job after the server starts a new task.
 before=$(grep -c 'TaskSetManager: Starting task' server.log)
-./native 127.0.0.1 "$port" --sql 'SELECT CAST(sum(sin(id)) AS BIGINT) FROM range(10000000000)' >out 2>err &
+bspark sql 'SELECT CAST(sum(sin(id)) AS BIGINT) FROM range(10000000000)' >out 2>err &
 client=$!
 for _ in $(seq 1 15); do
   if [ "$(grep -c 'TaskSetManager: Starting task' server.log)" -gt "$before" ]; then break; fi
@@ -184,5 +196,5 @@ status=0
 wait "$client" || status=$?
 test "$status" = 1
 test ! -s out
-grep -q 'request failed' err
+grep -q '^bspark: ' err
 echo 'Interrupted query over a lost connection passed'

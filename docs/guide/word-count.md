@@ -1,6 +1,6 @@
 ---
 title: Word count across Python, Scala and Blood
-description: The same word count, over the same Spark Connect server, from Python, Scala and Blood - all three verified by tests/run.sh against a live server.
+description: The same word count, over the same Spark Connect server, from Python, Scala and Blood's typed group_by/agg - all verified by tests/run.sh against a live server.
 ---
 
 # Word count across Python, Scala and Blood
@@ -45,10 +45,18 @@ val counts = lines
 counts.show()
 ```
 
-And from Blood:
+And from Blood, over `select`/`filter`/`limit`'s cousin for grouping, `group_by`/`agg` -
+a typed call that builds a real `spark.connect.Aggregate` relation, not SQL text:
+
+<<< @/../spark/relation.blood#groupby{blood}
+
+Wired into `bspark`'s own `groupby` subcommand the same way every other verb in this guide
+is - open a session, build the relation, collect, close:
+
+<<< @/../apps/bspark/main.blood#groupby-cli{blood}
 
 ```sh
-/tmp/native 127.0.0.1 15002 --sql "$(cat fixtures/wordcount.sql)"
+/tmp/bspark groupby --by word --agg "count(*) AS n" "$(cat fixtures/wordcount_base.sql)"
 ```
 
 ```
@@ -62,42 +70,32 @@ over	1
 quick	1
 ```
 
-All three are real: `tests/run.sh` runs the PySpark client, the Scala Spark Connect
-client, and this exact Blood invocation against one live Spark Connect server on every
-change, and checks that every client's output matches.
+`fixtures/wordcount_base.sql` is just the exploded, ungrouped rows - no `GROUP BY` anywhere
+in that SQL text. The grouping and the count happen through `group_by(["word"])` and
+`agg(["count(*) AS n"])`, and `word` appears in the output without being restated, the same
+way `select` never needs you to repeat a column it didn't touch.
 
-## Where the grouping lives, and Blood's own DataFrame API
+All four are real: `tests/run.sh` runs the PySpark client, the Scala Spark Connect client,
+this `groupby` invocation, and the SQL-text version below, against one live Spark Connect
+server on every change, and checks that every one's output matches.
 
-`groupBy`/`agg` aren't built into `native/relation.blood`'s typed `Query` API yet (see the
-[roadmap](/project/roadmap)), so the grouping above goes through `query` as trusted SQL
-text, the same way every example in this guide does - `query` doesn't care whether that
-text has a `GROUP BY` in it, since collecting it is the same `ExecutePlan`/Arrow round trip
-either way:
+## Where SQL text is still the answer
+
+`group_by`/`agg` cover grouping and aggregation; joins, window functions and sort don't have
+a typed builder yet (see the [roadmap](/project/roadmap)). For those, `query` still takes
+trusted SQL text directly, and `query` doesn't care whether that text has a `GROUP BY` in
+it either - collecting it is the same `ExecutePlan`/Arrow round trip regardless:
 
 <<< @/../fixtures/wordcount.sql
 
-That doesn't mean Blood only has SQL. `select`, `filter` and `limit` are real, typed
-`Relation`-building calls - a DataFrame-style API, demonstrated in [Running
-queries](/guide/queries) - and they compose on *any* base relation, including one sourced
-from a `GROUP BY` query. `--sql-limit` is exactly that: a SQL-sourced aggregate with a
-typed `.limit(n)` layered on top, not more SQL text:
-
-<<< @/../native/main.blood#sql-limit{blood}
-
 ```sh
-/tmp/native 127.0.0.1 15002 --sql-limit "$(cat fixtures/wordcount.sql)" 5
+/tmp/bspark sql "$(cat fixtures/wordcount.sql)"
 ```
 
-```
-the	4
-dog	2
-fox	2
-lazy	2
-brown	1
-```
-
-Same aggregate, the same eight rows truncated to five by a typed call, not by editing the
-SQL. `tests/run.sh` checks this exact command too.
+Same eight rows, same values, because it's the same server running the same kind of
+relation tree either way. `bspark sql --limit 5 SQL` composes a typed `Query.limit` on top
+of that SQL-sourced aggregate, the same composability `select`/`filter`/`limit` already
+have over a plain table - `tests/run.sh` checks that combination too.
 
 RDD-based word count (`SparkContext`, `reduceByKey`) has no equivalent here or in any Spark
 Connect client - Spark Connect doesn't expose RDDs at all.
