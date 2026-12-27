@@ -41,6 +41,7 @@ export default defineConfig({
           items: [
             { text: 'Getting started', link: '/guide/getting-started' },
             { text: 'Running queries', link: '/guide/queries' },
+            { text: 'Word count, RDD vs DataFrame', link: '/guide/word-count' },
             { text: 'Sessions', link: '/guide/sessions' },
             { text: 'Configuration', link: '/guide/configuration' },
             { text: 'Wiring', link: '/guide/wiring' },

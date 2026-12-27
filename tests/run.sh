@@ -16,7 +16,7 @@ for engine in native vm; do
   BLOOD_NO_VERDICT_CACHE=1 blood test native --engine "$engine"
 done
 blood build native.main -o "$work/native"
-cp tests/Reference.scala fixtures/changes.sql fixtures/payout.sql fixtures/frame.sql "$work/"
+cp tests/Reference.scala fixtures/changes.sql fixtures/payout.sql fixtures/frame.sql fixtures/wordcount.sql "$work/"
 mvn -B -f tests/pom.xml dependency:copy-dependencies -DoutputDirectory="$work/jars" >"$work/mvn.log" || {
   tail -20 "$work/mvn.log"
   exit 1
@@ -71,6 +71,12 @@ printf 'txn_A\t1200\t1300\t1200.0\tfalse\ntxn_B\t-200\t-300\t-200.0\ttrue\n' | s
 cmp expected sorted
 one_fresh_session seen
 echo 'ExecutePlan, Arrow decode and a real Project/Filter/Limit relation tree, no Rust, passed'
+
+./native 127.0.0.1 "$port" --sql "$(cat wordcount.sql)" >actual
+printf 'the\t4\ndog\t2\nfox\t2\nlazy\t2\nbrown\t1\njumps\t1\nover\t1\nquick\t1\n' >expected
+cmp expected actual
+one_fresh_session seen
+echo 'Word count by GROUP BY over a literal VALUES source, no RDD and no DataFrame builder required, passed'
 
 scalar() {
   ./native 127.0.0.1 "$port" --scalar "$(cat "$1.sql")"
