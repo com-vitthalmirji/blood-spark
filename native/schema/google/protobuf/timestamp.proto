@@ -1,0 +1,9 @@
+syntax = "proto3";
+package google.protobuf;
+
+// See any.proto in this directory: a plain, wire-compatible stand-in for the well-known
+// type bproto does not bundle. Nothing here reads or writes a Timestamp field yet.
+message Timestamp {
+  int64 seconds = 1;
+  int32 nanos = 2;
+}
