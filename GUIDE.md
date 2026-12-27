@@ -85,7 +85,7 @@ let result = spark.scalar(client, "SELECT sum(id) FROM range(10)")?
 See the [example dependency grant](examples/package.blood). The library is
 a local workspace package. Each nonempty call starts a Rust process and opens a new
 Spark session. The [bridge](bridge/src/main.rs) asks Spark for at most two
-rows to detect excess rows. Only one row with one integer or null is valid.
+rows to detect excess rows. For a scalar, only one row with one integer or null is valid.
 The row limit does not bound cell size, server work or memory use.
 
 - A signed integer becomes `Some(i64)`. SQL null becomes `None`.
@@ -110,5 +110,35 @@ Other version combinations and broader protocol compatibility are unverified.
 The harness opens java.nio for Arrow on JDK 21 and includes Spark MLlib
 because this server loaded its Connect helper during session cleanup.
 
-The current experiment covers scalar reads. It does not expose DataFrames,
+The experiment covers scalar reads and bounded comparisons. It does not expose DataFrames,
 run Blood computations on executors or establish a performance advantage.
+
+## Find the changed transactions
+
+For one small comparison, use `spark.changes(client, sql)?` with the
+[detail query](examples/changes.sql). It returns a vector of `spark.Change`
+values. Each has a string id and optional signed 64-bit expected and actual
+amounts. The query owns the matching rules and the order. The reader
+preserves the rows it receives. Use ORDER BY for deterministic results.
+
+```sh
+./bridge/target/scalar "$PWD/bridge/target/debug/blood-spark-bridge" 15002 --changes examples/changes.sql
+```
+
+The two lines show txn_A moving from 1200 to 1300 cents and txn_B from
+-200 to -300. A missing side has a null amount. The fixture assumes non-null
+input cents. The query flags repeated IDs but shows their aggregate amounts.
+The separate deposit check remains in the scalar example.
+
+The input schema must be id STRING, expected BIGINT, actual BIGINT in that
+order, even for an empty result. The bridge checks the Spark schema, then
+asks Spark to replace IDs over 128 UTF-8 bytes with null and return at most
+101 rows. The bridge rejects a 101st row, null or empty IDs, tabs, CR,
+LF and NUL. The complete reply including the count, separators and signed
+numbers must fit in 16384 bytes. Any failure discards the result.
+
+The Rust client collects Arrow batches after the projection and limit.
+The bridge decodes their columns and sends typed values as delimited text
+to Blood. These limits bound accepted data. They do not cap total Arrow
+allocation, network traffic, error messages, Spark computation or process
+memory. Schema analysis and execution are separate calls. Use stable inputs.

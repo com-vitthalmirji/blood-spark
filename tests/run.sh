@@ -19,7 +19,7 @@ blood build example.main -o "$work/scalar"
 export CARGO_TARGET_DIR="${CARGO_TARGET_DIR:-$PWD/bridge/target}"
 cargo build --locked --manifest-path bridge/Cargo.toml
 cp "$CARGO_TARGET_DIR/debug/blood-spark-bridge" "$work/bridge"
-cp tests/Reference.scala examples/payout.sql "$work/"
+cp tests/Reference.scala examples/changes.sql examples/payout.sql "$work/"
 mvn -B -f tests/pom.xml dependency:copy-dependencies -DoutputDirectory="$work/jars" >"$work/mvn.log" || {
   tail -20 "$work/mvn.log"
   exit 1
@@ -32,7 +32,7 @@ set -- java --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/sun
 sed 's/-300/-200/;s/1300/1200/' payout.sql >match.sql
 sed 's/1300/1400/' payout.sql >gap.sql
 echo 'SELECT sum(id) FROM range(10)' >total.sql
-"$@" Reference payout.sql match.sql gap.sql total.sql >scala.log 2>&1 || { tail -30 scala.log; exit 1; }
+"$@" Reference changes.sql payout.sql match.sql gap.sql total.sql >scala.log 2>&1 || { tail -30 scala.log; exit 1; }
 "$@" -Dspark.connect.grpc.binding.address=127.0.0.1 -Dspark.connect.grpc.binding.port=0 \
   org.apache.spark.sql.connect.service.SparkConnectServer >server.log 2>&1 &
 server=$!
@@ -50,6 +50,38 @@ check() {
   grep -Fx "$2" actual
 }
 check total 45
+changes() {
+  ./scalar "$work/bridge" "$port" --changes "$1"
+}
+changes changes.sql >actual
+cmp changes.sql.expected actual
+printf 'txn_A\t1200\t1300\ntxn_B\t-200\t-300\n' >expected
+cmp expected actual
+echo 'SELECT "missing" AS id, CAST(NULL AS BIGINT) AS expected, 0L AS actual' >rows.sql
+changes rows.sql >actual
+printf 'missing\tNULL\t0\n' >expected
+cmp expected actual
+echo 'SELECT CAST(id AS STRING) AS id, id AS expected, id AS actual FROM range(100)' >rows.sql
+changes rows.sql >actual
+test "$(wc -l <actual)" -eq 100
+sed 's/range(100)/range(0)/' rows.sql >empty.sql
+changes empty.sql >actual
+test ! -s actual
+refuse_rows() {
+  echo "$1" >bad.sql
+  status=0
+  changes bad.sql >out 2>err || status=$?
+  test "$status" = 1
+  test ! -s out
+  grep -Fq "$2" err || { cat err; exit 1; }
+}
+refuse_rows "SELECT 'A' AS id, 0L AS actual, 1L AS expected WHERE false" 'expected id STRING'
+refuse_rows "SELECT 'A' AS id, 0 AS expected, 1L AS actual" 'expected id STRING'
+refuse_rows "SELECT repeat('x',129) AS id, 0L AS expected, 1L AS actual" 'oversized id'
+refuse_rows "SELECT 'A' AS id, 0L AS expected, 1L AS actual FROM range(101)" 'more than 100'
+refuse_rows "SELECT repeat('x',128) AS id, 9223372036854775807L AS expected, 9223372036854775807L AS actual FROM range(100)" '16384 bytes'
+echo 'Typed rows, nulls, schema and result bounds passed'
+
 check payout 2
 check match 0
 check gap 3
