@@ -7,7 +7,8 @@ hero:
   name: blood-spark
   text: Apache Spark, straight from Blood
   image:
-    src: /logo.svg
+    light: /logo.svg
+    dark: /logo-dark.svg
     alt: blood-spark
   tagline: native/ opens a real gRPC connection to a Spark Connect server and speaks the protocol itself. No subprocess, no other language in the path.
   actions:
