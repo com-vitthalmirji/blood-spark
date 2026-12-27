@@ -14,3 +14,40 @@ test "query rejects anything that is not a SELECT" {
         assert rejected
     }
 }
+
+test "decode_cell reads every supported type and a null" {
+    let ints = arrow.Int64Builder.new()
+    ints.append(7i64)
+    ints.append_null()
+    let int_col = ints.finish()
+    assert decode_cell(int_col, 0u64)? is .I64(7i64)
+    assert decode_cell(int_col, 1u64)? is .Null
+
+    let floats = arrow.Float64Builder.new()
+    floats.append(1.5f64)
+    let float_col = floats.finish()
+    if decode_cell(float_col, 0u64)? is .F64(n) { assert n == 1.5f64 } else { assert false }
+
+    let bools = arrow.BooleanBuilder.new()
+    bools.append(true)
+    bools.append_null()
+    let bool_col = bools.finish()
+    assert decode_cell(bool_col, 0u64)? is .Bool(true)
+    assert decode_cell(bool_col, 1u64)? is .Null
+
+    let strings = arrow.StringBuilder.new()
+    strings.append("hi")?
+    strings.append_null()
+    let string_col = strings.finish()
+    assert decode_cell(string_col, 0u64)? is .Str("hi")
+    assert decode_cell(string_col, 1u64)? is .Null
+}
+
+test "decode_cell rejects an unsupported Arrow type" {
+    let column = arrow.Array.Null(arrow.NullArray.new(1u64))
+    let rejected = try {
+        let _ = decode_cell(column, 0u64)?
+        false
+    } catch { Failure.Query(_) => true }
+    assert rejected
+}
