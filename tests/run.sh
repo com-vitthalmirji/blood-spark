@@ -11,11 +11,12 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-blood lint spark apps/bspark
+blood lint spark apps/bspark examples/word_count
 for engine in native vm; do
   BLOOD_NO_VERDICT_CACHE=1 blood test spark --engine "$engine"
 done
 blood build bspark.main -o "$work/bspark"
+blood build word_count.main -o "$work/word_count"
 cp tests/Reference.scala tests/WordCount.scala tests/wordcount.py \
   fixtures/changes.sql fixtures/payout.sql fixtures/frame.sql fixtures/wordcount.sql fixtures/wordcount_base.sql "$work/"
 mvn -B -f tests/pom.xml dependency:copy-dependencies -DoutputDirectory="$work/jars" >"$work/mvn.log" || {
@@ -109,6 +110,12 @@ wordcount_expected | sort >expected
 cmp expected sorted
 one_fresh_session seen
 echo 'Word count by the typed group_by/agg DataFrame API, no SQL GROUP BY in the text, passed'
+
+./word_count 127.0.0.1 "$port" >actual
+wordcount_expected >expected
+cmp expected actual
+one_fresh_session seen
+echo 'Word count from a standalone program against the spark library - col/explode/split/order_by, no bspark, no SQL text at all, passed'
 
 "$work/venv/bin/python3" wordcount.py "sc://127.0.0.1:$port" >actual
 wordcount_expected >expected

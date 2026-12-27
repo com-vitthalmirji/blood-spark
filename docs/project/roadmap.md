@@ -13,9 +13,11 @@ Connect schema this repository carries and what it actually runs.
 ## What's here today
 
 A session (`connect` / `close`), a scalar read, and a real query plan: `query` / `select` /
-`filter` / `limit` / `group_by` / `agg` building a `spark.connect.Relation` tree, run
-through `ExecutePlan` and decoded from Arrow - plus `bspark`, a real subcommand CLI over
-all of it (`bspark --help`), not a positional-argument dispatcher. Each piece has its own
+`filter` / `limit` / `group_by` / `agg` / `order_by` building a `spark.connect.Relation`
+tree, run through `ExecutePlan` and decoded from Arrow - a typed `Expr` builder (`col`,
+`explode`, `split`, `.alias`, `.desc`/`.asc`) alongside the SQL-expression-string path, and
+`bspark`, a real subcommand CLI over all of it (`bspark --help`), not a
+positional-argument dispatcher. Each piece has its own
 guide page - [Getting started](/guide/getting-started), [Running queries](/guide/queries),
 [Word count across Python, Scala and Blood](/guide/word-count), [Sessions](/guide/sessions)
 - and [issue history](https://github.com/com-vitthalmirji/blood-spark/issues?q=is%3Aissue)
@@ -35,28 +37,32 @@ going back to the first proof that a pure Blood client could reach Spark Connect
 ## Schema without behavior
 
 `spark/schema/` carries Spark Connect's real `.proto` files - joins, window functions,
-reads, writes, catalog operations, streaming control. `Config` and the
-`select` / `filter` / `limit` / `group_by` / `agg` slice of `relations.proto` are wired to
-real behavior; the rest sits there as schema, not a capability. Closing that gap - one
-relation or operation at a time, each with the same real-server test treatment the rest of
-this client gets - is where the project's open-ended work actually is, more than in any
-single tracked issue.
+reads, writes, catalog operations, streaming control. `Config`, the
+`select` / `filter` / `limit` / `group_by` / `agg` / `order_by` slice of `relations.proto`,
+and the `UnresolvedAttribute` / `UnresolvedFunction` / `Alias` / `SortOrder` / `Literal`
+slice of `expressions.proto` are wired to real behavior; the rest sits there as schema, not
+a capability. Closing that gap - one relation, operation or expression kind at a time, each
+with the same real-server test treatment the rest of this client gets - is where the
+project's open-ended work actually is, more than in any single tracked issue.
 
 ## What's next, in dependency order
 
 1. **Relation execution core.** Build a `Relation`, call `ExecutePlan`, decode the Arrow IPC
-   batches that come back - proven for `select` / `filter` / `limit` / `group_by` / `agg`.
-   Every later item is "build a different `Relation`, call this same core," so hardening it
-   (arbitrary schemas, not just the current fixed `Cell` set) is the one piece everything
-   else depends on.
-2. **Column and expression builder.** A small `Expr` type wrapping `expressions.proto`'s
-   `Expression` oneof - literals, column references, function calls - in place of the raw
-   SQL strings `select` / `filter` / `group_by` / `agg` take today. Joins and window
-   functions want this first; grouping and aggregation shipped ahead of it because the
-   string-expression shape was already proven by `select` / `filter`, not because expressions
-   turned out to be unnecessary.
-3. **The rest of core DataFrame operations.** `join`, `sort` and window functions, once (2)
-   gives them real expressions to work with, over the same `Relation` tree.
+   batches that come back - proven for every relation `select` / `filter` / `limit` /
+   `group_by` / `agg` / `order_by` builds. Every later item is "build a different
+   `Relation`, call this same core," so hardening it (arbitrary schemas, not just the
+   current fixed `Cell` set) is the one piece everything else depends on.
+2. **Column and expression builder.** Shipped as `Expr` (`col`, `explode`, `split`,
+   `.alias`, `.desc`/`.asc`), wrapping `expressions.proto`'s real `UnresolvedAttribute` /
+   `UnresolvedFunction` / `Alias` / `SortOrder` messages, alongside - not replacing - the
+   SQL-expression-string path `select` / `filter` / `group_by` / `agg` also take. Function
+   calls are covered by the generic `UnresolvedFunction` builder; a named wrapper exists for
+   each function actually used (`explode`, `split`) rather than the whole Spark function
+   catalog at once.
+3. **The rest of core DataFrame operations.** `join` and window functions, now that (2)
+   gives them real expressions to work with, over the same `Relation` tree. `order_by` /
+   `Sort` shipped with (2) rather than waiting, since `Expr.desc` / `Expr.asc` made it a
+   small addition once `Expr` existed.
 4. **Write path.** A `DataFrameWriter` equivalent (format, mode, save) through
    `commands.proto`'s write relation. A new trust boundary, to document explicitly rather
    than inherit quietly from the read path.

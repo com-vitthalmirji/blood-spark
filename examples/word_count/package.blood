@@ -1,0 +1,9 @@
+/// A standalone program against the spark library, with no bspark CLI in the path -
+/// the shape a caller's own project looks like after `blood add spark`.
+Package {
+    name: "word_count"
+    src: "."
+    entry: "word_count.main"
+    caps: [.Clock, .Net, .Random, .Fs, .Process, .Scheduler, .Env, .Stdio]
+    deps: [Dep { name: "spark", caps: [.Clock, .Net, .Random, .Fs, .Process, .Scheduler] }]
+}

@@ -100,8 +100,9 @@ example using a payout reconciliation whose total hides two changes.
 sh tests/run.sh
 ```
 
-This builds `spark/` and `apps/bspark`, runs the library's tests on both engines, starts a
-local Spark Connect server on an ephemeral port, and checks everything in the
+This builds `spark/`, `apps/bspark` and the standalone program in `examples/word_count`,
+runs the library's tests on both engines, starts a local Spark Connect server on an
+ephemeral port, and checks everything in the
 [Guide](https://com-vitthalmirji.github.io/blood-spark/) against it - including the
 PySpark and Scala Spark Connect clients, and an interrupted connection. Needs Blood, JDK 21,
 Maven and Python 3 on PATH.

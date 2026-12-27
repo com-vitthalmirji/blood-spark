@@ -1,6 +1,6 @@
 ---
 title: Word count across Python, Scala and Blood
-description: The same word count, over the same Spark Connect server, from Python, Scala and Blood's typed group_by/agg - all verified by tests/run.sh against a live server.
+description: The same word count, over the same Spark Connect server, from Python, Scala and Blood's own typed col/explode/split/groupBy/orderBy - all verified by tests/run.sh against a live server.
 ---
 
 # Word count across Python, Scala and Blood
@@ -45,18 +45,19 @@ val counts = lines
 counts.show()
 ```
 
-And from Blood, over `select`/`filter`/`limit`'s cousin for grouping, `group_by`/`agg` -
-a typed call that builds a real `spark.connect.Aggregate` relation, not SQL text:
+And from Blood - `col`, `explode`, `split`, `group_by`, `count`, `order_by` building real
+`UnresolvedAttribute`, `UnresolvedFunction`, `Aggregate` and `Sort` relations, the same
+structured expression tree the Python and Scala clients send, not a SQL string:
 
-<<< @/../spark/relation.blood#groupby{blood}
+<<< @/../examples/word_count/main.blood#word-count-chain{blood}
 
-Wired into `bspark`'s own `groupby` subcommand the same way every other verb in this guide
-is - open a session, build the relation, collect, close:
-
-<<< @/../apps/bspark/main.blood#groupby-cli{blood}
+That's the whole transformation from `examples/word_count/main.blood`, a standalone
+program against the `spark` library with no `bspark` CLI in the path - the shape a
+caller's own project looks like after depending on `spark` directly:
 
 ```sh
-/tmp/bspark groupby --by word --agg "count(*) AS n" "$(cat fixtures/wordcount_base.sql)"
+blood build word_count.main -o /tmp/word_count
+/tmp/word_count 127.0.0.1 15002
 ```
 
 ```
@@ -70,32 +71,55 @@ over	1
 quick	1
 ```
 
-`fixtures/wordcount_base.sql` is just the exploded, ungrouped rows - no `GROUP BY` anywhere
-in that SQL text. The grouping and the count happen through `group_by(["word"])` and
-`agg(["count(*) AS n"])`, and `word` appears in the output without being restated, the same
-way `select` never needs you to repeat a column it didn't touch.
+Sorted descending by count, ties broken by word - `order_by([col("count").desc(), col("word")])`
+- the same as the Python and Scala output above. All three are real: `tests/run.sh` builds
+and runs this program, the PySpark client and the Scala Spark Connect client against one
+live Spark Connect server on every change, and checks that every one's output matches.
 
-All four are real: `tests/run.sh` runs the PySpark client, the Scala Spark Connect client,
-this `groupby` invocation, and the SQL-text version below, against one live Spark Connect
-server on every change, and checks that every one's output matches.
+## The building blocks
 
-## Where SQL text is still the answer
+`Expr` wraps a real `spark.connect.Expression`. `col` builds an `UnresolvedAttribute`;
+`explode` and `split` build `UnresolvedFunction` calls; `.alias` builds an `Alias`; `.desc`
+and `.asc` build a `SortOrder` for `order_by`. None of this is SQL text:
 
-`group_by`/`agg` cover grouping and aggregation; joins, window functions and sort don't have
-a typed builder yet (see the [roadmap](/project/roadmap)). For those, `query` still takes
-trusted SQL text directly, and `query` doesn't care whether that text has a `GROUP BY` in
-it either - collecting it is the same `ExecutePlan`/Arrow round trip regardless:
+<<< @/../spark/relation.blood#expr{blood}
+
+`group_by`/`agg` are the same kind of typed call, building a real `spark.connect.Aggregate`
+relation - `GroupedQuery.count()` is a shorthand for `agg(["count(*) AS count"])`, named
+`count` the same way Spark's own `.groupBy(...).count()` names it:
+
+<<< @/../spark/relation.blood#groupby{blood}
+
+`select_expr` takes `Vec<Expr>` where `select` takes `Vec<str>` - Blood has no overloading
+by parameter type, so the typed and the SQL-expression-string paths get different names
+rather than one name doing two things depending on what you pass it.
+
+## Also available: the CLI, and SQL text
+
+The same `group_by`/`agg`/`order_by` calls are wired into `bspark`'s `groupby` subcommand
+too, for when a CLI invocation is more convenient than a standalone program:
+
+<<< @/../apps/bspark/main.blood#groupby-cli{blood}
+
+```sh
+bspark groupby --by word --agg "count(*) AS n" "$(cat fixtures/wordcount_base.sql)"
+```
+
+And `query` still takes trusted SQL text directly for anything without a typed builder yet
+(joins and window functions - see the [roadmap](/project/roadmap)) - `query` doesn't care
+whether that text has a `GROUP BY` in it, since collecting it is the same `ExecutePlan`/Arrow
+round trip either way:
 
 <<< @/../fixtures/wordcount.sql
 
 ```sh
-/tmp/bspark sql "$(cat fixtures/wordcount.sql)"
+bspark sql "$(cat fixtures/wordcount.sql)"
 ```
 
 Same eight rows, same values, because it's the same server running the same kind of
-relation tree either way. `bspark sql --limit 5 SQL` composes a typed `Query.limit` on top
-of that SQL-sourced aggregate, the same composability `select`/`filter`/`limit` already
-have over a plain table - `tests/run.sh` checks that combination too.
+relation tree regardless of which path built it. `bspark sql --limit 5 SQL` composes a
+typed `Query.limit` on top of that SQL-sourced aggregate - `tests/run.sh` checks that
+combination too.
 
 RDD-based word count (`SparkContext`, `reduceByKey`) has no equivalent here or in any Spark
 Connect client - Spark Connect doesn't expose RDDs at all.

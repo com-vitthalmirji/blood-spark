@@ -55,15 +55,18 @@ val counts = lines
   .groupBy("word").count().orderBy(col("count").desc, col("word"))
 ```
 
-```sh [Blood]
-/tmp/bspark groupby --by word --agg "count(*) AS n" "$(cat fixtures/wordcount_base.sql)"
+```blood [Blood]
+let counts = lines
+    .select_expr([explode(split(col("line"), " ")).alias("word")])
+    .group_by(["word"]).count()
+    .order_by([col("count").desc(), col("word")])
 ```
 
 :::
 
-All three are real: `tests/run.sh` runs the PySpark client, the Scala Spark Connect client,
-and this `bspark groupby` invocation - Blood's own typed `group_by`/`agg` API, not SQL text
-- against one live Spark Connect server on every change, and checks that every client's
-output matches. See [Word count across Python, Scala and Blood](/guide/word-count) for the
-full examples, the fixture, and where SQL text is still the answer (joins, window
-functions - see the [roadmap](/project/roadmap)).
+All three are real: `tests/run.sh` builds and runs a standalone Blood program
+(`examples/word_count`) alongside the PySpark client and the Scala Spark Connect client,
+against one live Spark Connect server, and checks that every one's output matches. See
+[Word count across Python, Scala and Blood](/guide/word-count) for the full programs, the
+CLI equivalent, and where SQL text is still the answer (joins, window functions - see the
+[roadmap](/project/roadmap)).

@@ -135,6 +135,144 @@ pub fn GroupedQuery.agg(move g: GroupedQuery, move aggs: Vec<str>) -> Query {
 }
 // #endregion groupby
 
+// #region expr
+/// A typed column expression - col/explode/split build real UnresolvedAttribute and
+/// UnresolvedFunction messages, the same structured expression tree Spark's own DataFrame
+/// API sends, not a SQL string.
+pub struct Expr {
+    priv inner: spark.connect.Expression,
+}
+
+priv fn str_lit(move s: str) -> spark.connect.Expression {
+    spark.connect.Expression {
+        common: .None,
+        expr_type: .Some(.Literal(spark.connect.Expression_Literal {
+            literal_type: .Some(.String(s)),
+            data_type: .None,
+            unknown: proto.UnknownFields.empty(),
+        })),
+        unknown: proto.UnknownFields.empty(),
+    }
+}
+
+priv fn call(move name: str, move args: Vec<spark.connect.Expression>) -> Expr {
+    Expr { inner: spark.connect.Expression {
+        common: .None,
+        expr_type: .Some(.UnresolvedFunction(spark.connect.Expression_UnresolvedFunction {
+            function_name: name,
+            arguments: args,
+            is_distinct: false,
+            is_user_defined_function: false,
+            is_internal: .None,
+            unknown: proto.UnknownFields.empty(),
+        })),
+        unknown: proto.UnknownFields.empty(),
+    } }
+}
+
+/// A column reference by name, unresolved until the server's analyzer resolves it against
+/// the input relation's real schema.
+pub fn col(move name: str) -> Expr {
+    Expr { inner: spark.connect.Expression {
+        common: .None,
+        expr_type: .Some(.UnresolvedAttribute(spark.connect.Expression_UnresolvedAttribute {
+            unparsed_identifier: name,
+            plan_id: .None,
+            is_metadata_column: .None,
+            unknown: proto.UnknownFields.empty(),
+        })),
+        unknown: proto.UnknownFields.empty(),
+    } }
+}
+
+/// One row per array element of e, matching Spark's own explode function.
+pub fn explode(move e: Expr) -> Expr { call("explode", [e.inner]) }
+
+/// e split into an array on the literal delimiter, matching Spark's own split function.
+pub fn split(move e: Expr, move delimiter: str) -> Expr { call("split", [e.inner, str_lit(delimiter)]) }
+
+/// Name e in the output, the typed equivalent of "expr AS name" in a SQL expression string.
+pub fn Expr.alias(move e: Expr, move name: str) -> Expr {
+    Expr { inner: spark.connect.Expression {
+        common: .None,
+        expr_type: .Some(.Alias(std.Box.new(spark.connect.Expression_Alias {
+            expr: .Some(std.Box.new(e.inner)),
+            name: [name],
+            metadata: .None,
+            unknown: proto.UnknownFields.empty(),
+        }))),
+        unknown: proto.UnknownFields.empty(),
+    } }
+}
+
+priv fn sort_order(move e: Expr, direction: spark.connect.Expression_SortOrder_SortDirection) -> Expr {
+    Expr { inner: spark.connect.Expression {
+        common: .None,
+        expr_type: .Some(.SortOrder(std.Box.new(spark.connect.Expression_SortOrder {
+            child: .Some(std.Box.new(e.inner)),
+            direction: direction,
+            null_ordering: .SortNullsUnspecified,
+            unknown: proto.UnknownFields.empty(),
+        }))),
+        unknown: proto.UnknownFields.empty(),
+    } }
+}
+
+/// Sort descending on e, for Query.order_by. A bare (non-sorted) expr there sorts ascending.
+pub fn Expr.desc(move e: Expr) -> Expr { sort_order(move e, .Descending) }
+
+/// Sort ascending on e, for Query.order_by - the same as passing e bare, stated explicitly.
+pub fn Expr.asc(move e: Expr) -> Expr { sort_order(move e, .Ascending) }
+
+/// Replace the select list with typed column expressions instead of SQL expression strings.
+/// Named select_expr, not select, since Blood has no overloading by parameter type and
+/// Query.select(Vec<str>) already owns that name.
+pub fn Query.select_expr(move q: Query, move exprs: Vec<Expr>) -> Query {
+    let expressions: Vec<spark.connect.Expression> = Vec.new()
+    for e in move exprs { expressions.push(e.inner) }
+    Query { relation: spark.connect.Relation {
+        common: .None,
+        rel_type: .Some(.Project(std.Box.new(spark.connect.Project {
+            input: .Some(std.Box.new(q.relation)),
+            expressions: expressions,
+            unknown: proto.UnknownFields.empty(),
+        }))),
+        unknown: proto.UnknownFields.empty(),
+    } }
+}
+
+/// Sort rows by one or more expressions. Expr.desc/Expr.asc set the direction; a bare expr
+/// sorts ascending, the same default Query.select's SQL-string sibling leaves to the server.
+pub fn Query.order_by(move q: Query, move exprs: Vec<Expr>) -> Query {
+    let order: Vec<spark.connect.Expression_SortOrder> = Vec.new()
+    for e in move exprs {
+        match e.inner.expr_type {
+            .Some(.SortOrder(so)) => order.push(so.view().to_owned()),
+            _ => order.push(spark.connect.Expression_SortOrder {
+                child: .Some(std.Box.new(e.inner)),
+                direction: .Ascending,
+                null_ordering: .SortNullsUnspecified,
+                unknown: proto.UnknownFields.empty(),
+            }),
+        }
+    }
+    Query { relation: spark.connect.Relation {
+        common: .None,
+        rel_type: .Some(.Sort(std.Box.new(spark.connect.Sort {
+            input: .Some(std.Box.new(q.relation)),
+            order: order,
+            is_global: .Some(true),
+            unknown: proto.UnknownFields.empty(),
+        }))),
+        unknown: proto.UnknownFields.empty(),
+    } }
+}
+
+/// Shorthand for agg(["count(*) AS count"]) - row count per group, named "count" the same
+/// way Spark's own DataFrame.groupBy(...).count() names it.
+pub fn GroupedQuery.count(move g: GroupedQuery) -> Query { g.agg(["count(*) AS count"]) }
+// #endregion expr
+
 // #region connect
 /// Open one gRPC channel and a fresh Spark session, with no subprocess. Reuse the same
 /// Client across calls to keep one session; a second connect opens an independent one.
