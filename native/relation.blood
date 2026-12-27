@@ -30,6 +30,7 @@ priv fn string_expr(move expr: str) -> spark.connect.Expression {
     }
 }
 
+// #region plan
 /// Start a lazy query from one trusted SELECT. Nothing runs on Spark until collect. The
 /// SELECT-only check is a mistake check, not a security boundary; enforce permissions
 /// at the server.
@@ -92,7 +93,9 @@ pub fn Query.limit(move q: Query, n: u32) -> Query {
         unknown: proto.UnknownFields.empty(),
     } }
 }
+// #endregion plan
 
+// #region connect
 /// Open one gRPC channel and a fresh Spark session, with no subprocess. Reuse the same
 /// Client across calls to keep one session; a second connect opens an independent one.
 pub fn connect(host: str, port: u16) -> Client
@@ -106,6 +109,7 @@ pub fn connect(host: str, port: u16) -> Client
     let client = spark.connect.SparkConnectServiceClient.new(move channel)
     Client { client, session_id }
 }
+// #endregion connect
 
 /// Release the session server-side, then close the channel. A release failure is
 /// reported, but the channel still closes either way, so the connection never leaks.
