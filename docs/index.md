@@ -36,9 +36,7 @@ features:
 
 ## Word count, the same server, three clients
 
-The classic RDD word count has no blood-spark equivalent - Spark Connect doesn't expose
-RDDs to any client, Blood included. The `GROUP BY` version does, against the same Spark
-Connect server:
+The same word count, against the same Spark Connect server, from Python, Scala and Blood:
 
 ::: code-group
 
@@ -63,6 +61,5 @@ val counts = lines
 
 :::
 
-The Blood output is real and checked on every change; see [Word count: RDD vs
-DataFrame](/guide/word-count) for the full comparison, the fixture, and why RDDs are off
-the table for every Spark Connect client, not just this one.
+The Blood output is real and checked on every change; see [Word count across Python, Scala
+and Blood](/guide/word-count) for the full examples and the fixture.
