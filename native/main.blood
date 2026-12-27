@@ -8,6 +8,24 @@ priv fn display(move value: Option<str>) -> str {
     match value { .Some(s) => s, .None => "NULL" }
 }
 
+priv fn print_rows(move rows: Vec<Vec<Cell>>) needs { std.sys.Stdio } fails { std.sys.IoError } {
+    for row in rows {
+        let cells: Vec<str> = Vec.new()
+        for cell in row { cells.push(display_cell(cell.clone())) }
+        std.sys.Stdio.write_out("${std.text.join(cells, "\t")}\n")?
+    }
+}
+
+priv fn display_cell(move cell: Cell) -> str {
+    match cell {
+        .I64(n) => "$n",
+        .F64(n) => "$n",
+        .Bool(b) => "$b",
+        .Str(s) => s,
+        .Null => "NULL",
+    }
+}
+
 /// Call Config/Get on a live Spark Connect server with no Rust in the path: pure Blood
 /// grpc.Channel over the generated spark.connect.SparkConnectServiceClient. Proves pkg/grpc,
 /// bproto codegen and the real server (grpc-java over Netty) agree on the wire, independent
@@ -51,6 +69,33 @@ pub fn main() -> u8 {
         try {
             if std.sys.Env.arg(0) is .Some(host) && std.sys.Env.arg(1) is .Some(port_text) && std.sys.Env.arg(2) is .Some(key) {
                 let port = std.num.parse_u16(port_text) catch { _ => fail Failure.Query("expected a local port") }
+                if key == "--sql" && std.sys.Env.arg(3) is .Some(sql) && std.sys.Env.arg(4) is .None {
+                    let client = connect(host, port)?
+                    let result: Result<Vec<Vec<Cell>>, Failure> = try {
+                        .Ok(query(sql.clone())?.collect(mut client)?)
+                    } catch { e => .Err(e) }
+                    client.close()
+                    match result {
+                        .Err(reason) => fail reason,
+                        .Ok(rows) => { print_rows(rows)?; return 0u8 },
+                    }
+                }
+                if key == "--relation" && std.sys.Env.arg(3) is .Some(path) && std.sys.Env.arg(4) is .None {
+                    let base = std.text.trim(std.sys.Fs.read_text(path)?)
+                    let client = connect(host, port)?
+                    let result: Result<Vec<Vec<Cell>>, Failure> = try {
+                        .Ok(query(base)?
+                            .filter("approvals <> 1 OR items <> 1 OR NOT (expected <=> actual)")?
+                            .select(["id", "expected", "actual", "CAST(expected AS DOUBLE) AS expected_amount", "actual < 0 AS actual_negative"])?
+                            .limit(100u32)
+                            .collect(mut client)?)
+                    } catch { e => .Err(e) }
+                    client.close()
+                    match result {
+                        .Err(reason) => fail reason,
+                        .Ok(rows) => { print_rows(rows)?; return 0u8 },
+                    }
+                }
                 let reply = config_get(host, port, key)?
                 for pair in reply.pairs {
                     std.sys.Stdio.write_out("${pair.key}\t${display(pair.value.clone())}\n")?

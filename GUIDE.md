@@ -250,7 +250,45 @@ This does not replace `spark/` or `bridge/` yet. It answers one question first:
 whether Blood's pure-Blood HTTP/2, gRPC and Protobuf stack actually interoperates
 with Spark Connect's real server, which runs on grpc-java over Netty, not just
 with itself. It does, for `Config`, and `tests/run.sh` asserts this on every run,
-independently of the Rust-bridge checks. The one capability call that runs today
-is deliberately small; the schema behind it already covers joins, aggregates,
-window functions, reads, writes, catalog operations and streaming control, which
-is what later work in this package builds on.
+independently of the Rust-bridge checks.
+
+## Build a real query plan in pure Blood
+
+`native/relation.blood` builds an actual `spark.connect.Relation` tree, the same
+kind of recursive, boxed structure Spark's own planner works with, and runs it
+through `ExecutePlan`, a server-streaming RPC, decoding every returned Arrow IPC
+batch with `pkg/arrow`. No subprocess, no Rust client, no text-based wire format
+of our own:
+
+```blood
+let client = native.connect(host, port)?
+let rows = native.query("SELECT id, id * 10 AS v FROM range(5)")?
+    .select(["id", "v"])?
+    .filter("id % 2 = 0")?
+    .limit(2u32)
+    .collect(mut client)?
+client.close()
+```
+
+`query` wraps one trusted SQL statement in a `Sql` relation, exactly like
+`spark.frame` did against the Rust bridge. `select` and `filter` build real
+`Project` and `Filter` relations around it (each wraps its input in a
+`std.Box<Relation>`, since a relation can nest another relation arbitrarily
+deep), and `limit` builds a real `Limit` relation. `collect` sends the whole
+tree in one `ExecutePlanRequest`, reads responses until `ResultComplete`, and
+decodes each `ArrowBatch`'s bytes with `arrow.read_stream`, returning
+`Vec<Vec<native.Cell>>` the same shape `spark.Frame.collect` returned.
+
+A `native.Client` holds one `grpc.Channel` and one session id; reusing the same
+`Client` across calls keeps one Spark session with no subprocess at all, which
+is also what gives this path an equivalent to the Rust bridge's persistent
+`Session` for free. `tests/run.sh` runs `--sql` (a plain query) and
+`--relation` (the same payout-discrepancy demo `spark.Frame` used, rebuilt on
+the real relation tree) against the live Spark Connect server, independently
+of the Rust-bridge checks.
+
+Bounds are intentionally the same as before: at most 100 rows, and the whole
+call fails rather than returning a partial grid. Cell decoding currently
+handles `Int64`, `Float64`, `Boolean` and `Utf8` columns; any other Arrow type
+fails closed with an unsupported-column error rather than guessing at a
+representation.

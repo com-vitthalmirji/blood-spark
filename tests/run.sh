@@ -50,6 +50,15 @@ printf 'spark.app.name\tblood-spark-test\n' >expected
 cmp expected actual
 echo 'Pure Blood grpc.Channel against live Spark Connect, no Rust in the path, passed'
 
+./native 127.0.0.1 "$port" --sql 'SELECT sum(id) AS total FROM range(10)' >actual
+printf '45\n' >expected
+cmp expected actual
+./native 127.0.0.1 "$port" --relation frame.sql >actual
+sort actual >sorted
+printf 'txn_A\t1200\t1300\t1200.0\tfalse\ntxn_B\t-200\t-300\t-200.0\ttrue\n' | sort >expected
+cmp expected sorted
+echo 'ExecutePlan, Arrow decode and a real Project/Filter/Limit relation tree, no Rust, passed'
+
 check() {
   ./scalar "$work/bridge" "$port" "$1.sql" >actual
   cmp "$1.sql.expected" actual
