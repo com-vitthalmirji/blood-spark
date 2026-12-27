@@ -30,9 +30,14 @@ priv fn string_expr(move expr: str) -> spark.connect.Expression {
     }
 }
 
-/// Start a lazy query from one trusted SQL statement. Nothing runs on Spark until collect.
+/// Start a lazy query from one trusted SELECT. Nothing runs on Spark until collect. The
+/// SELECT-only check is a mistake check, not a security boundary; enforce permissions
+/// at the server.
 pub fn query(move sql: str) -> Query fails { Failure } {
-    if sql.contains("\n") || sql.contains("\r") { fail Failure.Query("expected one line") }
+    let words = sql.split_whitespace()
+    if words.len() == 0 || !words[0].eq_ignore_ascii_case("select") {
+        fail Failure.Query("expected a trusted SELECT")
+    }
     Query { relation: spark.connect.Relation {
         common: .None,
         rel_type: .Some(.Sql(spark.connect.SQL {
@@ -48,12 +53,9 @@ pub fn query(move sql: str) -> Query fails { Failure } {
 }
 
 /// Replace the select list, matching selectExpr semantics.
-pub fn Query.select(move q: Query, move exprs: Vec<str>) -> Query fails { Failure } {
+pub fn Query.select(move q: Query, move exprs: Vec<str>) -> Query {
     let expressions: Vec<spark.connect.Expression> = Vec.new()
-    for expr in exprs {
-        if expr.contains("\n") { fail Failure.Query("expected one line") }
-        expressions.push(string_expr(expr.clone()))
-    }
+    for expr in exprs { expressions.push(string_expr(expr.clone())) }
     Query { relation: spark.connect.Relation {
         common: .None,
         rel_type: .Some(.Project(std.Box.new(spark.connect.Project {
@@ -66,8 +68,7 @@ pub fn Query.select(move q: Query, move exprs: Vec<str>) -> Query fails { Failur
 }
 
 /// Keep only rows matching a boolean SQL expression.
-pub fn Query.filter(move q: Query, move expr: str) -> Query fails { Failure } {
-    if expr.contains("\n") { fail Failure.Query("expected one line") }
+pub fn Query.filter(move q: Query, move expr: str) -> Query {
     Query { relation: spark.connect.Relation {
         common: .None,
         rel_type: .Some(.Filter(std.Box.new(spark.connect.Filter {
@@ -106,10 +107,28 @@ pub fn connect(host: str, port: u16) -> Client
     Client { client, session_id }
 }
 
-pub fn Client.close(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+/// Release the session server-side, then close the channel. Matches the bridge-era
+/// Session.close contract: a release failure is reported, but the channel still closes.
+pub fn Client.close(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
     let Client { client, session_id } = c
-    let _ = session_id
+    let request = spark.connect.ReleaseSessionRequest {
+        session_id: session_id,
+        user_context: .Some(spark.connect.UserContext {
+            user_id: "blood-spark",
+            user_name: "",
+            extensions: Vec.new(),
+            unknown: proto.UnknownFields.empty(),
+        }),
+        client_type: .None,
+        allow_reconnect: false,
+        unknown: proto.UnknownFields.empty(),
+    }
+    let result: Result<(), Failure> = try {
+        let _ = spark.connect.SparkConnectServiceClient.release_session(mut client, request)?
+        .Ok(())
+    } catch { status => .Err(Failure.Query(status.message)) }
     spark.connect.SparkConnectServiceClient.close(move client)
+    match result { .Err(reason) => fail reason, .Ok(_) => {} }
 }
 
 priv fn decode_cell(column: arrow.Array, i: u64) -> Cell fails { Failure } {
@@ -118,7 +137,11 @@ priv fn decode_cell(column: arrow.Array, i: u64) -> Cell fails { Failure } {
             if !p.is_valid(i) { return .Null }
             match p.data_type() {
                 .Int64 => .I64(p.i64_at(i)),
+                .Int32 => .I64(p.i32_at(i).to_i64()),
+                .Int16 => .I64(p.i16_at(i).to_i64()),
+                .Int8 => .I64(p.i8_at(i).to_i64()),
                 .Float64 => .F64(p.f64_at(i)),
+                .Float32 => .F64(p.f32_at(i).to_f64()),
                 _ => fail Failure.Query("unsupported numeric column type"),
             }
         },
@@ -182,4 +205,20 @@ pub fn Query.collect(move q: Query, mut client: Client) -> Vec<Vec<Cell>>
         }
     }
     rows
+}
+
+/// Run one trusted SELECT expected to return exactly one row and one integer or null
+/// column, matching the bridge-era spark.scalar contract.
+pub fn scalar(move sql: str, mut c: Client) -> Option<i64>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
+    fails { Failure } {
+    let rows = query(sql)?.collect(mut c)?
+    if rows.len() != 1u64 || rows[0].len() != 1u64 {
+        fail Failure.Query("expected exactly one row and one column")
+    }
+    match rows[0][0] {
+        .I64(n) => .Some(n),
+        .Null => .None,
+        _ => fail Failure.Query("expected an integer"),
+    }
 }
