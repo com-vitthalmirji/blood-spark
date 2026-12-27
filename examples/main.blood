@@ -4,6 +4,16 @@ priv fn display(amount: Option<i64>) -> str {
     match amount { .Some(n) => "$n", .None => "NULL" }
 }
 
+priv fn display_cell(move cell: spark.Cell) -> str {
+    match cell {
+        .I64(n) => "$n",
+        .F64(n) => "$n",
+        .Bool(b) => "$b",
+        .Str(s) => s,
+        .Null => "NULL",
+    }
+}
+
 priv fn dependent(client: spark.Local, sql: str) -> i64 needs { std.sys.Process } fails { spark.Failure } {
     let session = spark.open(client)?
     let result: Result<i64, spark.Failure> = try {
@@ -35,6 +45,24 @@ pub fn main() -> u8 {
                     let value = dependent(client, sql)?
                     std.sys.Stdio.write_out("$value\n")?
                     return 0u8
+                }
+                if file == "--frame" {
+                    if std.sys.Env.arg(3) is .Some(path) && std.sys.Env.arg(4) is .None {
+                        let base = std.text.trim(std.sys.Fs.read_text(path)?)
+                        let rows = spark.frame(base)?
+                            .filter("approvals <> 1 OR items <> 1 OR NOT (expected <=> actual)")?
+                            .select(["id", "expected", "actual", "CAST(expected AS DOUBLE) AS expected_amount", "actual < 0 AS actual_negative"])?
+                            .limit(100u32)
+                            .collect(client)?
+                        for row in rows {
+                            let cells: Vec<str> = Vec.new()
+                            for cell in row { cells.push(display_cell(cell.clone())) }
+                            std.sys.Stdio.write_out("${std.text.join(cells, "\t")}\n")?
+                        }
+                        return 0u8
+                    }
+                    std.sys.Stdio.eprintln("expected one frame query file")
+                    return 2u8
                 }
                 if file == "--changes" {
                     if std.sys.Env.arg(3) is .Some(path) && std.sys.Env.arg(4) is .None {

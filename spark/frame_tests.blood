@@ -1,0 +1,69 @@
+namespace spark
+
+test "plan text joins the base query and ops with newlines" {
+    let f = frame("SELECT 1")?
+    let f = f.select(["a", "b"])?
+    let f = f.filter("a > 0")?
+    let f = f.limit(5u32)
+    assert plan_text(f) == "SELECT 1\nSELECT\ta\nSELECT\tb\nFILTER\ta > 0\nLIMIT\t5"
+}
+
+test "frame and select reject an embedded newline or tab" {
+    let rejected = try {
+        let _ = frame("SELECT 1\nSELECT 2")?
+        false
+    } catch { Failure.Query(_) => true, Failure.InvalidReply => false, Failure.Launch => false }
+    assert rejected
+    let f = frame("SELECT 1")?
+    let rejected = try {
+        let _ = f.select(["a\tb"])?
+        false
+    } catch { Failure.Query(_) => true, Failure.InvalidReply => false, Failure.Launch => false }
+    assert rejected
+}
+
+test "cell decodes every type code and the null sentinel" {
+    assert cell("L", "7")? is .I64(7i64)
+    assert cell("B", "true")? is .Bool(true)
+    assert cell("S", "hi")? is .Str("hi")
+    assert cell("L", "\0")? is .Null
+    if cell("D", "1.5")? is .F64(n) { assert n == 1.5 } else { assert false }
+}
+
+test "cell rejects an unknown type code or a malformed field" {
+    let bad: Vec<(str, str)> = Vec.new()
+    bad.push(("L", "x"))
+    bad.push(("B", "maybe"))
+    bad.push(("Q", "1"))
+    for pair in bad {
+        let (kind, field) = pair
+        let rejected = try {
+            let _ = cell(kind, field)?
+            false
+        } catch { Failure.InvalidReply => true, Failure.Query(_) => false, Failure.Launch => false }
+        assert rejected
+    }
+}
+
+test "parse_grid reads a bounded typed grid in order" {
+    let rows = parse_grid("2\nL\tS\n2\n1\tA\n\0\tB")?
+    assert rows[0][0] is .I64(1i64) && rows[0][1] is .Str("A")
+    assert rows[1][0] is .Null && rows[1][1] is .Str("B")
+    assert parse_grid("1\nL\n0")?.len() == 0
+}
+
+test "parse_grid rejects a bad header, row count or row shape" {
+    let bad: Vec<str> = Vec.new()
+    bad.push("")
+    bad.push("0\nL\n0")
+    bad.push("1\nL\n2\n1")
+    bad.push("1\nL\n1\n1\n2")
+    bad.push("1\nL\tS\n1\n1")
+    for reply in bad {
+        let rejected = try {
+            let _ = parse_grid(reply)?
+            false
+        } catch { Failure.InvalidReply => true, Failure.Query(_) => false, Failure.Launch => false }
+        assert rejected
+    }
+}
