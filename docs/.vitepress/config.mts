@@ -49,7 +49,8 @@ export default defineConfig({
     socialLinks: [{ icon: 'github', link: repo }],
     search: { provider: 'local' },
     footer: {
-      message: 'Apache Spark is a trademark of the Apache Software Foundation.',
+      message: 'Not affiliated with, endorsed by, or sponsored by the Apache Software Foundation or Anomaly. Apache Spark and Blood are trademarks of their respective owners.',
+      copyright: 'Made with ❤️ by <a href="https://vitthalmirji.com/" target="_blank" rel="noopener">Vitthal Mirji</a>',
     },
   },
 })
