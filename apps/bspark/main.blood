@@ -1,6 +1,7 @@
 /// `bspark`: a command-line Spark Connect client, entirely in Blood. Every subcommand opens
 /// one gRPC channel, runs one query, and closes the session - no subprocess, no other
-/// language in the path. See the `spark` package for the library this wraps.
+/// language in the path. See the `spark` package for the library this wraps - that name is
+/// blood-spark's own namespace, not Apache Spark itself.
 namespace bspark
 
 priv fn display(move value: Option<str>) -> str {

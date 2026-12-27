@@ -43,6 +43,22 @@ the path. Here is the whole round trip `scalar` just ran, pulled straight from
 SELECT and expects exactly one row with one integer or null column back. `close` releases
 the session server-side and closes the channel, even if the query itself failed.
 
-That's the whole surface for a single scalar read. From here: [composing a real query
-plan](./queries) if one number isn't enough, or [reusing one session](./sessions) if your
-next query depends on this one.
+## What a DataFrame-style chain looks like
+
+A single scalar read doesn't show what this looks like once you're composing a real
+transformation. Here's the same shape PySpark and Scala's `col`/`explode`/`split`/`groupBy`/`count`/`orderBy`
+take, written in Blood - pulled from `examples/word_count/main.blood`, a standalone program
+against the `spark` library with no CLI in the path:
+
+<<< @/../examples/word_count/main.blood#word-count-chain{blood}
+
+`spark.col`, `spark.explode` and `spark.split` build real structured expressions - not SQL
+text - the same way `select_expr`/`group_by`/`order_by` build real relations. (`spark` here
+is blood-spark's own namespace, not Apache Spark; Blood has no `import`/`use` statement, so
+every call is spelled out in full.) See [Word count across Python, Scala and
+Blood](./word-count) for the whole program, the Python and Scala equivalents, and what's
+verified against a live server.
+
+That's the whole surface for a single scalar read, and a first look at the DataFrame-style
+one. From here: [composing a real query plan](./queries) if one number isn't enough, or
+[reusing one session](./sessions) if your next query depends on this one.
