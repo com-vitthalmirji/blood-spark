@@ -26,10 +26,9 @@ priv fn display_cell(move cell: Cell) -> str {
     }
 }
 
-/// Call Config/Get on a live Spark Connect server with no Rust in the path: pure Blood
-/// grpc.Channel over the generated spark.connect.SparkConnectServiceClient. Proves pkg/grpc,
-/// bproto codegen and the real server (grpc-java over Netty) agree on the wire, independent
-/// of the Rust bridge the rest of this repository uses.
+/// Call Config/Get over a pure Blood grpc.Channel against the generated
+/// spark.connect.SparkConnectServiceClient. Proves pkg/grpc, bproto codegen and the
+/// real server (grpc-java over Netty) agree on the wire.
 priv fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigResponse
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
     fails { Failure } {

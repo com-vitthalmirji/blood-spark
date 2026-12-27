@@ -107,8 +107,8 @@ pub fn connect(host: str, port: u16) -> Client
     Client { client, session_id }
 }
 
-/// Release the session server-side, then close the channel. Matches the bridge-era
-/// Session.close contract: a release failure is reported, but the channel still closes.
+/// Release the session server-side, then close the channel. A release failure is
+/// reported, but the channel still closes either way, so the connection never leaks.
 pub fn Client.close(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
     let Client { client, session_id } = c
     let request = spark.connect.ReleaseSessionRequest {
@@ -207,8 +207,8 @@ pub fn Query.collect(move q: Query, mut client: Client) -> Vec<Vec<Cell>>
     rows
 }
 
-/// Run one trusted SELECT expected to return exactly one row and one integer or null
-/// column, matching the bridge-era spark.scalar contract.
+/// Run one trusted SELECT expected to return exactly one row and one integer or
+/// null column.
 pub fn scalar(move sql: str, mut c: Client) -> Option<i64>
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
     fails { Failure } {
