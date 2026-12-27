@@ -1,18 +1,28 @@
+mod changes;
 use spark_connect::SparkSession;
 use std::{env, process::ExitCode, sync::mpsc, thread, time::Duration};
 
 type Error = Box<dyn std::error::Error>;
 
 /// Return results only after every query and session release succeed.
-fn session(port: u16, queries: &[String]) -> Result<Vec<Option<i64>>, Error> {
+fn session(port: u16, queries: &[String], rows: bool) -> Result<String, Error> {
     let spark = SparkSession::builder()
         .remote(&format!("sc://127.0.0.1:{port}"))
         .get_or_create()?;
-    let result: Result<Vec<_>, String> = queries
-        .iter()
-        .enumerate()
-        .map(|(i, sql)| scalar(&spark, sql).map_err(|e| format!("query {}: {e}", i + 1)))
-        .collect();
+    let result = if rows {
+        changes::read(&spark, &queries[0])
+    } else {
+        queries
+            .iter()
+            .enumerate()
+            .map(|(i, sql)| {
+                scalar(&spark, sql)
+                    .map(|v| v.map_or_else(|| "NULL".to_string(), |n| n.to_string()))
+                    .map_err(|e| Error::from(format!("query {}: {e}", i + 1)))
+            })
+            .collect::<Result<Vec<_>, _>>()
+            .map(|parts| parts.join("\n"))
+    };
     let stopped = spark.stop();
     let values = result?;
     stopped.map_err(|e| format!("session close: {e}"))?;
@@ -33,14 +43,19 @@ fn scalar(spark: &SparkSession, sql: &str) -> Result<Option<i64>, Error> {
     Ok(Some(value.as_i64().ok_or("expected an integer")?))
 }
 
-fn run() -> Result<Vec<Option<i64>>, String> {
+fn run() -> Result<String, String> {
     let mut args = env::args().skip(1);
     let port = args
         .next()
         .and_then(|s| s.parse::<u16>().ok())
         .filter(|p| *p > 0)
         .ok_or("expected a local port")?;
+    let mut args = args.peekable();
+    let rows = args.next_if(|s| s == "--changes").is_some();
     let queries: Vec<_> = args.collect();
+    if rows && queries.len() != 1 {
+        return Err("expected one change query".into());
+    }
     if queries.is_empty() {
         return Err("expected SQL".into());
     }
@@ -60,7 +75,7 @@ fn run() -> Result<Vec<Option<i64>>, String> {
     }
     let (tx, rx) = mpsc::channel();
     thread::spawn(move || {
-        let _ = tx.send(session(port, &queries).map_err(|e| e.to_string()));
+        let _ = tx.send(session(port, &queries, rows).map_err(|e| e.to_string()));
     });
     rx.recv_timeout(Duration::from_secs(30))
         .map_err(|e| e.to_string())?
@@ -68,17 +83,7 @@ fn run() -> Result<Vec<Option<i64>>, String> {
 
 fn main() -> ExitCode {
     match run() {
-        Ok(values) => {
-            for (i, value) in values.iter().enumerate() {
-                if i > 0 {
-                    println!();
-                }
-                match value {
-                    Some(n) => print!("{n}"),
-                    None => print!("NULL"),
-                }
-            }
-        }
+        Ok(values) => print!("{values}"),
         Err(e) => {
             eprintln!("{}", e.lines().next().unwrap_or("Spark failed"));
             return ExitCode::FAILURE;
