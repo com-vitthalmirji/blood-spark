@@ -216,21 +216,26 @@ pub fn values_str(move column: str, move rows: Vec<str>) -> Query fails { Failur
 /// a small addition to this one - so columns stay `Cell.Str` until that's scoped on its own.
 priv fn parse_csv_values(text: str) -> Query fails { Failure } {
     let named: Vec<(str, Vec<Cell>)> = Vec.new()
-    let row_index: u64 = 0
-    try {
-        csv.for_each_record(text, csv.Options.rfc4180()) { _row, rec =>
-            if row_index == 0 {
-                for i in 0..rec.len() {
-                    named.push((std.text.from_utf8_lossy(rec.field(i)), Vec.new()))
-                }
-            } else {
-                for i in 0..std.num.min<u64>(rec.len(), named.len()) {
-                    named[i].1.push(.Str(std.text.from_utf8_lossy(rec.field(i))))
-                }
+    let cursor = csv.Cursor.new(0, 1)
+    let rec = csv.OwnedRecord.new()
+    let opts = csv.Options.rfc4180()
+    loop {
+        let line = cursor.line
+        let next = cursor.next_record(text, opts, mut rec) catch { _ => fail Failure.Query("invalid CSV at line $line") }
+        if next is .None { break }
+        if named.is_empty() {
+            for i in 0..rec.len() {
+                named.push((std.text.from_utf8_lossy(rec.field(i)), Vec.new()))
             }
-            row_index += 1
-        }?
-    } catch { _ => fail Failure.Query("invalid CSV text") }
+        } else {
+            if rec.len() != named.len() {
+                fail Failure.Query("line $line: expected ${named.len()} fields, found ${rec.len()}")
+            }
+            for i in 0..rec.len() {
+                named[i].1.push(.Str(std.text.from_utf8_lossy(rec.field(i))))
+            }
+        }
+    }
     values(named)?
 }
 
@@ -240,7 +245,7 @@ priv fn parse_csv_values(text: str) -> Query fails { Failure } {
 pub fn values_csv(move path: str) -> Query
     needs { std.sys.Fs } fails { Failure } {
     let text = try { std.sys.Fs.read_text(path)? } catch { _ => fail Failure.Query("could not read '$path'") }
-    try { parse_csv_values(text)? } catch { _ => fail Failure.Query("invalid CSV in '$path'") }
+    try { parse_csv_values(text)? } catch { Failure.Query(reason) => fail Failure.Query("invalid CSV in '$path': $reason") }
 }
 // #endregion values
 
