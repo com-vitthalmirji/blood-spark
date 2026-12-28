@@ -10,7 +10,7 @@ That's enough to answer a query that depends on an earlier answer, in one sessio
 <<< @/../apps/bspark/main.blood#dependent{blood}
 
 ```sh
-/tmp/bspark dependent "SELECT sum(id) FROM range(10)"
+./bspark dependent "SELECT sum(id) FROM range(10)"
 ```
 
 The client reads 45 and uses it to build the next query, which returns `46`.
@@ -29,5 +29,5 @@ gRPC channel's own settings (timeouts, TLS, private addresses), see
 [Configuration](./configuration).
 
 ```sh
-/tmp/bspark config spark.app.name
+./bspark config spark.app.name
 ```

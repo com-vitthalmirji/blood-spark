@@ -10,7 +10,7 @@ Here is a full example, taken directly from the same handler the `relation` subc
 <<< @/../apps/bspark/main.blood#relation{blood}
 
 ```sh
-/tmp/bspark relation fixtures/frame.sql
+./bspark relation fixtures/frame.sql
 ```
 
 ## Keep Arrow batches or read cells
@@ -26,8 +26,8 @@ detect an extra row. A smaller explicit `limit` still applies. Each payload
 also has 1 MiB limits for Arrow metadata and decompression. These checks happen
 after gRPC receives a message. They do not cap process memory or server work.
 
-The [payout example](./examples#payout-reconciliation) uses column names and
-types to tell two signed amounts apart even when their sum stays the same.
+The [first query](./getting-started#first-query) uses `collect` and matches
+each cell against `.I64` before printing its value.
 
 ## Grouping, aggregating and ordering
 

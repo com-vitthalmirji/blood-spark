@@ -10,7 +10,7 @@ hero:
     light: /logo.svg
     dark: /logo-dark.svg
     alt: blood-spark
-  tagline: Run SQL from your terminal or build a query in Blood. Start by finding two transactions that a matching total hides.
+  tagline: A pure Blood client that speaks Spark Connect directly over gRPC. Run SQL with bspark or build DataFrame queries with the spark library.
   actions:
     - theme: brand
       text: Get started
@@ -23,28 +23,62 @@ hero:
       link: https://github.com/com-vitthalmirji/blood-spark
 
 features:
-  - title: Start with one number
-    details: Run a payout check against local Spark. The sample data comes with the query.
+  - title: Direct Spark Connect
+    details: Blood opens the gRPC connection and speaks the protocol itself. No client JVM or subprocess is required.
     link: /guide/getting-started
-    linkText: Run the check
-  - title: See which rows changed
-    details: Inspect the transaction IDs and signed amounts in typed Arrow columns.
-    link: /guide/examples#payout-reconciliation
-    linkText: Read the rows
-  - title: Write your own report
-    details: Copy a working Blood project, change the output and run it against the same server.
-    link: /guide/getting-started#your-own-report
-    linkText: Try the starter
+    linkText: Run your first query
+  - title: DataFrames in Blood
+    details: Select, filter, group and sort rows in Blood. Spark executes the plan when you call collect.
+    link: /guide/queries
+    linkText: Build a query
+  - title: Typed Arrow results
+    details: Read cells or keep Arrow record batches. Collection fails if the result exceeds 100 rows or 1 MiB of Arrow IPC data.
+    link: /guide/queries#keep-arrow-batches-or-read-cells
+    linkText: Explore result types
 ---
 
 > [!WARNING]
 > Pre-alpha, written against Blood 0.0.25, with no compatibility promise until 1.0.0. See the [roadmap](/project/roadmap).
+
+## Try it in 5 minutes
+
+[Start Spark and build bspark](/guide/getting-started), then run two queries.
+
+```sh
+./bspark scalar "SELECT sum(id) FROM range(10)"
+```
+
+Spark generates the integers 0 through 9. Their sum is **45**.
+Use `sql` to see several rows and columns.
+
+```sh
+./bspark sql "SELECT id, id * 10 AS v FROM range(3)"
+```
+
+```text
+0   0
+1   10
+2   20
+```
+
+Build the same two columns in Blood.
+
+<<< @/../examples/first_query/main.blood#query{blood}
+
+[Run the complete Blood program](/guide/getting-started#first-query).
 
 ## Word count, the same server, three clients
 
 The same word count, against the same Spark Connect server, from Python, Scala and Blood:
 
 ::: code-group
+
+```blood [Blood]
+let counts = spark.read_text(["lines.txt"])
+    .select_expr([spark.explode(spark.split(spark.col("value"), " ")).alias("word")])
+    .group_by(["word"]).count()
+    .order_by([spark.col("count").desc(), spark.col("word")])
+```
 
 ```python [Python]
 spark = SparkSession.builder.remote("sc://127.0.0.1:15002").getOrCreate()
@@ -59,13 +93,6 @@ val spark = SparkSession.builder.remote("sc://127.0.0.1:15002").getOrCreate()
 val counts = lines
   .select(explode(split(col("line"), " ")).as("word"))
   .groupBy("word").count().orderBy(col("count").desc, col("word"))
-```
-
-```blood [Blood]
-let counts = spark.read_text(["lines.txt"])
-    .select_expr([spark.explode(spark.split(spark.col("value"), " ")).alias("word")])
-    .group_by(["word"]).count()
-    .order_by([spark.col("count").desc(), spark.col("word")])
 ```
 
 :::

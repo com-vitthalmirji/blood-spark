@@ -9,9 +9,9 @@
 
 # blood-spark
 
-Run SQL from your terminal with `bspark`, or build a query in
-[Blood](https://blood-lang.org) with the `spark` library. Both connect directly
-to [Apache Spark](https://spark.apache.org) over Spark Connect.
+Talk to [Apache Spark](https://spark.apache.org) from [Blood](https://blood-lang.org), entirely
+in Blood. `spark/` opens a real gRPC connection straight to a Spark Connect server and
+speaks the protocol itself, with no subprocess in the path. `bspark` is its command line.
 
 [![Docs](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/docs.yml)
 [![CI](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml)
@@ -24,14 +24,10 @@ to [Apache Spark](https://spark.apache.org) over Spark Connect.
 
 </div>
 
-## Find two mistakes in a matching payout
+## Try it in 5 minutes
 
-The bank deposited 1000 cents. The approved entries add up to 1000, and so
-do the received entries. Can you spot what changed?
-
-You'll run two queries against a local Spark server. The sample data travels
-with the SQL. You can start without a database, cloud account or cluster.
-[Follow the walkthrough and troubleshoot setup](https://com-vitthalmirji.github.io/blood-spark/guide/getting-started).
+Spark can generate the data for your first query. If you already have
+`bspark` and a running Spark Connect server, [skip to the queries](#run-sql).
 
 ### 1. Start Spark
 
@@ -61,41 +57,45 @@ blood pkg fetch
 blood build bspark.main -o ./bspark
 ```
 
-### 3. Count the differences, then see them
+### Run SQL
 
-Run these commands from the checkout. If the connection is refused, check
-`docker logs bspark-demo` for `Spark Connect server started` and retry.
+Wait for `Spark Connect server started` in `docker logs bspark-demo` if
+you used Docker. Run both commands from the checkout.
 
 ```sh
-./bspark scalar "$(cat fixtures/payout.sql)"
-./bspark sql "$(cat fixtures/changes.sql)"
+./bspark scalar "SELECT sum(id) FROM range(10)"
 ```
 
-The first command prints `2`. The second prints the ID, approved cents and
-received cents for each difference.
+Spark generates the integers 0 through 9. Their sum is **45**.
+Use `sql` to see several rows and columns.
+
+```sh
+./bspark sql "SELECT id, id * 10 AS v FROM range(3)"
+```
 
 ```text
-txn_A   1200   1300
-txn_B   -200   -300
+0   0
+1   10
+2   20
 ```
 
-One entry is 100 cents higher and the other is 100 lower. The errors cancel
-out in the total. Try correcting the two amounts in memory and run it again.
+### Run the same query in Blood
 
-```sh
-./bspark scalar "$(sed 's/-300/-200/;s/1300/1200/' fixtures/payout.sql)"
+Build the same two columns in Blood. Spark runs the query when you call
+`collect`. The result comes back as rows of `spark.Cell` values.
+
+```blood
+let rows = spark.with_client<Vec<Vec<spark.Cell>>>("127.0.0.1", 15002u16) { client =>
+    spark.query("SELECT id FROM range(3)")?
+        .select(["id", "id * 10 AS v"])
+        .order_by([spark.col("id")])
+        .collect(mut client)?
+}?
 ```
 
-You should see `0`. The original files are unchanged.
-
-### Keep going
-
-- **Write a Blood program.** [Copy the starter](https://com-vitthalmirji.github.io/blood-spark/guide/getting-started#your-own-report) and turn the count into a review message.
-- **Explore the data.** [Read the payout rows as Arrow batches](https://com-vitthalmirji.github.io/blood-spark/guide/examples#payout-reconciliation) or [build a query with filters and groups](https://com-vitthalmirji.github.io/blood-spark/guide/queries).
-- **Use another server.** Run `./bspark --host HOST --port PORT scalar 'SELECT 1'` on a trusted network. See [connection limits](https://com-vitthalmirji.github.io/blood-spark/guide/configuration).
-
-When you're finished, run `docker stop bspark-demo` if you started the demo
-container. Docker removes it automatically.
+[Run the complete program](https://com-vitthalmirji.github.io/blood-spark/guide/getting-started#first-query)
+or [open the source](examples/first_query/main.blood). Keep the demo server
+running while you try it. When you're done, run `docker stop bspark-demo`.
 
 ## Architecture
 
@@ -134,9 +134,8 @@ blood map spark/relation.blood apps/bspark/main.blood --docs
 blood show --docs spark.Query.collect
 ```
 
-The [Guide](https://com-vitthalmirji.github.io/blood-spark/) is the narrative walkthrough:
-what each function does, why the bounds and failure modes are what they are, and a worked
-example using a payout reconciliation whose total hides two changes.
+The [Guide](GUIDE.md) walks you through your first query, from the command
+line to a standalone Blood program.
 
 ## Run the full check
 
@@ -144,7 +143,7 @@ example using a payout reconciliation whose total hides two changes.
 sh tests/run.sh
 ```
 
-This builds the library, CLI, word count, file reader and payout example,
+This builds the library, CLI, and workspace examples,
 runs the library's tests on both engines, starts a local Spark Connect server on an
 ephemeral port, and checks the examples from the
 [Guide](https://com-vitthalmirji.github.io/blood-spark/) against it - including the

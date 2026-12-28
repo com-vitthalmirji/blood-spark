@@ -116,7 +116,7 @@ machine opens the file. Try reading it both ways in the same program.
 
 Start the [demo container](./getting-started) if you stopped it. Run the
 following from the **blood-spark checkout**, even if you just built the
-standalone report in `first_report`. Run `cd ../blood-spark` first if needed.
+standalone program in `first_query`. Run `cd ../blood-spark` first if needed.
 
 Copy the two sample files into Spark's working directory. The shell reads
 the files on your laptop. The commands in quotes write them inside Docker.
@@ -192,26 +192,3 @@ containing a `name` column. The integration suite creates this file with
 PySpark. The two sample files above are sufficient for the first run.
 
 <<< @/../examples/reading_files/main.blood#read-parquet{blood}
-
-## Payout reconciliation
-
-The deposit is 1000 cents. Two amounts moved by 100 cents in opposite
-directions. Run the example against a local Spark Connect server from
-the repository root to see which entries changed.
-
-```sh
-blood run payout.main -- 127.0.0.1 15002 fixtures/changes.sql
-```
-
-| Transaction | Expected cents | Actual cents |
-| --- | ---: | ---: |
-| txn_A | 1200 | 1300 |
-| txn_B | -200 | -300 |
-
-The SQL groups by transaction ID and orders the discrepancies. Blood checks
-the column names and types of each returned batch before printing results.
-A missing side prints as NULL. The input fixture assumes non-null cents.
-A duplicate ID is flagged by the SQL and its amounts are summed. An empty
-result carries no transaction details and does not verify the bank deposit.
-
-<<< @/../examples/payout/main.blood{blood}
