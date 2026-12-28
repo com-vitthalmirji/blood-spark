@@ -31,10 +31,10 @@ features:
     details: Chain select, filter and limit without stitching SQL strings together. Each step builds the plan locally. Call collect or collect_batches to send it to Spark.
     link: /guide/queries
     linkText: Build a query
-  - title: One failure to handle, a result you can trust
-    details: Local query errors, Spark rejections and dropped connections surface as Failure.Query(message). If collection exceeds 100 rows or 1 MiB of Arrow IPC data, the whole call fails. You never get a truncated result.
+  - title: Use Spark results directly in Blood
+    details: Spark sends rows back as Apache Arrow batches. Read typed values in your Blood program or process the batches one column at a time. No terminal output to parse.
     link: /guide/queries#keep-arrow-batches-or-read-cells
-    linkText: Explore result limits
+    linkText: Read rows and Arrow batches
 ---
 
 > [!WARNING]
