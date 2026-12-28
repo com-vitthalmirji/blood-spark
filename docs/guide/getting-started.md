@@ -45,6 +45,23 @@ closure itself fails partway through. `scalar` runs one trusted SELECT and expec
 one row with one integer or null column back. No caller has to remember to close what
 `connect` opened; `with_client` is the one place that does.
 
+## Using spark in your own project
+
+Everything above runs `bspark`, this repository's own CLI. To call `spark` from a project
+of your own instead:
+
+```sh
+blood new myproj && cd myproj
+blood pkg add github:com-vitthalmirji/blood-spark --path spark --branch main \
+  --caps Clock,Fs,Net,Process,Random,Scheduler
+```
+
+`blood pkg add` prints the `Grant` lines its transitive dependencies need - add those to
+`package.blood` alongside the `Dep` it also prints, then `blood pkg lock`. Write
+`main.blood` against `spark.*`, then `blood check` and `blood run`. No release tag exists
+yet (pre-alpha - see the [roadmap](/project/roadmap)), so `--branch main` tracks the moving
+target; pin `--rev <commit-sha>` instead once reproducibility matters.
+
 ## Reading a file and doing word count
 
 A single scalar read doesn't show what this looks like once you're reading real data and

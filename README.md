@@ -62,6 +62,36 @@ Read on in the [Guide](https://com-vitthalmirji.github.io/blood-spark/) for the 
 persistent session for a dependent query, composing `select`/`filter`/`limit` into a real
 query plan, and what happens when something goes wrong.
 
+## Add spark to your own project
+
+`bspark` above is this repository's own CLI. To call `spark` from a project of your own:
+
+```sh
+blood new myproj && cd myproj
+blood pkg add github:com-vitthalmirji/blood-spark --path spark --branch main \
+  --caps Clock,Fs,Net,Process,Random,Scheduler
+```
+
+`blood pkg add` prints the `Grant` lines its transitive dependencies (`grpc`, `http`,
+`schedule`, `tls`, `tls.io`) need - add those to `package.blood` alongside the `Dep` it
+also prints, then:
+
+```sh
+blood pkg lock
+```
+
+Write `main.blood` against `spark.*` (`spark.with_client`, `spark.query`, `spark.read_csv`,
+...), then:
+
+```sh
+blood check
+blood run
+```
+
+No release tag exists yet (pre-alpha, see the [roadmap](https://com-vitthalmirji.github.io/blood-spark/project/roadmap))
+- `--branch main` tracks the moving target; pin `--rev <commit-sha>` instead once you need
+reproducibility.
+
 ## Architecture
 
 ```mermaid
