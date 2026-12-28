@@ -701,6 +701,23 @@ pub fn Query.collect(move q: Query, mut client: Client) -> Vec<Vec<Cell>>
     rows
 }
 
+/// Collect with the same limits as collect, then decode each row in column order.
+/// The decoder borrows each row. Its failure type propagates unchanged and
+/// no partial vector is returned. Keep side effects outside the decoder because
+/// an error in a later row cannot undo them. Empty results skip the decoder.
+pub fn Query.collect_as<T>(move q: Query, mut client: Client, decode: Vec<Cell> -> T fails E) -> Vec<T>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
+    fails { Failure, E } {
+    let rows = q.collect(mut client)?
+    decode_rows<T>(rows, decode)?
+}
+
+priv fn decode_rows<T>(rows: Vec<Vec<Cell>>, decode: Vec<Cell> -> T fails E) -> Vec<T> fails E {
+    let values: Vec<T> = Vec.new()
+    for row in rows { values.push(decode(row)?) }
+    values
+}
+
 priv const IPC_BYTES: u64 = 1_048_576u64
 
 priv fn remaining_bytes(remaining: u64, size: u64) -> u64 fails { Failure } {
