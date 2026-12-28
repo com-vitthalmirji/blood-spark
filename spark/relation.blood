@@ -63,42 +63,146 @@ pub fn query(move sql: str) -> Query fails { Failure } {
     } }
 }
 
-// #region values
-/// Start a lazy query from literal in-memory rows, one str column - a real
-/// `spark.connect.LocalRelation`, the same wire shape Spark's own `createDataFrame` sends,
-/// with no SQL text anywhere. Nothing runs on Spark until collect, same as query.
+/// Infers one column's Arrow type and Spark DDL type name from the first non-`Null` `Cell`
+/// in `cells` - the same four `Cell` variants `decode_cell` already decodes, so encode and
+/// decode never need separately maintained type lists. Fails when every cell is `Null`
+/// (nothing to infer from) since Arrow has no "unknown" scalar type to fall back to.
+priv fn column_schema(cells: Vec<Cell>) -> (arrow.DataType, str) fails { Failure } {
+    for cell in cells {
+        match cell {
+            .I64(_) => return (.Int64, "bigint"),
+            .F64(_) => return (.Float64, "double"),
+            .Bool(_) => return (.Boolean, "boolean"),
+            .Str(_) => return (.Utf8, "string"),
+            .Null => continue,
+        }
+    }
+    fail Failure.Query("cannot infer a type for an all-null column")
+}
+
+/// Builds one column's `arrow.Array` from `cells`, using the type `column_schema` infers.
+/// Fails if a later cell's variant doesn't match that inferred type (one `values` column is
+/// one Arrow type, matching every other Arrow-backed column store, not a mixed-type list).
 ///
-/// Deliberately one str column, not a general `values(fields, columns)` over arbitrary
-/// Arrow types: the decode side (decode_cell) only covers Int64/Int32/Int16/Int8/
-/// Float64/Float32/Boolean/Utf8 today, and a general encoder would need a builder and a
-/// DataType match arm per type on top of that, mirroring decode_cell's own match - a
-/// second, separately-scoped piece of work, not a parameter this function is missing.
-/// Multiple columns need the same kind of widening: one builder and one schema field per
-/// column, with the column order on both sides kept in sync by construction.
+/// Int64/Float64 build the fixed-width buffer and null bitmap by hand (`Buffer.from_slice` +
+/// `NullBuilder` + `PrimitiveArray.from_parts`, all non-generic) rather than through
+/// `arrow.PrimitiveBuilder<T>` - the Blood toolchain here cannot resolve a generic struct's
+/// static methods across a package boundary (confirmed with a two-line scratch program
+/// against pkg/arrow directly; `arrow.PrimitiveBuilder.new<i64>()` itself is `unbound_name`
+/// from outside the arrow namespace, independent of which call syntax is tried), so this
+/// works at the same `Buffer`/`NullBuffer` level `PrimitiveBuilder` itself is built on.
+priv fn build_column(cells: Vec<Cell>) -> (arrow.Array, arrow.DataType, str) fails { Failure } {
+    let (dt, ddl) = column_schema(cells)?
+    match dt {
+        .Int64 => {
+            let values: Vec<u8> = Vec.new()
+            let nulls = arrow.NullBuilder.new()
+            for cell in cells {
+                match cell {
+                    .I64(v) => { values.push_u64_le(std.i64.cast_unsigned(v)); nulls.append_valid() },
+                    .Null => { values.push_u64_le(0u64); nulls.append_null() },
+                    _ => fail Failure.Query("mixed cell types in one values column"),
+                }
+            }
+            let nb = nulls.finish()
+            let len = nb.len()
+            let arr = try { arrow.PrimitiveArray.from_parts(dt.clone(), arrow.Buffer.from_slice(values.view_of()), nb, 0u64, len)? }
+                catch { _ => fail Failure.Query("invalid int64 column") }
+            (arrow.Array.Primitive(arr), dt, ddl)
+        },
+        .Float64 => {
+            let values: Vec<u8> = Vec.new()
+            let nulls = arrow.NullBuilder.new()
+            for cell in cells {
+                match cell {
+                    .F64(v) => { values.push_u64_le(std.f64.to_bits(v)); nulls.append_valid() },
+                    .Null => { values.push_u64_le(0u64); nulls.append_null() },
+                    _ => fail Failure.Query("mixed cell types in one values column"),
+                }
+            }
+            let nb = nulls.finish()
+            let len = nb.len()
+            let arr = try { arrow.PrimitiveArray.from_parts(dt.clone(), arrow.Buffer.from_slice(values.view_of()), nb, 0u64, len)? }
+                catch { _ => fail Failure.Query("invalid float64 column") }
+            (arrow.Array.Primitive(arr), dt, ddl)
+        },
+        .Boolean => {
+            let b = arrow.BooleanBuilder.new()
+            for cell in cells {
+                match cell {
+                    .Bool(v) => b.append(v),
+                    .Null => b.append_null(),
+                    _ => fail Failure.Query("mixed cell types in one values column"),
+                }
+            }
+            (b.finish(), dt, ddl)
+        },
+        .Utf8 => {
+            let b = arrow.StringBuilder.new()
+            for cell in cells {
+                match cell {
+                    .Str(s) => try { b.append(s)? } catch { _ => fail Failure.Query("invalid utf8 in literal rows") },
+                    .Null => b.append_null(),
+                    _ => fail Failure.Query("mixed cell types in one values column"),
+                }
+            }
+            (b.finish(), dt, ddl)
+        },
+        _ => fail Failure.Query("unsupported column type"),
+    }
+}
+
+// #region values
+/// Start a lazy query from literal in-memory columns - a real `spark.connect.LocalRelation`,
+/// the same wire shape Spark's own `createDataFrame` sends, with no SQL text anywhere.
+/// Nothing runs on Spark until collect, same as query.
+///
+/// Each column's Arrow type is inferred from its own `Cell` values (`column_schema`), so a
+/// `str` column and an `i64` column in the same call each get their own builder and schema
+/// field - the same `Cell` variants `decode_cell` already decodes on the way back, not a
+/// second type list to keep in sync by hand.
+///
+/// Column-major (`Vec<(str, Vec<Cell>)>`), not row-major (`Vec<Vec<Cell>>` plus a separate
+/// `Vec<str>` of names): row-major would need every row to carry the same length and column
+/// order as every other row, checked by this function rather than by the type itself, and
+/// `collect`'s own return shape is already row-major, so mirroring it here would read as
+/// agreement with `collect` while actually encoding something structurally different -
+/// `values` builds one Arrow array per column, which is naturally column-major.
 ///
 /// The Arrow IPC bytes come from `arrow.write_stream`'s default options - no explicit
 /// compression or dictionary encoding requested, and none verified here beyond this one
 /// server round-tripping it correctly. That default is a real, if usually stable, wire
 /// commitment: a server that assumes different IPC write options falls outside what this
 /// function has been checked against.
-pub fn values_str(move column: str, move rows: Vec<str>) -> Query fails { Failure } {
-    let builder = arrow.StringBuilder.new()
-    try { builder.append_slice(rows.view_of())? } catch { _ => fail Failure.Query("invalid utf8 in literal rows") }
-    let values_col = builder.finish()
+pub fn values(move columns: Vec<(str, Vec<Cell>)>) -> Query fails { Failure } {
+    let arrays: Vec<arrow.Array> = Vec.new()
     let fields: Vec<arrow.Field> = Vec.new()
-    fields.push(arrow.Field.new(column, .Utf8, false))
+    let schema_parts: Vec<str> = Vec.new()
+    for (name, cells) in columns {
+        let (array, dt, ddl) = build_column(cells)?
+        arrays.push(array)
+        fields.push(arrow.Field.new(name, dt, true))
+        schema_parts.push("$name:$ddl")
+    }
     let schema = arrow.Schema.new(fields)
-    let batch = try { arrow.RecordBatch.new(schema.clone(), [values_col])? } catch { _ => fail Failure.Query("invalid record batch") }
+    let batch = try { arrow.RecordBatch.new(schema.clone(), arrays)? } catch { _ => fail Failure.Query("invalid record batch") }
     let bytes = try { arrow.write_stream(schema, [batch])? } catch { _ => fail Failure.Query("failed to encode Arrow IPC stream") }
     Query { relation: spark.connect.Relation {
         common: .None,
         rel_type: .Some(.LocalRelation(spark.connect.LocalRelation {
             data: .Some(bytes.into_vec()),
-            schema: .Some("$column:string"),
+            schema: .Some(std.text.join(schema_parts, ",")),
             unknown: proto.UnknownFields.empty(),
         })),
         unknown: proto.UnknownFields.empty(),
     } }
+}
+
+/// One `str` column of literal rows, over the same `values` this is now a thin wrapper for.
+pub fn values_str(move column: str, move rows: Vec<str>) -> Query fails { Failure } {
+    let cells: Vec<Cell> = Vec.new()
+    for row in move rows { cells.push(.Str(move row)) }
+    values([(column, cells)])?
 }
 // #endregion values
 
