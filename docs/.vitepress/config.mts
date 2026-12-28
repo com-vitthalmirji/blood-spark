@@ -4,6 +4,9 @@ import { defineConfig } from 'vitepress'
 
 // GitHub Pages serves a project site under its repository name.
 const base = '/blood-spark/'
+const site = `https://com-vitthalmirji.github.io${base}`
+const preview = `${site}social-preview.png`
+const previewAlt = 'blood-spark. Apache Spark, straight from Blood. No JVM gateway. No subprocess.'
 const repo = 'https://github.com/com-vitthalmirji/blood-spark'
 
 // Shiki matches a fenced code block's language against this grammar's `name`, lowercase,
@@ -23,6 +26,26 @@ export default defineConfig({
     ['link', { rel: 'icon', type: 'image/svg+xml', media: '(prefers-color-scheme: light)', href: `${base}favicon.svg` }],
     ['link', { rel: 'icon', type: 'image/svg+xml', media: '(prefers-color-scheme: dark)', href: `${base}favicon-dark.svg` }],
   ],
+  transformHead({ pageData, title, description }) {
+    if (pageData.isNotFound) return
+    const path = pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
+    return [
+      ['meta', { property: 'og:type', content: 'website' }],
+      ['meta', { property: 'og:site_name', content: 'blood-spark' }],
+      ['meta', { property: 'og:url', content: site + path }],
+      ['meta', { property: 'og:title', content: title }],
+      ['meta', { property: 'og:description', content: description }],
+      ['meta', { property: 'og:image', content: preview }],
+      ['meta', { property: 'og:image:width', content: '1280' }],
+      ['meta', { property: 'og:image:height', content: '640' }],
+      ['meta', { property: 'og:image:alt', content: previewAlt }],
+      ['meta', { name: 'twitter:card', content: 'summary_large_image' }],
+      ['meta', { name: 'twitter:title', content: title }],
+      ['meta', { name: 'twitter:description', content: description }],
+      ['meta', { name: 'twitter:image', content: preview }],
+      ['meta', { name: 'twitter:image:alt', content: previewAlt }],
+    ]
+  },
   markdown: {
     languages: [bloodGrammar],
   },
