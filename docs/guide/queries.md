@@ -13,9 +13,21 @@ Here is a full example, taken directly from the same handler the `relation` subc
 /tmp/bspark relation fixtures/frame.sql
 ```
 
-`collect` caps the result at 100 rows regardless of `limit`, and fails the whole call
-rather than hand back a partial grid. Supported cell types are integers, floats, booleans
-and strings, with null.
+## Keep Arrow batches or read cells
+
+Use `collect(mut client)` to read integer, float, boolean, string and null cells.
+Use `collect_batches(mut client)` to retain the schema and typed columns in
+`Vec<arrow.RecordBatch>`. Declare `Dep { name: "arrow", source: .Blood }` alongside
+the Spark dependency when referring to Arrow types in your package.
+
+Both calls accept at most 100 rows and 1 MiB of cumulative Arrow IPC payload.
+They fail the whole call on overflow. A server limit of 101 lets the client
+detect an extra row. A smaller explicit `limit` still applies. Each payload
+also has 1 MiB limits for Arrow metadata and decompression. These checks happen
+after gRPC receives a message. They do not cap process memory or server work.
+
+The [payout example](./examples#payout-reconciliation) uses column names and
+types to tell two signed amounts apart even when their sum stays the same.
 
 ## Grouping, aggregating and ordering
 

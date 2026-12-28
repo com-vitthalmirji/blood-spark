@@ -158,3 +158,26 @@ local to the caller rather than wherever Spark itself runs. Every column comes b
 
 Use `read_csv` instead whenever the file is reachable from the Spark cluster - it's
 simpler, and gets real schema inference for free.
+
+## Payout reconciliation
+
+The deposit is 1000 cents. Two amounts moved by 100 cents in opposite
+directions. Run the example against a local Spark Connect server from
+the repository root to see which entries changed.
+
+```sh
+blood run payout.main -- 127.0.0.1 15002 fixtures/changes.sql
+```
+
+| Transaction | Expected cents | Actual cents |
+| --- | ---: | ---: |
+| txn_A | 1200 | 1300 |
+| txn_B | -200 | -300 |
+
+The SQL groups by transaction ID and orders the discrepancies. Blood checks
+the column names and types of each returned batch before printing results.
+A missing side prints as NULL. The input fixture assumes non-null cents.
+A duplicate ID is flagged by the SQL and its amounts are summed. An empty
+result carries no transaction details and does not verify the bank deposit.
+
+<<< @/../examples/payout/main.blood{blood}

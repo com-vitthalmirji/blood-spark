@@ -11,10 +11,11 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-blood lint spark apps/bspark examples/word_count examples/reading_files
+blood lint spark apps/bspark examples/word_count examples/reading_files examples/payout
 for engine in native vm; do
   BLOOD_NO_VERDICT_CACHE=1 blood test spark --engine "$engine"
 done
+blood build payout.main -o "$work/payout"
 blood build bspark.main -o "$work/bspark"
 blood build word_count.main -o "$work/word_count"
 blood build reading_files.main -o "$work/reading_files"
@@ -44,7 +45,8 @@ sed 's/-300/-200/;s/1300/1200/' payout.sql >match.sql
 sed 's/1300/1400/' payout.sql >gap.sql
 echo 'SELECT sum(id) FROM range(10)' >total.sql
 "$@" Reference changes.sql payout.sql match.sql gap.sql total.sql >scala.log 2>&1 || { tail -30 scala.log; exit 1; }
-"$@" -Dspark.connect.grpc.binding.address=127.0.0.1 -Dspark.connect.grpc.binding.port=0 \
+# Split payout rows across IPC streams to test cumulative limits and ordering.
+"$@" -Dspark.sql.execution.arrow.maxRecordsPerBatch=1 -Dspark.connect.grpc.binding.address=127.0.0.1 -Dspark.connect.grpc.binding.port=0 \
   org.apache.spark.sql.connect.service.SparkConnectServer >server.log 2>&1 &
 server=$!
 for _ in $(seq 1 60); do
@@ -88,6 +90,25 @@ bspark sql 'SELECT sum(id) AS total FROM range(10)' >actual
 printf '45\n' >expected
 cmp expected actual
 one_fresh_session seen
+
+./payout 127.0.0.1 "$port" changes.sql >actual
+cmp changes.sql.expected actual
+printf 'txn_A\t1200\t1300\ntxn_B\t-200\t-300\n' >expected
+cmp expected actual
+one_fresh_session seen
+echo "SELECT 'A' AS id, CAST(NULL AS BIGINT) AS expected, 0L AS actual" >nullable.sql
+./payout 127.0.0.1 "$port" nullable.sql >actual
+printf 'A\tNULL\t0\n' >expected
+cmp expected actual
+one_fresh_session seen
+echo "SELECT 'A' AS id, 1L AS actual, 2L AS expected" >swapped.sql
+status=0
+./payout 127.0.0.1 "$port" swapped.sql >out 2>err || status=$?
+test "$status" = 1
+test ! -s out
+grep -q 'expected id STRING' err
+one_fresh_session seen
+echo 'Typed payout rows from Arrow match Scala and reject swapped columns'
 
 bspark relation frame.sql >actual
 sort actual >sorted
@@ -204,6 +225,15 @@ test ! -s out
 grep -q 'more than 100 rows' err
 one_fresh_session seen
 echo 'Row bound enforced on an oversized result passed'
+for sql in "SELECT repeat('x', 1048577)" "SELECT repeat('x', 600000) FROM range(2)"; do
+  status=0
+  bspark sql "$sql" >out 2>err || status=$?
+  test "$status" = 1
+  test ! -s out
+  grep -q 'more than 1 MiB' err || { cat err; exit 1; }
+  one_fresh_session seen
+done
+echo 'Arrow IPC byte bound enforced within and across batches'
 
 bspark dependent "$(cat total.sql)" >actual
 printf '46\n' >expected
