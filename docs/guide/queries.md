@@ -29,6 +29,22 @@ after gRPC receives a message. They do not cap process memory or server work.
 The [first query](./getting-started#first-query) uses `collect` and matches
 each cell against `.I64` before printing its value.
 
+## Collect into your own type
+
+Use `collect_as<T>(mut client, decoder)` when the expected row shape is known.
+The [word count example](./examples#typed-word-counts-in-blood) uses
+`collect_as<WordCount>(mut client, word_count_row)`.
+
+The client first runs `collect` with the same row and byte limits. It then
+passes each row to the decoder in order. The cells and the decoded values
+can both be in memory during this step. If a decoder fails, its original
+error reaches the caller and no partial vector is returned. Keep printing
+and writes outside the decoder so a later failure leaves no partial output.
+
+Spark determines the schema at runtime. The decoder sees cells by position.
+It never runs for an empty result. Use `collect_batches` to inspect column
+names and Arrow types when order alone is insufficient.
+
 ## Grouping, aggregating and ordering
 
 `group_by`/`agg` are the same kind of query builder:

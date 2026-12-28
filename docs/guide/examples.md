@@ -47,18 +47,22 @@ val counts = lines
 counts.show()
 ```
 
-And from Blood - `values_str`, `col`, `explode`, `split`, `group_by`, `count`, `order_by` -
-no SQL string anywhere, not even to seed the three input lines. (Every call below is
-written as `spark.col(...)`, not bare `col(...)`: Blood has no `import`/`use` statement and
-no namespace aliasing, so `spark` - blood-spark's own namespace, not Apache Spark itself -
-has to be spelled out in full every time.)
+### Typed word counts in Blood
+
+The output has two columns, a word and its count. Check them once in a
+decoder so the rest of the program can use `row.word` and `row.count`.
+
+<<< @/../examples/word_count/main.blood#word-count-decoder{blood}
+
+Build the query from the three lines above. `collect_as` returns
+`Vec<WordCount>` when every row matches.
 
 <<< @/../examples/word_count/main.blood#word-count-chain{blood}
 
-That's the whole transformation from `examples/word_count/main.blood`, a standalone
-program against the `spark` library with no `bspark` CLI in the path - the shape a
-caller's own project looks like after depending on `spark` directly. `with_client` opens
-the session, runs the closure, and closes it either way:
+The [complete program](https://github.com/com-vitthalmirji/blood-spark/blob/main/examples/word_count/main.blood)
+handles `InvalidWordCount` separately from `spark.Failure.Query`.
+Blood checks that the caller handles or propagates both. The program prints
+only after all rows pass and `with_client` has attempted to close the session.
 
 ```sh
 blood build word_count.main -o /tmp/word_count
