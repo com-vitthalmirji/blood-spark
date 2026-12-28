@@ -45,22 +45,26 @@ closure itself fails partway through. `scalar` runs one trusted SELECT and expec
 one row with one integer or null column back. No caller has to remember to close what
 `connect` opened; `with_client` is the one place that does.
 
-## What a DataFrame-style chain looks like
+## Reading a file and doing word count
 
-A single scalar read doesn't show what this looks like once you're composing a real
-transformation. Here's the same shape PySpark and Scala's `col`/`explode`/`split`/`groupBy`/`count`/`orderBy`
-take, written in Blood - pulled from `examples/word_count/main.blood`, a standalone program
-against the `spark` library with no CLI in the path:
+A single scalar read doesn't show what this looks like once you're reading real data and
+composing a transformation on top. Here's word count over an actual text file on disk -
+one line per row, the same shape PySpark and Scala's
+`col`/`explode`/`split`/`groupBy`/`count`/`orderBy` take, written in Blood - pulled from
+`examples/reading_files/main.blood`, a standalone program against the `spark` library with
+no CLI in the path:
 
-<<< @/../examples/word_count/main.blood#word-count-chain{blood}
+<<< @/../examples/reading_files/main.blood#read-text-word-count{blood}
 
-`spark.col`, `spark.explode` and `spark.split` build real structured expressions - not SQL
-text - the same way `select_expr`/`group_by`/`order_by` build real relations. (`spark` here
-is blood-spark's own namespace, not Apache Spark; Blood has no `import`/`use` statement, so
-every call is spelled out in full.) See [Word count across Python, Scala and
-Blood](./word-count) for the whole program, the Python and Scala equivalents, and what's
-verified against a live server.
+`spark.read_text(paths)` has the server read the file, one row per line, in a column
+named `value`; `spark.col`, `spark.explode` and `spark.split` build structured expressions
+- not SQL text - the same way `select_expr`/`group_by`/`order_by` build real queries.
+(`spark` here is blood-spark's own namespace, not Apache Spark; Blood has no `import`/`use`
+statement, so every call is spelled out in full.) `read_csv` and `read_parquet` work the
+same way for those formats. See [Examples](./examples) for the Python and Scala
+equivalents and what's verified against a live server.
 
-That's the whole surface for a single scalar read, and a first look at the DataFrame-style
-one. From here: [composing a real query plan](./queries) if one number isn't enough, or
-[reusing one session](./sessions) if your next query depends on this one.
+That's the whole surface for a single scalar read, and a first look at reading a file and
+composing a transformation on it. From here: [composing a real query plan](./queries) if
+one number isn't enough, or [reusing one session](./sessions) if your next query depends
+on this one.

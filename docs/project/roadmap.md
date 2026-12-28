@@ -23,7 +23,7 @@ package's own Arrow IPC encoder, not SQL text, with `values_str` now a one-colum
 over it), and `bspark`, a real subcommand CLI over all of it (`bspark --help`), not a
 positional-argument dispatcher. Each piece has its own
 guide page - [Getting started](/guide/getting-started), [Running queries](/guide/queries),
-[Word count across Python, Scala and Blood](/guide/word-count), [Sessions](/guide/sessions)
+[Examples](/guide/examples), [Sessions](/guide/sessions)
 - and [issue history](https://github.com/com-vitthalmirji/blood-spark/issues?q=is%3Aissue)
 going back to the first proof that a pure Blood client could reach Spark Connect at all.
 
