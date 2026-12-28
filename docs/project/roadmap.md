@@ -20,7 +20,9 @@ tree, run through `ExecutePlan` and decoded from Arrow - a typed `Expr` builder 
 `explode`, `split`, `.alias`, `.desc`/`.asc`) alongside the SQL-expression-string path,
 `values` sending literal multi-column, multi-type rows as a real `LocalRelation` (this
 package's own Arrow IPC encoder, not SQL text, with `values_str` now a one-column wrapper
-over it), and `bspark`, a real subcommand CLI over all of it (`bspark --help`), not a
+over it), `read` / `read_csv` / `read_parquet` / `read_text` over `Relation.Read.DataSource`
+(the server reads the file, not this client) and `values_csv` for a CSV local to the
+caller instead, and `bspark`, a real subcommand CLI over all of it (`bspark --help`), not a
 positional-argument dispatcher. Each piece has its own
 guide page - [Getting started](/guide/getting-started), [Running queries](/guide/queries),
 [Examples](/guide/examples), [Sessions](/guide/sessions)
@@ -70,12 +72,11 @@ project's open-ended work actually is, more than in any single tracked issue.
 4. **Write path.** A `DataFrameWriter` equivalent (format, mode, save) through
    `commands.proto`'s write relation. A new trust boundary, to document explicitly rather
    than inherit quietly from the read path.
-5. **Data sources.** Parquet, CSV and JSON through the Read relation's `DataSource` message
-   - the server parses the file, so this is `Relation.Read.DataSource` message construction,
-   not a new Arrow decoder - plus a `values`-based local-file-to-LocalRelation path using
-   `pkg/csv` for CSV (`pkg/parquet` has no general row/column materialization API yet, only
-   metadata/sum/stats, so local Parquet ingestion needs that built first). JDBC likely needs
-   its own relation variant - worth checking once (3) lands.
+5. **Local Parquet ingestion.** `values_csv` reads a local CSV through `pkg/csv` into a
+   `LocalRelation`; the same thing for a local Parquet file needs a general row/column
+   materialization API in `pkg/parquet` first - today it only has metadata/sum/stats, not a
+   way to get the actual rows out. A `pkg/parquet` project, not a `spark/` one, until that
+   lands. JDBC likely needs its own `Read` relation variant - worth checking once (3) lands.
 6. **Catalog.** `relations.proto` has dedicated catalog relation variants (list tables,
    databases, functions); wire a few through the same execution core as (3).
 7. **Streaming control.** `commands.proto`'s `StreamingQueryCommand` and

@@ -135,10 +135,11 @@ session_ids >seen
 {
   printf 'alice\t30\nbob\t40\nalice\t30\nbob\t40\n'
   wordcount_expected
+  printf 'alice\t30\nbob\t40\n'
 } >expected
 cmp expected actual
-fresh_sessions seen 3
-echo 'read_csv, read_parquet and read_text over a real Relation.Read.DataSource, no SQL text, passed'
+fresh_sessions seen 4
+echo 'read_csv, read_parquet, read_text and values_csv over a real local CSV file, no SQL text, passed'
 
 "$work/venv/bin/python3" wordcount.py "sc://127.0.0.1:$port" >actual
 wordcount_expected >expected

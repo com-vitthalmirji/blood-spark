@@ -33,7 +33,7 @@ pub fn main() -> u8 {
             let port = std.num.parse_u16(port_text) catch { _ => fail spark.Failure.Query("expected a local port") }
             // #region read-csv
             let csv_rows = spark.with_client<Vec<Vec<spark.Cell>>>(host, port) { client =>
-                spark.read_csv([csv_path], [("header", "true"), ("inferSchema", "true")])
+                spark.read_csv([csv_path.clone()], [("header", "true"), ("inferSchema", "true")])
                     .order_by([spark.col("name")])
                     .collect(mut client)?
             }?
@@ -56,6 +56,13 @@ pub fn main() -> u8 {
             }?
             // #endregion read-text-word-count
             print_rows(word_count_rows)?
+            // #region values-csv
+            let local_query = spark.values_csv(csv_path)?
+            let local_rows = spark.with_client<Vec<Vec<spark.Cell>>>(host, port) { client =>
+                local_query.order_by([spark.col("name")]).collect(mut client)?
+            }?
+            // #endregion values-csv
+            print_rows(local_rows)?
             0u8
         } catch {
             spark.Failure.Query(message) => { std.sys.Stdio.eprintln("reading_files: $message"); 1u8 },
