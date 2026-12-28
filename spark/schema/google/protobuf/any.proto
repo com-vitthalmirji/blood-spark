@@ -1,10 +1,14 @@
 syntax = "proto3";
-package google.protobuf;
+package spark.google_protobuf;
 
 // bproto has no built-in well-known types, so Spark Connect's schema needs this file on
-// --proto-path to resolve google.protobuf.Any. Field numbers match the real type exactly;
-// code in this repository never packs or unpacks the value, so the plain two fields are
-// enough to stay wire compatible without reimplementing Any's pack/unpack semantics.
+// --proto-path to resolve Any. Field numbers match the real google.protobuf.Any type
+// exactly; code in this repository never packs or unpacks the value, so the plain two
+// fields are enough to stay wire compatible without reimplementing Any's pack/unpack
+// semantics. Package is spark.google_protobuf, not google.protobuf: Blood refuses to let
+// a package fetched as someone else's dependency declare into a namespace it doesn't own,
+// so this stand-in has to live under spark's own namespace to be usable from outside this
+// repository's own workspace (blood pkg add spark from a different project).
 message Any {
   string type_url = 1;
   bytes value = 2;
