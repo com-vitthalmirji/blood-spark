@@ -73,7 +73,7 @@ message UserContext {
   // Spark Connect leverages the Any protobuf type that can be used to inject arbitrary other
   // messages into this message. Extensions are stored as a `repeated` type to be able to
   // handle multiple active extensions.
-  repeated google.protobuf.Any extensions = 999;
+  repeated spark.google_protobuf.Any extensions = 999;
 }
 
 // Request to perform plan analyze, optionally to explain the plan.
@@ -353,7 +353,7 @@ message ExecutePlanRequest {
       ReattachOptions reattach_options = 1;
       ResultChunkingOptions result_chunking_options = 2;
       // Extension type for request options
-      google.protobuf.Any extension = 999;
+      spark.google_protobuf.Any extension = 999;
     }
   }
 
@@ -430,7 +430,7 @@ message ExecutePlanResponse {
     PipelineQueryFunctionExecutionSignal pipeline_query_function_execution_signal = 23;
 
     // Support arbitrary result objects.
-    google.protobuf.Any extension = 999;
+    spark.google_protobuf.Any extension = 999;
   }
 
   // Metrics for the query execution. Typically, this field is only present in the last
@@ -1257,7 +1257,7 @@ message GetStatusRequest {
   optional OperationStatusRequest operation_status = 5;
 
   // Extension point for custom status request types.
-  repeated google.protobuf.Any extensions = 999;
+  repeated spark.google_protobuf.Any extensions = 999;
 
   message OperationStatusRequest {
     // Get status of operations with these operation_ids.
@@ -1265,7 +1265,7 @@ message GetStatusRequest {
     repeated string operation_ids = 1;
 
     // Extension point for custom operation-level status requests.
-    repeated google.protobuf.Any extensions = 999;
+    repeated spark.google_protobuf.Any extensions = 999;
   }
 }
 
@@ -1282,7 +1282,7 @@ message GetStatusResponse {
   repeated OperationStatus operation_statuses = 3;
 
   // Extension point for custom status response types.
-  repeated google.protobuf.Any extensions = 999;
+  repeated spark.google_protobuf.Any extensions = 999;
 
   // Status information for a single operation.
   message OperationStatus {
@@ -1293,7 +1293,7 @@ message GetStatusResponse {
     OperationState state = 2;
 
     // Extension point for custom operation-level status fields.
-    repeated google.protobuf.Any extensions = 999;
+    repeated spark.google_protobuf.Any extensions = 999;
 
     enum OperationState {
       OPERATION_STATE_UNSPECIFIED = 0;

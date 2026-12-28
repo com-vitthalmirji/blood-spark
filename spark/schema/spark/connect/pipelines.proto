@@ -47,7 +47,7 @@ message PipelineCommand {
     // Used to support forward-compatibility by carrying additional command types
     // that are not yet defined in this version of the proto. During planning, the
     // engine will resolve and dispatch the concrete command contained in this field.
-    google.protobuf.Any extension = 999;
+    spark.google_protobuf.Any extension = 999;
   }
 
   // Request to create a new dataflow graph.
@@ -88,7 +88,7 @@ message PipelineCommand {
     oneof details {
       TableDetails table_details = 6;
       SinkDetails sink_details = 7;
-      google.protobuf.Any extension = 999;
+      spark.google_protobuf.Any extension = 999;
     }
 
     // Metadata that's only applicable to tables and materialized views.
@@ -146,7 +146,7 @@ message PipelineCommand {
     oneof details {
       WriteRelationFlowDetails relation_flow_details = 7;
       AutoCdcFlowDetails auto_cdc_flow_details = 10;
-      google.protobuf.Any extension = 999;
+      spark.google_protobuf.Any extension = 999;
     }
 
     // A flow that is that takes the contents of a relation and writes it to the target dataset.
@@ -234,7 +234,7 @@ message PipelineCommand {
     optional string storage = 4;
 
     // Reserved field for protocol extensions.
-    repeated google.protobuf.Any extension = 999;
+    repeated spark.google_protobuf.Any extension = 999;
   }
 
   // Resolves all datasets and flows and start a pipeline update. Should be called after all
@@ -343,7 +343,7 @@ message PipelineEventResult {
 
 message PipelineEvent {
   // The timestamp corresponding to when the event occurred.
-  google.protobuf.Timestamp timestamp = 1;
+  spark.google_protobuf.Timestamp timestamp = 1;
   // The message that should be displayed to users.
   optional string message = 2;
 }
@@ -361,7 +361,7 @@ message SourceCodeLocation {
   // Used to support forward-compatibility by carrying additional fields
   // that are not yet defined in this version of the proto. During planning, the
   // engine will resolve and dispatch the concrete command contained in this field.
-  repeated google.protobuf.Any extension = 999;
+  repeated spark.google_protobuf.Any extension = 999;
 }
 
 // A signal from the server to the client to execute the query function for one or more flows, and
@@ -390,5 +390,5 @@ message PipelineAnalysisContext {
   optional ResolvedIdentifier flow_identifier = 4;
 
   // Reserved field for protocol extensions.
-  repeated google.protobuf.Any extension = 999;
+  repeated spark.google_protobuf.Any extension = 999;
 }
