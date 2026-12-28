@@ -8,7 +8,9 @@ package spark.google_protobuf;
 // semantics. Package is spark.google_protobuf, not google.protobuf: Blood refuses to let
 // a package fetched as someone else's dependency declare into a namespace it doesn't own,
 // so this stand-in has to live under spark's own namespace to be usable from outside this
-// repository's own workspace (blood pkg add spark from a different project).
+// repository's own workspace (blood pkg add spark from a different project). Filed
+// upstream as anomalyco/blood#10265 - fixing it there would let this go back to
+// google.protobuf verbatim.
 message Any {
   string type_url = 1;
   bytes value = 2;
