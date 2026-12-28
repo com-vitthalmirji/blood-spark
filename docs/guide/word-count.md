@@ -45,13 +45,11 @@ val counts = lines
 counts.show()
 ```
 
-And from Blood - `values_str`, `col`, `explode`, `split`, `group_by`, `count`, `order_by`
-building real `LocalRelation`, `UnresolvedAttribute`, `UnresolvedFunction`, `Aggregate` and
-`Sort` relations, the same structured expression tree the Python and Scala clients send -
-no SQL string anywhere, not even to seed the three input lines. (Every call
-below is written as `spark.col(...)`, not bare `col(...)`: Blood has no `import`/`use`
-statement and no namespace aliasing, so `spark` - blood-spark's own namespace, not Apache
-Spark itself - has to be spelled out in full every time.)
+And from Blood - `values_str`, `col`, `explode`, `split`, `group_by`, `count`, `order_by` -
+no SQL string anywhere, not even to seed the three input lines. (Every call below is
+written as `spark.col(...)`, not bare `col(...)`: Blood has no `import`/`use` statement and
+no namespace aliasing, so `spark` - blood-spark's own namespace, not Apache Spark itself -
+has to be spelled out in full every time.)
 
 <<< @/../examples/word_count/main.blood#word-count-chain{blood}
 
@@ -84,35 +82,25 @@ live Spark Connect server on every change, and checks that every one's output ma
 
 ## The building blocks
 
-`values_str` sends the input itself as a real `spark.connect.LocalRelation` - an Arrow IPC
-stream (schema plus one record batch) this package encodes with `pkg/arrow`, the exact wire
-shape Spark's own `createDataFrame` sends. Nothing about the three input lines goes through
-SQL, not even as a `VALUES` clause. `values_str` is a one-`str`-column wrapper over the
-general `values`, which takes any number of columns of any mix of `Cell` types (`i64`,
-`f64`, `bool`, `str`, with nulls) and infers each column's Arrow type from its own values:
+`values_str` starts a query from literal rows, no SQL text anywhere, not even to seed the
+three input lines - a convenience for one `str` column, over the general `values`, which
+takes any number of columns of any mix of types (`i64`, `f64`, `bool`, `str`, with nulls):
 
 <<< @/../spark/relation.blood#values{blood}
 
-`Expr` wraps a real `spark.connect.Expression`. `col` builds an `UnresolvedAttribute`;
-`.alias` builds an `Alias`; `.desc`/`.asc` build a `SortOrder` for `order_by`; `lit_str` and
-`lit_i64` build `Literal` values. `explode` and `split` are named wrappers over one generic,
-public mechanism, `call(name, args)`, that builds an `UnresolvedFunction` - the same escape
-hatch both the Scala 3 Spark Connect client (`Column.fn`) and Apache Spark's own `Column`
-expose, for the rest of Spark's function catalog this package hasn't named a wrapper for
-yet. None of this is SQL text:
+`col`, `explode`, `split`, `.alias`, `.desc`/`.asc` build typed expressions the same way
+Python's and Scala's `col`/`explode`/`split` do - no SQL text:
 
 <<< @/../spark/relation.blood#expr{blood}
 
-`group_by`/`agg_expr` are the same kind of typed call, building a real
-`spark.connect.Aggregate` relation - `GroupedQuery.count()` is `count(lit_i64(1)).alias("count")`,
-built exactly the way the real Spark Connect clients build `.groupBy(...).count()`, not the
-SQL text `"count(*)"`:
+`group_by`/`agg_expr`/`GroupedQuery.count()` build a typed group-by the same way
+`.groupBy(...).count()` does in PySpark and Scala:
 
 <<< @/../spark/relation.blood#groupby{blood}
 
-`select_expr`/`agg_expr` take `Vec<Expr>` where `select`/`agg` take `Vec<str>` - Blood has
-no overloading by parameter type, so the typed and the SQL-expression-string paths get
-different names rather than one name doing two things depending on what you pass it.
+`select_expr`/`agg_expr` take a list of expressions where `select`/`agg` take a list of SQL
+strings - the typed and the SQL-expression-string paths have different names rather than
+one name doing two different things depending on what's passed in.
 
 ## Also available: the CLI, and SQL text
 
