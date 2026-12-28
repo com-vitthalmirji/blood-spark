@@ -1,0 +1,27 @@
+namespace first_query
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, http.DnsLookup } {
+        try {
+            // #region query
+            let rows = spark.with_client<Vec<Vec<spark.Cell>>>("127.0.0.1", 15002u16) { client =>
+                spark.query("SELECT id FROM range(3)")?
+                    .select(["id", "id * 10 AS v"])
+                    .order_by([spark.col("id")])
+                    .collect(mut client)?
+            }?
+            // #endregion query
+            for row in rows {
+                if row.len() == 2 && row[0] is .I64(id) && row[1] is .I64(v) {
+                    std.sys.Stdio.write_out("$id\t$v\n")?
+                } else {
+                    fail spark.Failure.Query("expected two integer columns")
+                }
+            }
+            0u8
+        } catch {
+            spark.Failure.Query(message) => { std.sys.Stdio.eprintln(message); 1u8 },
+            std.sys.IoError { .. } => 1u8,
+        }
+    }
+}
