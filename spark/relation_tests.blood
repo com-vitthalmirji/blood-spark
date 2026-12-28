@@ -51,3 +51,13 @@ test "decode_cell rejects an unsupported Arrow type" {
     } catch { Failure.Query(_) => true }
     assert rejected
 }
+
+test "Arrow IPC bytes count across replies and accept the exact limit" {
+    let remaining = remaining_bytes(IPC_BYTES, IPC_BYTES - 1)?
+    assert remaining_bytes(remaining, 1)? == 0
+    let refused = try {
+        let _ = remaining_bytes(remaining, 2)?
+        false
+    } catch { Failure.Query(_) => true }
+    assert refused
+}

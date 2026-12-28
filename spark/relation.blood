@@ -689,7 +689,32 @@ priv fn decode_cell(column: arrow.Array, i: u64) -> Cell fails { Failure } {
 pub fn Query.collect(move q: Query, mut client: Client) -> Vec<Vec<Cell>>
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
     fails { Failure } {
-    let Query { relation } = q
+    let batches = q.collect_batches(mut client)?
+    let rows: Vec<Vec<Cell>> = Vec.new()
+    for b in batches {
+        for r in 0..b.num_rows() {
+            let row: Vec<Cell> = Vec.new()
+            for c in 0..b.num_columns() { row.push(decode_cell(b.column(c), r)?) }
+            rows.push(row)
+        }
+    }
+    rows
+}
+
+priv const IPC_BYTES: u64 = 1_048_576u64
+
+priv fn remaining_bytes(remaining: u64, size: u64) -> u64 fails { Failure } {
+    if size > remaining { fail Failure.Query("more than 1 MiB of Arrow IPC data") }
+    remaining - size
+}
+
+/// Return owned Arrow batches in response order, including their column schemas.
+/// The whole call fails above 100 rows or 1 MiB of cumulative IPC payloads.
+pub fn Query.collect_batches(move q: Query, mut client: Client) -> Vec<arrow.RecordBatch>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
+    fails { Failure } {
+    // One extra row distinguishes a complete answer from an oversized one.
+    let Query { relation } = q.limit(101u32)
     let request = spark.connect.ExecutePlanRequest {
         session_id: client.session_id.clone(),
         client_observed_server_side_session_id: .None,
@@ -712,7 +737,9 @@ pub fn Query.collect(move q: Query, mut client: Client) -> Vec<Vec<Cell>>
     let stream = try {
         spark.connect.SparkConnectServiceClient.execute_plan(mut client.client, request)?
     } catch { status => fail Failure.Query(status.message) }
-    let rows: Vec<Vec<Cell>> = Vec.new()
+    let result: Vec<arrow.RecordBatch> = Vec.new()
+    let remaining = IPC_BYTES
+    let row_count = 0u64
     loop {
         let next = try {
             spark.connect.SparkConnectServiceExecutePlanStream.recv(mut stream, mut client.client)?
@@ -720,21 +747,25 @@ pub fn Query.collect(move q: Query, mut client: Client) -> Vec<Vec<Cell>>
         let resp = match next { .Some(r) => r, .None => break }
         match resp.response_type {
             .Some(.ArrowBatch(batch)) => {
-                let (_, batches) = try { arrow.read_stream(batch.data.view_of())? } catch { _ => fail Failure.Query("invalid Arrow batch") }
-                for b in batches {
-                    if rows.len() + b.num_rows() > ROWS { fail Failure.Query("more than 100 rows") }
-                    for r in 0..b.num_rows() {
-                        let row: Vec<Cell> = Vec.new()
-                        for c in 0..b.num_columns() { row.push(decode_cell(b.column(c), r)?) }
-                        rows.push(row)
-                    }
+                remaining = remaining_bytes(remaining, batch.data.len())?
+                let options = arrow.IpcReadOptions {
+                    max_message_bytes: IPC_BYTES,
+                    max_decompressed_bytes: IPC_BYTES,
+                }
+                let (_, batches) = try {
+                    arrow.read_stream_with(batch.data.view_of(), options)?
+                } catch { _ => fail Failure.Query("invalid or oversized Arrow batch") }
+                for b in move batches {
+                    if b.num_rows() > ROWS - row_count { fail Failure.Query("more than 100 rows") }
+                    row_count += b.num_rows()
+                    result.push(b)
                 }
             },
             .Some(.ResultComplete(_)) => break,
             _ => {},
         }
     }
-    rows
+    result
 }
 
 /// Call Config/Get over a pure Blood grpc.Channel against the generated
