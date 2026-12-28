@@ -67,39 +67,73 @@ Build the same two columns in Blood.
 
 [Run the complete Blood program](/guide/getting-started#first-query).
 
-## Word count, the same server, three clients
+## Word count in Blood, Python and Scala
 
-The same word count, against the same Spark Connect server, from Python, Scala and Blood:
+Send three lines of text to Spark. Count each word and sort by frequency,
+breaking ties alphabetically. All three clients use the same Spark Connect server.
 
 ::: code-group
 
 ```blood [Blood]
-let counts = spark.read_text(["lines.txt"])
-    .select_expr([spark.explode(spark.split(spark.col("value"), " ")).alias("word")])
-    .group_by(["word"]).count()
-    .order_by([spark.col("count").desc(), spark.col("word")])
+let lines: Vec<str> = ["the quick brown fox", "the lazy dog", "the fox jumps over the lazy dog"]
+let rows = spark.with_client<Vec<Vec<spark.Cell>>>("127.0.0.1", 15002u16) { client =>
+    let words = spark.split(spark.col("line"), " ")
+    spark.values_str("line", lines)?
+        .select_expr([spark.explode(words).alias("word")])
+        .group_by(["word"])
+        .count()
+        .order_by([spark.col("count").desc(), spark.col("word")])
+        .collect(mut client)?
+}?
 ```
 
 ```python [Python]
+from pyspark.sql import SparkSession
+from pyspark.sql.functions import col, explode, split
+
 spark = SparkSession.builder.remote("sc://127.0.0.1:15002").getOrCreate()
-counts = (
-    lines.select(explode(split(col("line"), " ")).alias("word"))
-         .groupBy("word").count().orderBy(col("count").desc(), col("word"))
+lines = spark.createDataFrame(
+    [("the quick brown fox",), ("the lazy dog",), ("the fox jumps over the lazy dog",)],
+    ["line"],
 )
+rows = (
+    lines.select(explode(split(col("line"), " ")).alias("word"))
+         .groupBy("word")
+         .count()
+         .orderBy(col("count").desc(), col("word"))
+         .collect()
+)
+spark.stop()
 ```
 
 ```scala [Scala]
+import org.apache.spark.sql.SparkSession
+import org.apache.spark.sql.functions.{col, explode, split}
+
 val spark = SparkSession.builder.remote("sc://127.0.0.1:15002").getOrCreate()
-val counts = lines
+import spark.implicits._
+val lines = Seq("the quick brown fox", "the lazy dog", "the fox jumps over the lazy dog")
+  .toDF("line")
+val rows = lines
   .select(explode(split(col("line"), " ")).as("word"))
-  .groupBy("word").count().orderBy(col("count").desc, col("word"))
+  .groupBy("word")
+  .count()
+  .orderBy(col("count").desc, col("word"))
+  .collect()
+spark.stop()
 ```
 
 :::
 
-All three are real: `tests/run.sh` builds and runs standalone Blood programs
-(`examples/word_count`, `examples/reading_files`) alongside the PySpark client and the
-Scala Spark Connect client, against one live Spark Connect server, and checks that every
-one's output matches. See [Examples](/guide/examples) for the full programs, the CLI
-equivalent, and where SQL text is still the answer (joins, window functions - see the
-[roadmap](/project/roadmap)).
+The first four rows show how the tie is resolved.
+
+```text
+the    4
+dog    2
+fox    2
+lazy   2
+```
+
+[Run the full word count example](/guide/examples). The integration suite
+runs the Blood, Python and Scala programs against one server and compares
+every row.
