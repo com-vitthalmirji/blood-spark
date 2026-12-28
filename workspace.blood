@@ -1,5 +1,5 @@
 Workspace {
-    members: ["spark", "apps/bspark", "examples/word_count"]
+    members: ["spark", "apps/bspark", "examples/word_count", "examples/reading_files"]
     grants: [
         Grant { via: ["grpc", "http"], caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
         Grant { via: ["grpc", "http", "tls"], caps: [.Fs] }

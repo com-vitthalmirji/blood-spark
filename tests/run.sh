@@ -11,14 +11,16 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-blood lint spark apps/bspark examples/word_count
+blood lint spark apps/bspark examples/word_count examples/reading_files
 for engine in native vm; do
   BLOOD_NO_VERDICT_CACHE=1 blood test spark --engine "$engine"
 done
 blood build bspark.main -o "$work/bspark"
 blood build word_count.main -o "$work/word_count"
+blood build reading_files.main -o "$work/reading_files"
 cp tests/Reference.scala tests/WordCount.scala tests/wordcount.py \
-  fixtures/changes.sql fixtures/payout.sql fixtures/frame.sql fixtures/wordcount.sql fixtures/wordcount_base.sql "$work/"
+  fixtures/changes.sql fixtures/payout.sql fixtures/frame.sql fixtures/wordcount.sql fixtures/wordcount_base.sql \
+  fixtures/people.csv fixtures/lines.txt "$work/"
 mvn -B -f tests/pom.xml dependency:copy-dependencies -DoutputDirectory="$work/jars" >"$work/mvn.log" || {
   tail -20 "$work/mvn.log"
   exit 1
@@ -61,12 +63,18 @@ bspark() {
 session_ids() {
   sed -n 's/.*SessionHolder: .*sessionId: \([^ ]*\).*/\1/p' server.log | sort -u
 }
-one_fresh_session() {
+fresh_sessions() {
   session_ids >after
   comm -13 "$1" after >fresh
-  test "$(wc -l <fresh)" -eq 1
-  grep 'SessionHolder: Closing session' server.log | grep -Fq "$(cat fresh)"
+  test "$(wc -l <fresh)" -eq "$2"
+  while read -r sid; do
+    test -z "$sid" && continue
+    grep 'SessionHolder: Closing session' server.log | grep -Fq "$sid"
+  done <fresh
   session_ids >"$1"
+}
+one_fresh_session() {
+  fresh_sessions "$1" 1
 }
 
 session_ids >seen
@@ -116,6 +124,21 @@ wordcount_expected >expected
 cmp expected actual
 one_fresh_session seen
 echo 'Word count from a standalone program against the spark library - col/explode/split/order_by, no bspark, no SQL text at all, passed'
+
+"$work/venv/bin/python3" -c "
+from pyspark.sql import SparkSession
+spark = SparkSession.builder.remote('sc://127.0.0.1:$port').getOrCreate()
+spark.createDataFrame([('alice', 30), ('bob', 40)], ['name', 'age']).write.mode('overwrite').parquet('people.parquet')
+"
+session_ids >seen
+./reading_files 127.0.0.1 "$port" people.csv people.parquet lines.txt >actual
+{
+  printf 'alice\t30\nbob\t40\nalice\t30\nbob\t40\n'
+  wordcount_expected
+} >expected
+cmp expected actual
+fresh_sessions seen 3
+echo 'read_csv, read_parquet and read_text over a real Relation.Read.DataSource, no SQL text, passed'
 
 "$work/venv/bin/python3" wordcount.py "sc://127.0.0.1:$port" >actual
 wordcount_expected >expected
