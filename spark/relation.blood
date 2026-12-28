@@ -261,11 +261,20 @@ pub fn Query.select(move q: Query, move exprs: Vec<str>) -> Query {
 
 /// Keep only rows matching a boolean SQL expression.
 pub fn Query.filter(move q: Query, move expr: str) -> Query {
+    filter_plan(move q, string_expr(expr))
+}
+
+/// Keep rows where the predicate is true. Spark discards false and null results.
+pub fn Query.filter_expr(move q: Query, move predicate: Predicate) -> Query {
+    filter_plan(move q, predicate.expr.inner)
+}
+
+priv fn filter_plan(move q: Query, move condition: spark.connect.Expression) -> Query {
     Query { relation: spark.connect.Relation {
         common: .None,
         rel_type: .Some(.Filter(std.Box.new(spark.connect.Filter {
             input: .Some(std.Box.new(q.relation)),
-            condition: .Some(string_expr(expr)),
+            condition: .Some(condition),
             unknown: proto.UnknownFields.empty(),
         }))),
         unknown: proto.UnknownFields.empty(),
@@ -447,6 +456,41 @@ pub fn col(move name: str) -> Expr {
         })),
         unknown: proto.UnknownFields.empty(),
     } }
+}
+
+/// A condition for filter_expr. Spark resolves column names and operand types.
+pub struct Predicate {
+    priv expr: Expr,
+}
+
+/// SQL equality. A null on either side yields unknown.
+pub fn Expr.equal_to(move left: Expr, move right: Expr) -> Predicate {
+    Predicate { expr: call("==", [left, right]) }
+}
+
+/// Two nulls compare equal. Exactly one null compares unequal.
+pub fn Expr.eq_null_safe(move left: Expr, move right: Expr) -> Predicate {
+    Predicate { expr: call("<=>", [left, right]) }
+}
+
+/// Strict greater-than comparison in Spark.
+pub fn Expr.gt(move left: Expr, move right: Expr) -> Predicate {
+    Predicate { expr: call(">", [left, right]) }
+}
+
+/// Require both conditions to hold.
+pub fn Predicate.and(move left: Predicate, move right: Predicate) -> Predicate {
+    Predicate { expr: call("and", [left.expr, right.expr]) }
+}
+
+/// Require at least one condition to hold.
+pub fn Predicate.or(move left: Predicate, move right: Predicate) -> Predicate {
+    Predicate { expr: call("or", [left.expr, right.expr]) }
+}
+
+/// Negate the condition. An unknown result stays unknown.
+pub fn Predicate.not(move p: Predicate) -> Predicate {
+    Predicate { expr: call("not", [p.expr]) }
 }
 
 /// One row per array element of e, matching Spark's own explode function.

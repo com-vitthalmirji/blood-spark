@@ -94,3 +94,34 @@ test "typed rows distinguish an absent column from a null cell" {
     } catch { InvalidId.WrongWidth => true, InvalidId.WrongType => false }
     assert rejected
 }
+
+test "a filter keeps a quoted value as a literal in the plan" {
+    let name = "O'Brien OR 1 = 1"
+    let predicate = col("name").equal_to(lit_str(name.clone()))
+    let q = query("SELECT name FROM people")?.filter_expr(move predicate)
+    let .Some(.Filter(f)) = q.relation.rel_type else { assert false; return }
+    let .Some(condition) = f.view().condition else { assert false; return }
+    let .Some(.UnresolvedFunction(op)) = condition.expr_type else { assert false; return }
+    assert op.function_name == "=="
+    assert op.arguments.len() == 2
+    let .Some(.Literal(value)) = op.arguments[1].expr_type else { assert false; return }
+    assert value.literal_type is .Some(.String(name_value)) && name_value == name
+}
+
+test "a numeric predicate preserves the column and threshold order" {
+    let p = col("count").gt(lit_i64(2))
+    let .Some(.UnresolvedFunction(op)) = p.expr.inner.expr_type else { assert false; return }
+    assert op.function_name == ">"
+    assert op.arguments.len() == 2
+    assert op.arguments[0].expr_type is .Some(.UnresolvedAttribute(_))
+    let .Some(.Literal(value)) = op.arguments[1].expr_type else { assert false; return }
+    assert value.literal_type is .Some(.Long(2))
+}
+
+test "trusted SQL filter preserves its expression" {
+    let q = query("SELECT id FROM range(7)")?.filter("id > 2 AND id <> 5")
+    let .Some(.Filter(f)) = q.relation.rel_type else { assert false; return }
+    let .Some(condition) = f.view().condition else { assert false; return }
+    let .Some(.ExpressionString(sql)) = condition.expr_type else { assert false; return }
+    assert sql.expression == "id > 2 AND id <> 5"
+}
