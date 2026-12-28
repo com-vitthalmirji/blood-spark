@@ -205,14 +205,16 @@ pub fn values_str(move column: str, move rows: Vec<str>) -> Query fails { Failur
     values([(column, cells)])?
 }
 
-/// Start a query from a local CSV file read and parsed on this machine - `pkg/csv`, not the
-/// server - then sent as a `LocalRelation` via `values`. The first row is the header; every
-/// column is `Cell.Str` (no int/float/bool inference, unlike `read_csv`'s server-side
-/// `inferSchema` option), so this is a narrower tool than `read_csv`: use it only when the
-/// file has to be read from this machine rather than wherever Spark itself runs.
-pub fn values_csv(move path: str) -> Query
-    needs { std.sys.Fs } fails { Failure } {
-    let text = try { std.sys.Fs.read_text(path)? } catch { _ => fail Failure.Query("could not read '$path'") }
+/// Parses already-read CSV `text` into `values`'s column shape - the pure half of
+/// `values_csv`, kept separate from the file read so it needs no capability and is callable
+/// directly on text from anywhere (a test, a string already in memory), not only a file.
+/// The first row is the header; every column is `Cell.Str`.
+///
+/// Considered, and rejected for now: guessing int/float/bool per column the way `read_csv`'s
+/// server-side `inferSchema` does. That needs its own text-sniffing logic (what counts as an
+/// integer, a float, a boolean, across locales and edge cases) - a real second feature, not
+/// a small addition to this one - so columns stay `Cell.Str` until that's scoped on its own.
+priv fn parse_csv_values(text: str) -> Query fails { Failure } {
     let named: Vec<(str, Vec<Cell>)> = Vec.new()
     let row_index: u64 = 0
     try {
@@ -228,8 +230,17 @@ pub fn values_csv(move path: str) -> Query
             }
             row_index += 1
         }?
-    } catch { _ => fail Failure.Query("invalid CSV in '$path'") }
+    } catch { _ => fail Failure.Query("invalid CSV text") }
     values(named)?
+}
+
+/// Start a query from a local CSV file read on this machine - `pkg/csv`, not the server -
+/// then sent as a `LocalRelation` via `values`. A narrower tool than `read_csv`: use it only
+/// when the file has to be read from this machine rather than wherever Spark itself runs.
+pub fn values_csv(move path: str) -> Query
+    needs { std.sys.Fs } fails { Failure } {
+    let text = try { std.sys.Fs.read_text(path)? } catch { _ => fail Failure.Query("could not read '$path'") }
+    try { parse_csv_values(text)? } catch { _ => fail Failure.Query("invalid CSV in '$path'") }
 }
 // #endregion values
 
