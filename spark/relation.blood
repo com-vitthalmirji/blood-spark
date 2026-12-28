@@ -458,6 +458,49 @@ pub fn col(move name: str) -> Expr {
     } }
 }
 
+/// Supported comparison operands. Only the client defines literal encodings.
+pub trait Operand {
+    priv fn literal(move value: Self) -> Expr
+}
+
+impl Operand for i64 {
+    fn literal(move value: i64) -> Expr { lit_i64(value) }
+}
+
+impl Operand for str {
+    fn literal(move value: str) -> Expr { lit_str(value) }
+}
+
+/// A column or literal whose comparison partner must have the same Blood type.
+pub struct TypedExpr<T> {
+    priv expr: Expr,
+}
+
+/// Declare the expected type of a column. This neither casts nor reads the schema.
+pub fn column<T: Operand>(move name: str) -> TypedExpr<T> {
+    TypedExpr<T> { expr: col(name) }
+}
+
+/// Build a literal whose type comes from its Blood value.
+pub fn lit<T: Operand>(move value: T) -> TypedExpr<T> {
+    TypedExpr<T> { expr: Operand.literal(move value) }
+}
+
+/// Compare matching types with SQL equality.
+pub fn TypedExpr.equal_to<T>(move left: TypedExpr<T>, move right: TypedExpr<T>) -> Predicate {
+    left.expr.equal_to(right.expr)
+}
+
+/// Compare matching types and treat two nulls as equal.
+pub fn TypedExpr.eq_null_safe<T>(move left: TypedExpr<T>, move right: TypedExpr<T>) -> Predicate {
+    left.expr.eq_null_safe(right.expr)
+}
+
+/// Compare matching types using Spark's strict greater-than operation.
+pub fn TypedExpr.gt<T>(move left: TypedExpr<T>, move right: TypedExpr<T>) -> Predicate {
+    left.expr.gt(right.expr)
+}
+
 /// A condition for filter_expr. Spark resolves column names and operand types.
 pub struct Predicate {
     priv expr: Expr,
