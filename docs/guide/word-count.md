@@ -85,9 +85,11 @@ live Spark Connect server on every change, and checks that every one's output ma
 ## The building blocks
 
 `values_str` sends the input itself as a real `spark.connect.LocalRelation` - an Arrow IPC
-stream (schema plus one record batch) this package encodes with `pkg/arrow`'s own
-`StringBuilder` and `write_stream`, the exact wire shape Spark's own `createDataFrame`
-sends. Nothing about the three input lines goes through SQL, not even as a `VALUES` clause:
+stream (schema plus one record batch) this package encodes with `pkg/arrow`, the exact wire
+shape Spark's own `createDataFrame` sends. Nothing about the three input lines goes through
+SQL, not even as a `VALUES` clause. `values_str` is a one-`str`-column wrapper over the
+general `values`, which takes any number of columns of any mix of `Cell` types (`i64`,
+`f64`, `bool`, `str`, with nulls) and infers each column's Arrow type from its own values:
 
 <<< @/../spark/relation.blood#values{blood}
 

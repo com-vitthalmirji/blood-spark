@@ -14,12 +14,13 @@ Connect schema this repository carries and what it actually runs.
 
 A session (`connect` / `close`, or `with_client` for both at once, now retrying a transient
 dial failure with backoff and jitter via `pkg/schedule` rather than failing on the first
-connection refused), a scalar read, and a real query plan: `query` / `values_str` / `select` / `filter` / `limit` / `group_by` /
-`agg` / `order_by` building a `spark.connect.Relation` tree, run through `ExecutePlan` and
-decoded from Arrow - a typed `Expr` builder (`col`, `explode`, `split`, `.alias`,
-`.desc`/`.asc`) alongside the SQL-expression-string path, `values_str` sending literal rows
-as a real `LocalRelation` (this package's own Arrow IPC encoder, not SQL text), and
-`bspark`, a real subcommand CLI over all of it (`bspark --help`), not a
+connection refused), a scalar read, and a real query plan: `query` / `values` / `select` /
+`filter` / `limit` / `group_by` / `agg` / `order_by` building a `spark.connect.Relation`
+tree, run through `ExecutePlan` and decoded from Arrow - a typed `Expr` builder (`col`,
+`explode`, `split`, `.alias`, `.desc`/`.asc`) alongside the SQL-expression-string path,
+`values` sending literal multi-column, multi-type rows as a real `LocalRelation` (this
+package's own Arrow IPC encoder, not SQL text, with `values_str` now a one-column wrapper
+over it), and `bspark`, a real subcommand CLI over all of it (`bspark --help`), not a
 positional-argument dispatcher. Each piece has its own
 guide page - [Getting started](/guide/getting-started), [Running queries](/guide/queries),
 [Word count across Python, Scala and Blood](/guide/word-count), [Sessions](/guide/sessions)
@@ -55,38 +56,35 @@ project's open-ended work actually is, more than in any single tracked issue.
    `group_by` / `agg` / `order_by` builds. Every later item is "build a different
    `Relation`, call this same core," so hardening it (arbitrary schemas, not just the
    current fixed `Cell` set) is the one piece everything else depends on.
-2. **LocalRelation beyond one str column.** `values_str` sends literal rows as a real
-   `LocalRelation` for exactly one str column - deliberately narrow, not a placeholder. A
-   general `values(fields, columns)` needs an Arrow builder and a `DataType` match arm per
-   type the way `decode_cell` already has one per decoded type, plus the same multi-column
-   bookkeeping `RecordBatch.new` already takes a `Vec<Array>` for. Widen `decode_cell`'s
-   type coverage and this one together, not separately - they're the same type list, encode
-   and decode sides of it.
-3. **Column and expression builder.** Shipped as `Expr` (`col`, `explode`, `split`,
+2. **Column and expression builder.** Shipped as `Expr` (`col`, `explode`, `split`,
    `.alias`, `.desc`/`.asc`), wrapping `expressions.proto`'s real `UnresolvedAttribute` /
    `UnresolvedFunction` / `Alias` / `SortOrder` messages, alongside - not replacing - the
    SQL-expression-string path `select` / `filter` / `group_by` / `agg` also take. Function
    calls are covered by the generic `UnresolvedFunction` builder; a named wrapper exists for
    each function actually used (`explode`, `split`) rather than the whole Spark function
    catalog at once.
-4. **The rest of core DataFrame operations.** `join` and window functions, now that (3)
+3. **The rest of core DataFrame operations.** `join` and window functions, now that (2)
    gives them real expressions to work with, over the same `Relation` tree. `order_by` /
-   `Sort` shipped with (3) rather than waiting, since `Expr.desc` / `Expr.asc` made it a
+   `Sort` shipped with (2) rather than waiting, since `Expr.desc` / `Expr.asc` made it a
    small addition once `Expr` existed.
-5. **Write path.** A `DataFrameWriter` equivalent (format, mode, save) through
+4. **Write path.** A `DataFrameWriter` equivalent (format, mode, save) through
    `commands.proto`'s write relation. A new trust boundary, to document explicitly rather
    than inherit quietly from the read path.
-6. **Data sources.** Parquet, CSV and JSON through the Read relation's `DataSource` message.
-   JDBC likely needs its own relation variant - worth checking once (4) lands.
-7. **Catalog.** `relations.proto` has dedicated catalog relation variants (list tables,
-   databases, functions); wire a few through the same execution core as (4).
-8. **Streaming control.** `commands.proto`'s `StreamingQueryCommand` and
+5. **Data sources.** Parquet, CSV and JSON through the Read relation's `DataSource` message
+   - the server parses the file, so this is `Relation.Read.DataSource` message construction,
+   not a new Arrow decoder - plus a `values`-based local-file-to-LocalRelation path using
+   `pkg/csv` for CSV (`pkg/parquet` has no general row/column materialization API yet, only
+   metadata/sum/stats, so local Parquet ingestion needs that built first). JDBC likely needs
+   its own relation variant - worth checking once (3) lands.
+6. **Catalog.** `relations.proto` has dedicated catalog relation variants (list tables,
+   databases, functions); wire a few through the same execution core as (3).
+7. **Streaming control.** `commands.proto`'s `StreamingQueryCommand` and
    `WriteStreamOperationStart` are unary commands, not a different transport. A
    `Trigger.Once` micro-batch is the realistic first slice.
-9. **Security.** Session config get/set is already proven via `Config`; `pkg/grpc`'s
+8. **Security.** Session config get/set is already proven via `Config`; `pkg/grpc`'s
    metadata support still needs wiring for a bearer-token header. TLS rides on Blood's own
    pre-alpha `pkg/tls` - flagged honestly here rather than assumed solid.
-10. **Iceberg / Delta catalogs.** Needs `tests/run.sh` to launch the test Spark Connect
+9. **Iceberg / Delta catalogs.** Needs `tests/run.sh` to launch the test Spark Connect
    server with the relevant JARs and `spark.sql.catalog.*` / `spark.sql.extensions` set - a
-   test-harness change, not client code. Once that lands, reads go through (4) / (6) with no
+   test-harness change, not client code. Once that lands, reads go through (3) / (5) with no
    new client code at all.
