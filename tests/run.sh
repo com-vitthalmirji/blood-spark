@@ -131,15 +131,15 @@ spark = SparkSession.builder.remote('sc://127.0.0.1:$port').getOrCreate()
 spark.createDataFrame([('alice', 30), ('bob', 40)], ['name', 'age']).write.mode('overwrite').parquet('people.parquet')
 "
 session_ids >seen
-./reading_files 127.0.0.1 "$port" people.csv people.parquet lines.txt >actual
+./reading_files 127.0.0.1 "$port" people.csv lines.txt people.parquet >actual
 {
-  printf 'alice\t30\nbob\t40\nalice\t30\nbob\t40\n'
-  wordcount_expected
   printf 'alice\t30\nbob\t40\n'
+  wordcount_expected
+  printf 'alice\t30\nbob\t40\nalice\t30\nbob\t40\n'
 } >expected
 cmp expected actual
 fresh_sessions seen 4
-echo 'read_csv, read_parquet, read_text and values_csv over a real local CSV file, no SQL text, passed'
+echo 'read_csv, read_text, values_csv and read_parquet over a real local CSV file, no SQL text, passed'
 
 "$work/venv/bin/python3" wordcount.py "sc://127.0.0.1:$port" >actual
 wordcount_expected >expected

@@ -123,12 +123,10 @@ format Spark supports the same way.
 
 ```sh
 blood build reading_files.main -o /tmp/reading_files
-/tmp/reading_files 127.0.0.1 15002 fixtures/people.csv fixtures/people.parquet fixtures/lines.txt
+/tmp/reading_files 127.0.0.1 15002 fixtures/people.csv fixtures/lines.txt
 ```
 
 ```
-alice	30
-bob	40
 alice	30
 bob	40
 the	4
@@ -143,9 +141,11 @@ alice	30
 bob	40
 ```
 
-`tests/run.sh` writes that Parquet file with PySpark over the same live server, then reads
-it, the committed `fixtures/people.csv` and `fixtures/lines.txt` back through
-`read_csv`/`read_parquet`/`read_text`, checking the rows match.
+The fifth argument is an optional Parquet path, skipped above since it needs a file
+written at test time rather than one already committed to the repo - `tests/run.sh` writes
+it with PySpark over the same live server, then reads it, the committed
+`fixtures/people.csv` and `fixtures/lines.txt` back through
+`read_csv`/`read_text`/`read_parquet`, checking the rows match.
 
 ## Reading a local CSV file without the server
 
