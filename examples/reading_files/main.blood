@@ -27,8 +27,8 @@ pub fn main() -> u8 {
         let host = std.sys.Env.arg(0) ?? "127.0.0.1"
         let port_text = std.sys.Env.arg(1) ?? "15002"
         let csv_path = std.sys.Env.arg(2) ?? "fixtures/people.csv"
-        let parquet_path = std.sys.Env.arg(3) ?? "fixtures/people.parquet"
-        let text_path = std.sys.Env.arg(4) ?? "fixtures/lines.txt"
+        let text_path = std.sys.Env.arg(3) ?? "fixtures/lines.txt"
+        let parquet_path: Option<str> = std.sys.Env.arg(4)
         try {
             let port = std.num.parse_u16(port_text) catch { _ => fail spark.Failure.Query("expected a local port") }
             // #region read-csv
@@ -39,12 +39,6 @@ pub fn main() -> u8 {
             }?
             // #endregion read-csv
             print_rows(csv_rows)?
-            // #region read-parquet
-            let parquet_rows = spark.with_client<Vec<Vec<spark.Cell>>>(host, port) { client =>
-                spark.read_parquet([parquet_path]).order_by([spark.col("name")]).collect(mut client)?
-            }?
-            // #endregion read-parquet
-            print_rows(parquet_rows)?
             // #region read-text-word-count
             let word_count_rows = spark.with_client<Vec<Vec<spark.Cell>>>(host, port) { client =>
                 spark.read_text([text_path])
@@ -63,6 +57,17 @@ pub fn main() -> u8 {
             }?
             // #endregion values-csv
             print_rows(local_rows)?
+            // #region read-parquet
+            match parquet_path {
+                .Some(p) => {
+                    let parquet_rows = spark.with_client<Vec<Vec<spark.Cell>>>(host, port) { client =>
+                        spark.read_parquet([p]).order_by([spark.col("name")]).collect(mut client)?
+                    }?
+                    print_rows(parquet_rows)?
+                },
+                .None => {},
+            }
+            // #endregion read-parquet
             0u8
         } catch {
             spark.Failure.Query(message) => { std.sys.Stdio.eprintln("reading_files: $message"); 1u8 },

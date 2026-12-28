@@ -48,10 +48,19 @@ default to `127.0.0.1:15002`; pass them when your server is elsewhere.)
 
 That prints a small table. `/tmp/bspark groupby --by word --agg "count(*) AS n" SQL` runs the
 same typed DataFrame-style `group_by`/`agg` API shown in
-[Examples](https://com-vitthalmirji.github.io/blood-spark/guide/examples). Read on in the
-[Guide](https://com-vitthalmirji.github.io/blood-spark/) for the rest: a persistent session
-for a dependent query, composing `select`/`filter`/`limit` into a real query plan, and what
-happens when something goes wrong.
+[Examples](https://com-vitthalmirji.github.io/blood-spark/guide/examples).
+
+Reading real files is just as direct - `read_csv`/`read_text` have the server read the path,
+no SQL text:
+
+```sh
+blood build reading_files.main -o /tmp/reading_files
+/tmp/reading_files 127.0.0.1 15002 fixtures/people.csv fixtures/lines.txt
+```
+
+Read on in the [Guide](https://com-vitthalmirji.github.io/blood-spark/) for the rest: a
+persistent session for a dependent query, composing `select`/`filter`/`limit` into a real
+query plan, and what happens when something goes wrong.
 
 ## Architecture
 
