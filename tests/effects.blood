@@ -1,0 +1,12 @@
+namespace spark
+
+test "local CSV preserves the filename and record line on a width error" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.write("sample.csv", std.bytes.of_str("a,b\n1,\"two\nlines\"\n3,4,5"))?
+        let rejected = try {
+            let _ = values_csv("sample.csv")?
+            false
+        } catch { Failure.Query(message) => message.contains("sample.csv") && message.contains("line 4: expected 2 fields, found 3") }
+        assert rejected
+    }
+}

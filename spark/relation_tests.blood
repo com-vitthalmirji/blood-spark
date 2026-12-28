@@ -146,3 +146,17 @@ test "typed column comparisons keep both unresolved names" {
     let .Some(.UnresolvedAttribute(right)) = eq.arguments[1].expr_type else { assert false; return }
     assert left.unparsed_identifier == "expected" && right.unparsed_identifier == "actual"
 }
+
+test "local CSV rejects long and short rows before encoding" {
+    for input in ["a,b\n1,2\n3,4,5\n", "a,b\n1,2\n3\n"] {
+        let rejected = try {
+            let _ = parse_csv_values(input)?
+            false
+        } catch { Failure.Query(message) => message.contains("line 3") && message.contains("expected 2") }
+        assert rejected
+    }
+}
+
+test "local CSV counts quoted commas and empty fields correctly" {
+    let _ = parse_csv_values("a,b\r\n\"one,two\",\r\n,three\r\n")?
+}

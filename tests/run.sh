@@ -20,6 +20,9 @@ mkdir "$work/probe"
 cp -R workspace.blood package.lock apps examples spark "$work/probe/"
 (
   cd "$work/probe"
+  # The pinned VM rejects host services even when supplied by in-memory layers.
+  cp "$OLDPWD/tests/effects.blood" spark/effects_tests.blood
+  blood test spark/effects_tests.blood --engine native
   for condition in \
     'spark.col("id")' \
     'spark.col("id").gt(spark.lit_i64(0)).and(spark.lit_i64(1))' \

@@ -187,7 +187,9 @@ count them and order ties alphabetically.
 <<< @/../examples/reading_files/main.blood#read-text-word-count{blood}
 
 For a small local CSV, Blood reads the file and builds a local relation.
-A Spark connection is still required to execute the query.
+Each record must have the same number of fields as the header. Blood reports
+the starting line and both counts on a mismatch. A Spark connection is
+still required to execute the query.
 
 <<< @/../examples/reading_files/main.blood#values-csv{blood}
 
