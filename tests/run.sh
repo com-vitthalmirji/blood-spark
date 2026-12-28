@@ -211,6 +211,20 @@ cmp expected actual
 one_fresh_session seen
 echo 'A dependent query stayed in one session with no subprocess passed'
 
+# The first read succeeds, but adding one to Long.MaxValue fails in Spark.
+# No intermediate value may escape, and the next call needs a fresh session.
+status=0
+bspark dependent 'SELECT 9223372036854775807L' >out 2>err || status=$?
+test "$status" = 1
+test ! -s out
+grep -q 'ARITHMETIC_OVERFLOW' err || { cat err; exit 1; }
+one_fresh_session seen
+bspark dependent 'SELECT 0L' >actual
+printf '1\n' >expected
+cmp expected actual
+one_fresh_session seen
+echo 'A failed second read released its session and left the next call independent'
+
 # Interrupt a real job after the server starts a new task.
 before=$(grep -c 'TaskSetManager: Starting task' server.log)
 bspark sql 'SELECT CAST(sum(sin(id)) AS BIGINT) FROM range(10000000000)' >out 2>err &
