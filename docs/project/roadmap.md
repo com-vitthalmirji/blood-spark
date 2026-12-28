@@ -35,10 +35,6 @@ going back to the first proof that a pure Blood client could reach Spark Connect
   was produced from an ad hoc Blood checkout rather than a pinned, documented commit; two
   people regenerating it a month apart can get different code with no way to notice. Pinning
   and verifying that commit is open work.
-- [#7](https://github.com/com-vitthalmirji/blood-spark/issues/7) - open, and reads like it's
-  asking for what [#8](https://github.com/com-vitthalmirji/blood-spark/issues/8) already
-  shipped (session reuse across a dependent scalar read, covered in
-  [Sessions](/guide/sessions)). Worth closing or re-scoping rather than acting on as-is.
 
 ## Schema without behavior
 

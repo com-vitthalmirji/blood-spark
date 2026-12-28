@@ -13,8 +13,13 @@ That's enough to answer a query that depends on an earlier answer, in one sessio
 /tmp/bspark dependent "SELECT sum(id) FROM range(10)"
 ```
 
-Reading 45, then asking for 45 + 1 inside the same session, prints `46` - the second query
-only has an answer because it ran where the first one's result still existed.
+The client reads 45 and uses it to build the next query, which returns `46`.
+The number lives in Blood. Both queries use the same Spark session because
+they share the same client. This does not guarantee a consistent snapshot.
+
+If the second query fails, the command reports the error without printing
+the first value. The helper attempts to release the session on either path.
+The integration test checks session IDs and close events in the server log.
 
 ## Session configuration
 
