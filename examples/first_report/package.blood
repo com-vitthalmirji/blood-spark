@@ -1,0 +1,13 @@
+Package {
+    name: "first_report"
+    entry: "first_report.main"
+    caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
+    grants: [
+        Grant { via: ["spark", "grpc"], caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Grant { via: ["spark", "grpc", "http"], caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
+        Grant { via: ["spark", "schedule"], caps: [.Clock] }
+        Grant { via: ["spark", "grpc", "http", "tls"], caps: [.Fs] }
+        Grant { via: ["spark", "grpc", "http", "tls.io"], caps: [.Fs, .Net] }
+    ]
+    deps: [Dep { name: "spark", source: .Git { url: "https://github.com/com-vitthalmirji/blood-spark.git", tag: "v0.1.0", path: "spark" }, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }]
+}
