@@ -1,0 +1,29 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Debug bspark (scalar)",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/.vscode/bin/bspark",
+      "args": ["--port", "15002", "scalar", "SELECT sum(id) FROM range(10)"],
+      "preLaunchTask": "blood build bspark"
+    },
+    {
+      "name": "Debug word_count",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/.vscode/bin/word_count",
+      "args": ["127.0.0.1", "15002"],
+      "preLaunchTask": "blood build word_count"
+    },
+    {
+      "name": "Debug reading_files",
+      "type": "lldb",
+      "request": "launch",
+      "program": "${workspaceFolder}/.vscode/bin/reading_files",
+      "args": ["127.0.0.1", "15002", "fixtures/people.csv", "fixtures/lines.txt"],
+      "preLaunchTask": "blood build reading_files"
+    }
+  ]
+}
