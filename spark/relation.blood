@@ -366,17 +366,59 @@ pub fn GroupedQuery.count(move g: GroupedQuery) -> Query {
 }
 // #endregion expr
 
+/// Retry budget for one `connect`: 5 attempts, 200ms exponential backoff with full jitter -
+/// covers a server that is still starting (the common case in tests/run.sh and container
+/// startup races) without masking a genuinely dead host for long.
+priv const CONNECT_RETRY_ATTEMPTS: u64 = 5u64
+priv const CONNECT_RETRY_BASE_NS: u64 = 200_000_000u64
+
+/// Whether a dial failure is worth retrying. `Unavailable` covers connection-refused/dial
+/// failures (see grpc's channel_fetch_status) and `DeadlineExceeded` a connect timeout;
+/// every other code (bad TLS config, cancellation) is treated as permanent.
+priv fn should_retry_connect(status: grpc.Status) -> bool {
+    status.code is .Unavailable || status.code is .DeadlineExceeded
+}
+
+priv fn open_channel_once(host: str, port: u16) -> Result<grpc.Channel, grpc.Status>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup } {
+    try {
+        let cfg = grpc.ChannelConfig.cleartext(host, port)?.with_private_ips().with_default_timeout_ms(30_000)
+        .Ok(grpc.Channel.open(move cfg)?)
+    } catch { status => .Err(status) }
+}
+
 // #region connect
 /// Open one gRPC channel and a fresh Spark session, with no subprocess. Reuse the same
 /// Client across calls to keep one session; a second connect opens an independent one.
+/// Transient dial failures (the server not listening yet) are retried with backoff and
+/// jitter inside this call - see [[should_retry_connect]] - rather than left to every caller.
 pub fn connect(host: str, port: u16) -> Client
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
     fails { Failure } {
     let session_id = try { std.Uuid.v4()?.text() } catch { _ => fail Failure.Query("random source unavailable") }
-    let cfg = try {
-        grpc.ChannelConfig.cleartext(host, port)?.with_private_ips().with_default_timeout_ms(30_000)
-    } catch { status => fail Failure.Query(status.message) }
-    let channel = try { grpc.Channel.open(move cfg)? } catch { status => fail Failure.Query(status.message) }
+    let sched = try {
+        schedule.exponential(CONNECT_RETRY_BASE_NS).jittered(.Full)?.with_recurs(CONNECT_RETRY_ATTEMPTS)?
+    } catch { _ => fail Failure.Query("could not build connect retry schedule") }
+    // schedule.retry_if can't carry grpc.Channel as its own type argument (that generic
+    // requires Discard on T, and a Channel's fd is not Discard), so this drives the same
+    // Schedule/Driver pair schedule.retry_if uses internally by hand, as the one direct caller.
+    let d = schedule.Schedule.start_at(sched, std.sys.Clock.now())
+    let rng = std.rand.seeded(std.sys.Clock.now())
+    let channel = loop {
+        match open_channel_once(host, port) {
+            .Ok(ch) => break ch,
+            .Err(status) => {
+                if !should_retry_connect(status) { fail Failure.Query(status.message) }
+                match d.step(std.sys.Clock.now(), rng.next(), Option.None) {
+                    .Continue { delay_ns, .. } => {
+                        if delay_ns > 0u64 { std.sys.Clock.sleep(std.time.nanos(delay_ns)) }
+                        continue
+                    },
+                    .Done => fail Failure.Query(status.message),
+                }
+            },
+        }
+    }
     let client = spark.connect.SparkConnectServiceClient.new(move channel)
     Client { client, session_id }
 }
@@ -508,12 +550,10 @@ pub fn Query.collect(move q: Query, mut client: Client) -> Vec<Vec<Cell>>
 pub fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigResponse
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
     fails { Failure } {
-    let session_id = try { std.Uuid.v4()?.text() } catch { _ => fail Failure.Query("random source unavailable") }
-    let cfg = try {
-        grpc.ChannelConfig.cleartext(host, port)?.with_private_ips().with_default_timeout_ms(30_000)
-    } catch { status => fail Failure.Query(status.message) }
-    let channel = try { grpc.Channel.open(move cfg)? } catch { status => fail Failure.Query(status.message) }
-    let client = spark.connect.SparkConnectServiceClient.new(move channel)
+    // Reuses connect's dial, including its retry-on-transient-failure, instead of opening its
+    // own channel - this used to duplicate connect's dial logic verbatim, which is exactly why
+    // it didn't pick up retry when connect grew it.
+    let Client { client, session_id } = connect(host, port)?
     let keys: Vec<str> = Vec.new()
     keys.push(key.clone())
     let request = spark.connect.ConfigRequest {

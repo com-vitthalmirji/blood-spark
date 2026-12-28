@@ -12,8 +12,9 @@ Connect schema this repository carries and what it actually runs.
 
 ## What's here today
 
-A session (`connect` / `close`, or `with_client` for both at once), a scalar read, and a
-real query plan: `query` / `values_str` / `select` / `filter` / `limit` / `group_by` /
+A session (`connect` / `close`, or `with_client` for both at once, now retrying a transient
+dial failure with backoff and jitter via `pkg/schedule` rather than failing on the first
+connection refused), a scalar read, and a real query plan: `query` / `values_str` / `select` / `filter` / `limit` / `group_by` /
 `agg` / `order_by` building a `spark.connect.Relation` tree, run through `ExecutePlan` and
 decoded from Arrow - a typed `Expr` builder (`col`, `explode`, `split`, `.alias`,
 `.desc`/`.asc`) alongside the SQL-expression-string path, `values_str` sending literal rows
