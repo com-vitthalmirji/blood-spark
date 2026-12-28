@@ -75,8 +75,10 @@ project's open-ended work actually is, more than in any single tracked issue.
 5. **Local Parquet ingestion.** `values_csv` reads a local CSV through `pkg/csv` into a
    `LocalRelation`; the same thing for a local Parquet file needs a general row/column
    materialization API in `pkg/parquet` first - today it only has metadata/sum/stats, not a
-   way to get the actual rows out. A `pkg/parquet` project, not a `spark/` one, until that
-   lands. JDBC likely needs its own `Read` relation variant - worth checking once (3) lands.
+   way to get the actual rows out. Filed upstream as
+   [anomalyco/blood#10198](https://github.com/anomalyco/blood/issues/10198) - a
+   `pkg/parquet` project, not a `spark/` one, until that lands. JDBC likely needs its own
+   `Read` relation variant - worth checking once (3) lands.
 6. **Catalog.** `relations.proto` has dedicated catalog relation variants (list tables,
    databases, functions); wire a few through the same execution core as (3).
 7. **Streaming control.** `commands.proto`'s `StreamingQueryCommand` and
