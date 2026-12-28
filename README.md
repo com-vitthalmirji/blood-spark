@@ -24,14 +24,9 @@ speaks the protocol itself, with no subprocess in the path. `bspark` is its comm
 
 </div>
 
-## Try it in 5 minutes
+## Try it
 
-You need a Spark Connect server already running somewhere reachable (`127.0.0.1:15002`
-below). If you don't have one handy, `sh tests/run.sh` (see
-[Run the full check](#run-the-full-check)) starts a throwaway one for you.
-
-Download a prebuilt `bspark` for macOS (arm64) or Linux (x86_64) from the
-[latest release](https://github.com/com-vitthalmirji/blood-spark/releases/latest) - no
+Already have a Spark Connect server reachable? Download `bspark` and run one query - no
 Blood install needed:
 
 ```sh
@@ -41,40 +36,37 @@ chmod +x bspark
 ./bspark scalar "SELECT sum(id) FROM range(10)"
 ```
 
-Building from source works the same way on any platform Blood itself supports:
+That prints `45` - a real Spark query from pure Blood. (`--host`/`--port` default to
+`127.0.0.1:15002`; pass them when your server is elsewhere.)
+
+Don't have a server handy? `sh tests/run.sh` (see
+[Run the full check](#run-the-full-check)) starts a throwaway one - that needs JDK 21,
+Maven and Python too, so budget more than a minute for it.
+
+From here, the [Guide](https://com-vitthalmirji.github.io/blood-spark/) covers the rest:
+`sql`/`groupby` subcommands, reading CSV/Parquet/text files, a persistent session for a
+dependent query, and what happens when something goes wrong.
+
+## Install Blood
+
+Only needed to build from source or use `spark` in a project of your own - the prebuilt
+`bspark` above needs nothing but `curl`.
 
 ```sh
 curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh
 export PATH="$HOME/.blood/bin:$PATH"
+```
 
+See [blood-lang.org](https://blood-lang.org) for other install options.
+
+## Build from source
+
+```sh
 git clone https://github.com/com-vitthalmirji/blood-spark.git
 cd blood-spark
 blood build bspark.main -o /tmp/bspark
 /tmp/bspark scalar "SELECT sum(id) FROM range(10)"
 ```
-
-That prints `45`. You just ran a real Spark query from pure Blood. (`--host`/`--port`
-default to `127.0.0.1:15002`; pass them when your server is elsewhere.)
-
-```sh
-/tmp/bspark sql "SELECT id, id * 10 AS v FROM range(3)"
-```
-
-That prints a small table. `/tmp/bspark groupby --by word --agg "count(*) AS n" SQL` runs the
-same typed DataFrame-style `group_by`/`agg` API shown in
-[Examples](https://com-vitthalmirji.github.io/blood-spark/guide/examples).
-
-Reading real files is just as direct - `read_csv`/`read_text` have the server read the path,
-no SQL text:
-
-```sh
-blood build reading_files.main -o /tmp/reading_files
-/tmp/reading_files 127.0.0.1 15002 fixtures/people.csv fixtures/lines.txt
-```
-
-Read on in the [Guide](https://com-vitthalmirji.github.io/blood-spark/) for the rest: a
-persistent session for a dependent query, composing `select`/`filter`/`limit` into a real
-query plan, and what happens when something goes wrong.
 
 ## Add spark to your own project
 
