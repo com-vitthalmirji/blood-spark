@@ -248,6 +248,57 @@ pub fn Query.limit(move q: Query, n: u32) -> Query {
 }
 // #endregion plan
 
+// #region read
+/// Start a query over a file-backed data source - the server reads `paths`, not this
+/// client; `format` is anything Spark's own `DataFrameReader` accepts ("csv", "parquet",
+/// "json", "orc", "avro", "text"). `read_csv` and `read_parquet` below are named wrappers
+/// over this, the same shape `explode`/`split` are named wrappers over `call`.
+pub fn read(move format: str, move paths: Vec<str>, move options: Vec<(str, str)>) -> Query {
+    let entries: Vec<spark.connect.Read_DataSource_OptionsEntry> = Vec.new()
+    for (key, value) in move options {
+        entries.push(spark.connect.Read_DataSource_OptionsEntry { key: move key, value: move value, unknown: proto.UnknownFields.empty() })
+    }
+    Query { relation: spark.connect.Relation {
+        common: .None,
+        rel_type: .Some(.Read(spark.connect.Read {
+            read_type: .Some(.DataSource(spark.connect.Read_DataSource {
+                format: .Some(format),
+                schema: .None,
+                options: entries,
+                paths: paths,
+                predicates: Vec.new(),
+                source_name: .None,
+                unknown: proto.UnknownFields.empty(),
+            })),
+            is_streaming: false,
+            unknown: proto.UnknownFields.empty(),
+        })),
+        unknown: proto.UnknownFields.empty(),
+    } }
+}
+
+/// Start a query over one or more CSV files/directories - `options` are the same
+/// case-insensitive key/value pairs `DataFrameReader.option(...)` takes (for example
+/// `("header", "true")`, `("inferSchema", "true")`).
+pub fn read_csv(move paths: Vec<str>, move options: Vec<(str, str)>) -> Query {
+    read("csv", paths, options)
+}
+
+/// Start a query over one or more Parquet files/directories. Parquet carries its own
+/// schema, so there's no `inferSchema` option to pass; use `read` directly for anything
+/// `DataFrameReader.parquet` needs beyond the default options.
+pub fn read_parquet(move paths: Vec<str>) -> Query {
+    read("parquet", paths, Vec.new())
+}
+
+/// Start a query over one or more plain text files/directories, one row per line in a
+/// single `value` column - the same shape `DataFrameReader.text` produces, so `col("value")`
+/// is the line.
+pub fn read_text(move paths: Vec<str>) -> Query {
+    read("text", paths, Vec.new())
+}
+// #endregion read
+
 // #region groupby
 pub struct GroupedQuery {
     priv relation: spark.connect.Relation,
