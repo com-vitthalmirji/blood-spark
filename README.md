@@ -18,6 +18,7 @@ speaks the protocol itself, with no subprocess in the path. `bspark` is its comm
 [![Release](https://img.shields.io/github/v/release/com-vitthalmirji/blood-spark?color=ed1525)](https://github.com/com-vitthalmirji/blood-spark/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ed1525)](LICENSE)
 [![Blood 0.0.25](https://img.shields.io/badge/Blood-0.0.25-ed1525)](https://github.com/anomalyco/blood)
+[![Listed on blood.so](https://blood.so/badges/com-vitthalmirji--blood-spark.svg)](https://blood.so/project/com-vitthalmirji--blood-spark/?utm_source=github&utm_medium=badge)
 
 **[Getting started](https://com-vitthalmirji.github.io/blood-spark/guide/getting-started) |
 [API reference](https://com-vitthalmirji.github.io/blood-spark/api/)**
