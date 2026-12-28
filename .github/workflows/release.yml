@@ -1,0 +1,178 @@
+name: Release
+
+# Builds bspark and the example programs from source on a version tag push and attaches
+# them to a GitHub Release. Built on the pinned BLOOD_VERSION (workspace.blood's own
+# toolchain: pin, same one ci.yml uses) for reproducibility, not Blood's latest release -
+# blood-compat.yml tracks that separately, without blocking a release.
+
+on:
+  push:
+    tags:
+      - 'v*'
+  repository_dispatch:
+    types: [release-tag-created]
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'Tag to release (e.g., v0.1.0)'
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  BLOOD_VERSION: "0.0.25"
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  prepare:
+    name: Determine tag and verify CI
+    runs-on: ubuntu-latest
+    outputs:
+      tag: ${{ steps.tag.outputs.tag }}
+      require_ci: ${{ steps.verify_ci.outputs.require_ci }}
+    steps:
+      - name: Determine tag to release
+        id: tag
+        run: |
+          if [ -n "${{ github.event.inputs.tag }}" ]; then
+            TAG="${{ github.event.inputs.tag }}"
+          elif [ -n "${{ github.event.client_payload.tag }}" ]; then
+            TAG="${{ github.event.client_payload.tag }}"
+          else
+            TAG="${{ github.ref_name }}"
+          fi
+          echo "tag=$TAG" >> "$GITHUB_OUTPUT"
+          echo "Releasing tag: $TAG"
+
+      - name: Ensure CI succeeded for tag commit
+        id: verify_ci
+        uses: actions/github-script@v7
+        env:
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
+        with:
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          script: |
+            const tag = process.env.RELEASE_TAG;
+            if (!tag) {
+              core.setFailed('No release tag determined.');
+              return;
+            }
+            const { data: ref } = await github.rest.git.getRef({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              ref: `tags/${tag}`,
+            });
+            const sha = ref.object.sha;
+            core.info(`Tag ${tag} points to commit ${sha}`);
+            const { data } = await github.rest.actions.listWorkflowRuns({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              workflow_id: 'ci.yml',
+              head_sha: sha,
+              per_page: 1,
+            });
+            const run = data.workflow_runs[0];
+            let requireCi = false;
+            if (!run) {
+              core.warning(`No CI workflow run found for commit ${sha}. Release workflow will rerun CI.`);
+              requireCi = true;
+            } else if (run.conclusion !== 'success') {
+              core.warning(`CI workflow run ${run.html_url} has conclusion ${run.conclusion}. Release workflow will rerun CI.`);
+              requireCi = true;
+            } else {
+              core.info(`CI workflow run ${run.html_url} succeeded at ${run.updated_at}.`);
+            }
+            core.setOutput('require_ci', requireCi ? 'true' : 'false');
+
+  ci:
+    name: Rerun CI if required
+    needs: prepare
+    if: needs.prepare.outputs.require_ci == 'true'
+    uses: ./.github/workflows/ci.yml
+
+  build:
+    name: Build (${{ matrix.host }})
+    needs: [prepare, ci]
+    if: always() && needs.prepare.result == 'success' && (needs.ci.result == 'success' || needs.ci.result == 'skipped')
+    strategy:
+      matrix:
+        include:
+          - host: macos-arm64
+            runner: macos-14
+          - host: linux-x86_64
+            runner: ubuntu-latest
+    runs-on: ${{ matrix.runner }}
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: refs/tags/${{ needs.prepare.outputs.tag }}
+      - name: Install Blood
+        run: |
+          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          sh install.sh --version "$BLOOD_VERSION"
+          rm install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - run: blood pkg fetch
+      - name: Build binaries
+        run: |
+          mkdir -p dist
+          blood build bspark.main -o "dist/bspark-${{ matrix.host }}"
+          blood build word_count.main -o "dist/word_count-${{ matrix.host }}"
+          blood build reading_files.main -o "dist/reading_files-${{ matrix.host }}"
+      - uses: actions/upload-artifact@v4
+        with:
+          name: dist-${{ matrix.host }}
+          path: dist/*
+          if-no-files-found: error
+          retention-days: 1
+
+  publish:
+    name: Publish GitHub Release
+    needs: [prepare, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+    steps:
+      - uses: actions/download-artifact@v5
+        with:
+          pattern: dist-*
+          path: dist
+          merge-multiple: true
+      - name: Release summary
+        run: |
+          echo "## Release $RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          ls -la dist >> "$GITHUB_STEP_SUMMARY"
+      - uses: ncipollo/release-action@v1
+        with:
+          tag: ${{ env.RELEASE_TAG }}
+          name: blood-spark ${{ env.RELEASE_TAG }}
+          body: |
+            ## blood-spark ${{ env.RELEASE_TAG }}
+
+            Pre-built binaries for macOS (arm64) and Linux (x86_64), built from source on
+            Blood ${{ env.BLOOD_VERSION }}.
+
+            ```sh
+            host=$(uname -sm | tr ' ' '-' | tr '[:upper:]' '[:lower:]' | sed 's/darwin/macos/;s/x86_64\|amd64/x86_64/')
+            curl -fsSL "https://github.com/${{ github.repository }}/releases/download/${{ env.RELEASE_TAG }}/bspark-$host" -o bspark
+            chmod +x bspark
+            ./bspark scalar "SELECT sum(id) FROM range(10)"
+            ```
+
+            See the [Guide](https://com-vitthalmirji.github.io/blood-spark/) and
+            [roadmap](https://com-vitthalmirji.github.io/blood-spark/project/roadmap) for
+            what's covered and what's next. Pre-alpha: no compatibility promise until 1.0.0.
+          artifacts: "dist/*"
+          draft: false
+          prerelease: false
+          makeLatest: true
+          allowUpdates: true
+          updateOnlyUnreleased: false

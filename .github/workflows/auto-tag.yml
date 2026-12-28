@@ -1,0 +1,71 @@
+name: Auto tag
+
+# Tags main on every push whose commits carry a Conventional Commits prefix (see AGENTS.md's
+# commit rules): feat: -> minor, fix:/docs:/chore:/refactor:/perf:/test:/build:/ci:/revert: ->
+# patch, feat!:/fix!: or a BREAKING CHANGE footer -> major. A tag push triggers release.yml.
+
+on:
+  push:
+    branches: [main]
+
+concurrency:
+  group: auto-tag-${{ github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: write
+  actions: write
+
+jobs:
+  auto-tag:
+    name: Create semantic version tag
+    runs-on: ubuntu-latest
+    if: "!contains(github.event.head_commit.message, '[skip ci]') && !contains(github.event.head_commit.message, '[skip release]')"
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+
+      - name: Bump version and push tag
+        id: tag_version
+        uses: mathieudutour/github-tag-action@v6.2
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          default_bump: false
+          tag_prefix: v
+          release_branches: main
+          custom_release_rules: |
+            feat:minor:Features,
+            fix:patch:Bug Fixes,
+            docs:patch:Documentation,
+            chore:patch:Chores,
+            refactor:patch:Refactoring,
+            perf:patch:Performance,
+            test:patch:Tests,
+            build:patch:Build System,
+            ci:patch:CI/CD,
+            revert:patch:Reverts
+
+      - name: Trigger release workflow
+        if: steps.tag_version.outputs.new_tag != ''
+        uses: actions/github-script@v7
+        with:
+          script: |
+            await github.rest.repos.createDispatchEvent({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              event_type: 'release-tag-created',
+              client_payload: {
+                tag: '${{ steps.tag_version.outputs.new_tag }}'
+              }
+            });
+
+      - name: Summary
+        if: steps.tag_version.outputs.new_tag != ''
+        run: |
+          echo "New tag: ${{ steps.tag_version.outputs.new_tag }} (${{ steps.tag_version.outputs.part }} bump from ${{ steps.tag_version.outputs.previous_tag }})" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: No tag created
+        if: steps.tag_version.outputs.new_tag == ''
+        run: |
+          echo "No commit since the last tag carried a type this workflow bumps on." >> "$GITHUB_STEP_SUMMARY"

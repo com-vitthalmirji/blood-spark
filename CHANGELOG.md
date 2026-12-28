@@ -3,8 +3,9 @@
 All notable changes to this project are documented here. The format follows [Keep a
 Changelog](https://keepachangelog.com/en/1.1.0/).
 
-There are no tagged releases yet, and no compatibility promise before 1.0.0 - see [What's
-verified](https://com-vitthalmirji.github.io/blood-spark/guide/errors) in the guide.
+No tagged releases yet, and no compatibility promise before 1.0.0 - see the
+[roadmap](https://com-vitthalmirji.github.io/blood-spark/project/roadmap) for what's
+covered and what's next.
 
 ## [Unreleased]
 
@@ -27,9 +28,31 @@ verified](https://com-vitthalmirji.github.io/blood-spark/guide/errors) in the gu
 - `examples/word_count`, a standalone program against the `spark` library with no CLI in
   the path, showing the typed `Expr` API end to end with no SQL text at all.
 - A published guide and a generated API reference.
+- `connect` retries a transient dial failure (gRPC `Unavailable`/`DeadlineExceeded`) with
+  exponential backoff and full jitter via `pkg/schedule`, bounded so a genuinely dead host
+  still fails in a few seconds.
+- `values(columns)`: a general multi-column, multi-type `LocalRelation` encoder inferring
+  each column's Arrow type from its own `Cell` values, with `values_str` now a one-column
+  wrapper over it.
+- `read` / `read_csv` / `read_parquet` / `read_text`, building a real
+  `Relation.Read.DataSource` query - the server reads the path, not the client - plus
+  `values_csv` for a CSV file local to the caller instead, read through `pkg/csv`.
+- `examples/reading_files`, a standalone program demonstrating `read_csv`, `read_parquet`,
+  `read_text` and `values_csv` against a live server.
+- CI (`ci.yml`: lint, both test engines, and the real-server suite), Conventional
+  Commits-driven tagging (`auto-tag.yml`), a release workflow building `bspark` and the
+  example programs from source for a tagged commit (`release.yml`), and a daily guard
+  checking blood-spark against Blood's latest release (`blood-compat.yml`).
 
 ### Changed
 
 - Split the single `native` package into a library (`spark/`) and a CLI
   (`apps/bspark/`), matching Blood's own `apps/<name>` convention and moving the `Failure`
   error type into the library it belongs to.
+- `spark` is now usable as an external project's dependency (`blood pkg add`) - the
+  `google.protobuf` well-known-type stand-ins it ships for Spark Connect's schema moved
+  under `spark`'s own namespace, since Blood refuses an externally fetched package
+  declaring into a namespace it doesn't own.
+- The guide now covers only end-user API usage; `word-count.md` became `examples.md`,
+  covering word count and reading CSV/Parquet/text files together.
+- `workspace.blood` pins `toolchain: "0.0.25"`, matching `ci.yml`'s pinned version.
