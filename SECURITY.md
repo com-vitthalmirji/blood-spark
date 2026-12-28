@@ -31,8 +31,8 @@ bound (such as the 100-row cap in `collect`) that doesn't actually hold, are all
 
 ## Before relying on this for anything sensitive
 
-This is pre-alpha with no compatibility promise yet (see the [Guide](https://com-vitthalmirji.github.io/blood-spark/)).
-The examples here run over local plaintext without authentication. [Errors and
-scope](https://com-vitthalmirji.github.io/blood-spark/guide/errors) says what's checked and
-what isn't; nothing here sanitizes SQL beyond requiring a `SELECT` - enforce permissions at
-the server, not at this client.
+This is pre-alpha with no compatibility promise yet (see the [Guide](https://blood-spark.dev/)).
+The examples here run over local plaintext without authentication.
+See [Handling failures](https://blood-spark.dev/guide/sessions#handling-failures)
+for client checks. The SELECT prefix check does not sanitize SQL. Enforce
+permissions on the server.
