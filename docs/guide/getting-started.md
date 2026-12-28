@@ -98,7 +98,7 @@ You should see `0`. Only the local SQL file changed. The query writes
 nothing to Spark.
 
 **Working mostly in SQL?** Try [filtering and grouping rows](./queries)
-or [reading CSV and Parquet](./examples). A path passed to `read_csv` must
+or [reading CSV and Parquet](./examples#reading-csv-and-parquet). A path passed to `read_csv` must
 exist on the server. For a CSV on your laptop use `values_csv`.
 
 ## 5. Make it your own Blood program {#your-own-report}
@@ -150,7 +150,7 @@ your program to reuse the resolved versions.
 | `blood` is missing | Run `export PATH="$HOME/.blood/bin:$PATH"` in this terminal and check `blood --version`. |
 | A dependency is missing from the cache | Run `blood pkg fetch` in the checkout, then repeat the build. |
 | The container name is taken | Run `docker ps -a --filter name=bspark-demo`. Reuse your running demo if it already serves port 15002. |
-| Connection refused | Check `docker logs bspark-demo` and `docker port bspark-demo`. Retry `./bspark scalar 'SELECT 1'` from the checkout when Spark is ready. |
+| Connection refused or an HTTP/2 error during startup | Check `docker logs bspark-demo` and `docker port bspark-demo`. Retry `./bspark scalar 'SELECT 1'` from the checkout when Spark is ready. |
 | A SQL file is missing | Run `pwd`. The CLI uses `fixtures/payout.sql` from the checkout. The standalone project uses its own `payout.sql`. |
 | Blood asks for dependency grants | Check that you copied both starter files, including `package.blood`, into a directory outside the workspace. Run `blood pkg lock` there. |
 
