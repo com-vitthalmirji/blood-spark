@@ -204,6 +204,33 @@ pub fn values_str(move column: str, move rows: Vec<str>) -> Query fails { Failur
     for row in move rows { cells.push(.Str(move row)) }
     values([(column, cells)])?
 }
+
+/// Start a query from a local CSV file read and parsed on this machine - `pkg/csv`, not the
+/// server - then sent as a `LocalRelation` via `values`. The first row is the header; every
+/// column is `Cell.Str` (no int/float/bool inference, unlike `read_csv`'s server-side
+/// `inferSchema` option), so this is a narrower tool than `read_csv`: use it only when the
+/// file has to be read from this machine rather than wherever Spark itself runs.
+pub fn values_csv(move path: str) -> Query
+    needs { std.sys.Fs } fails { Failure } {
+    let text = try { std.sys.Fs.read_text(path)? } catch { _ => fail Failure.Query("could not read '$path'") }
+    let named: Vec<(str, Vec<Cell>)> = Vec.new()
+    let row_index: u64 = 0
+    try {
+        csv.for_each_record(text, csv.Options.rfc4180()) { _row, rec =>
+            if row_index == 0 {
+                for i in 0..rec.len() {
+                    named.push((std.text.from_utf8_lossy(rec.field(i)), Vec.new()))
+                }
+            } else {
+                for i in 0..std.num.min<u64>(rec.len(), named.len()) {
+                    named[i].1.push(.Str(std.text.from_utf8_lossy(rec.field(i))))
+                }
+            }
+            row_index += 1
+        }?
+    } catch { _ => fail Failure.Query("invalid CSV in '$path'") }
+    values(named)?
+}
 // #endregion values
 
 /// Replace the select list, matching selectExpr semantics.

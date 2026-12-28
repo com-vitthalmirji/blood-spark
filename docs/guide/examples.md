@@ -139,8 +139,22 @@ brown	1
 jumps	1
 over	1
 quick	1
+alice	30
+bob	40
 ```
 
 `tests/run.sh` writes that Parquet file with PySpark over the same live server, then reads
 it, the committed `fixtures/people.csv` and `fixtures/lines.txt` back through
 `read_csv`/`read_parquet`/`read_text`, checking the rows match.
+
+## Reading a local CSV file without the server
+
+`read_csv` has the server read the file. `values_csv` is different: it reads and parses
+the CSV on this machine, then sends the rows as a `LocalRelation` - for when the file is
+local to the caller rather than wherever Spark itself runs. Every column comes back as
+`str` (no `inferSchema`-style type guessing):
+
+<<< @/../examples/reading_files/main.blood#values-csv{blood}
+
+Use `read_csv` instead whenever the file is reachable from the Spark cluster - it's
+simpler, and gets real schema inference for free.
