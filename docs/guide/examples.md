@@ -103,61 +103,95 @@ Connect client - Spark Connect doesn't expose RDDs at all.
 
 ## Reading CSV and Parquet
 
-`read_csv` and `read_parquet` start a query from a file or directory, the same way
-`DataFrameReader.csv(path)` / `.parquet(path)` do in PySpark and Scala - the server reads
-the path, not this client:
+You have a CSV on your laptop. Can Spark see it? That depends on which
+machine opens the file. Try reading it both ways in the same program.
+
+| Where is the file? | Call | Who opens it? |
+| --- | --- | --- |
+| On your laptop | `values_csv` | Blood parses the CSV locally and sends text columns to Spark. |
+| In storage Spark can reach | `read_csv` or `read_text` | Spark reads the path. CSV can infer types. |
+| A Parquet file Spark can reach | `read_parquet` | Spark reads the schema from the file. |
+
+### Run the file example in Docker
+
+Start the [demo container](./getting-started) if you stopped it. Run the
+following from the **blood-spark checkout**, even if you just built the
+standalone report in `first_report`. Run `cd ../blood-spark` first if needed.
+
+Copy the two sample files into Spark's working directory. The shell reads
+the files on your laptop. The commands in quotes write them inside Docker.
+
+```sh
+docker exec bspark-demo mkdir -p fixtures
+docker exec -i bspark-demo sh -c 'cat > fixtures/people.csv' < fixtures/people.csv
+docker exec -i bspark-demo sh -c 'cat > fixtures/lines.txt' < fixtures/lines.txt
+```
+
+Wait for `Spark Connect server started` in `docker logs bspark-demo`, then build and run the example.
+
+```sh
+blood build reading_files.main -o ./reading_files
+./reading_files 127.0.0.1 15002 fixtures/people.csv fixtures/lines.txt
+```
+
+The program prints three reports in order. Spark reads the CSV, Spark counts
+words in the text file, then Blood reads its local CSV and sends the rows
+to Spark for sorting. That's why Alice and Bob appear twice.
+
+```text
+alice   30
+bob     40
+the     4
+dog     2
+fox     2
+lazy    2
+brown   1
+jumps   1
+over    1
+quick   1
+alice   30
+bob     40
+```
+
+### Change just the server copy
+
+Add Carol inside the container and run the same program again.
+
+```sh
+docker exec bspark-demo sh -c 'printf "carol,25\n" >> fixtures/people.csv'
+./reading_files 127.0.0.1 15002 fixtures/people.csv fixtures/lines.txt
+```
+
+Only the first report includes `carol   25`. The last one still has two
+people. You can repeat the copy step to reset the data. Run
+`docker stop bspark-demo` when done. A new container needs fresh copies.
+
+::: tip Spark reports PATH_NOT_FOUND
+Run `docker exec bspark-demo ls fixtures`. If the file exists only on your
+laptop, repeat the copy step or use `values_csv` in your own program.
+:::
+
+### How the program reads each file
+
+Spark uses the CSV header for the column names and infers the types.
 
 <<< @/../examples/reading_files/main.blood#read-csv{blood}
 
-CSV options are the same case-insensitive key/value pairs `DataFrameReader.option(...)`
-takes - `header`, `inferSchema`, `delimiter`, and so on. Parquet carries its own schema, so
-`read_parquet` takes no options by default:
+Each line of text arrives in a column named `value`. Split the words,
+count them and order ties alphabetically.
 
-<<< @/../examples/reading_files/main.blood#read-parquet{blood}
+<<< @/../examples/reading_files/main.blood#read-text-word-count{blood}
 
-Both return an ordinary query, so `select`, `filter`, `limit`, `group_by` and `order_by`
-all compose on top exactly as they do over `query(sql)` or `values`. `read_text` reads a
-plain text file one row per line (see [Getting started](./getting-started) for word count
-over a real file); `read("json", [path], [])` and `read("orc", [path], [])` reach any other
-format Spark supports the same way.
-
-```sh
-blood build reading_files.main -o /tmp/reading_files
-/tmp/reading_files 127.0.0.1 15002 fixtures/people.csv fixtures/lines.txt
-```
-
-```
-alice	30
-bob	40
-the	4
-dog	2
-fox	2
-lazy	2
-brown	1
-jumps	1
-over	1
-quick	1
-alice	30
-bob	40
-```
-
-The fifth argument is an optional Parquet path, skipped above since it needs a file
-written at test time rather than one already committed to the repo - `tests/run.sh` writes
-it with PySpark over the same live server, then reads it, the committed
-`fixtures/people.csv` and `fixtures/lines.txt` back through
-`read_csv`/`read_text`/`read_parquet`, checking the rows match.
-
-## Reading a local CSV file without the server
-
-`read_csv` has the server read the file. `values_csv` is different: it reads and parses
-the CSV on this machine, then sends the rows as a `LocalRelation` - for when the file is
-local to the caller rather than wherever Spark itself runs. Every column comes back as
-`str` (no `inferSchema`-style type guessing):
+For a small local CSV, Blood reads the file and builds a local relation.
+A Spark connection is still required to execute the query.
 
 <<< @/../examples/reading_files/main.blood#values-csv{blood}
 
-Use `read_csv` instead whenever the file is reachable from the Spark cluster - it's
-simpler, and gets real schema inference for free.
+For Parquet, pass an optional fifth argument with a server-visible path
+containing a `name` column. The integration suite creates this file with
+PySpark. The two sample files above are sufficient for the first run.
+
+<<< @/../examples/reading_files/main.blood#read-parquet{blood}
 
 ## Payout reconciliation
 
