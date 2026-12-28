@@ -1,6 +1,11 @@
-# blood-spark Guide
+# blood-spark guide
 
-This guide is published at **<https://com-vitthalmirji.github.io/blood-spark/>**.
+[Run your first payout check](https://com-vitthalmirji.github.io/blood-spark/guide/getting-started)
+and turn it into a small Blood program.
 
-Read it there. The source the published site is built from lives under
-[docs/](docs/guide/getting-started.md); it isn't meant to be read as raw Markdown.
+- [Build a query](https://com-vitthalmirji.github.io/blood-spark/guide/queries)
+- [Read files and compare results](https://com-vitthalmirji.github.io/blood-spark/guide/examples)
+- [Reuse a session](https://com-vitthalmirji.github.io/blood-spark/guide/sessions)
+- [Browse the API](https://com-vitthalmirji.github.io/blood-spark/api/)
+
+For a walkthrough you can read offline, see the [README](README.md).

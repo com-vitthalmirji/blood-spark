@@ -1,91 +1,163 @@
-# Getting started
+---
+title: Getting started
+description: Find two payout errors with Spark Connect, correct them and run the same check in a standalone Blood program.
+---
 
-The fastest way to find out whether this works for you is to run it, not read about it. This
-page is the five-minute version: install, build, run one query against a real server, see a
-number come back.
+# Your first Spark report
 
-## What you need
+The bank deposited **1000 cents**. A quick check of the total says everything
+matches. Two transactions are wrong. You'll find them from the terminal,
+fix the sample, then turn the check into a Blood program you can edit.
 
-- [Blood](https://blood-lang.org).
-- A Spark Connect server reachable somewhere. Don't have one? Docker gets you a real one
-  in about two minutes, cold pull included:
+Already ran the [README](https://github.com/com-vitthalmirji/blood-spark#find-two-mistakes-in-a-matching-payout)?
+Keep Spark running and [start your own report](#your-own-report).
 
-  ```sh
-  docker run -d --name spark-connect -p 15002:15002 -e SPARK_NO_DAEMONIZE=true \
-    apache/spark:4.1.3-java21-python3 /opt/spark/sbin/start-connect-server.sh
-  ```
+## 1. Start a local server
 
-## Install, build, run
+Use macOS on Apple silicon or Linux on x86-64 or ARM64. You'll need Git,
+curl, a C toolchain and a running Docker engine. Keep one terminal open
+throughout. The first run downloads Spark and the Blood packages.
 
 ```sh
-curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh
+docker run -d --rm --name bspark-demo -p 127.0.0.1:15002:15002 \
+  -e SPARK_NO_DAEMONIZE=true apache/spark:4.1.3-java21-python3 \
+  /opt/spark/sbin/start-connect-server.sh
+```
+
+A container ID means Docker started the process. Run `docker logs bspark-demo`
+and look for **Spark Connect server started** before sending a query.
+
+::: tip Already running Spark Connect?
+Skip Docker if your server listens on `127.0.0.1:15002`. For another trusted
+endpoint, put `--host HOST --port PORT` before the CLI subcommand. The
+starter program below takes its host and port in `spark.with_client`.
+See [configuration](./configuration) for connection limits.
+:::
+
+## 2. Build bspark
+
+If `blood --version` already reports 0.0.25, skip the installer.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.25/tools/install/install.sh -o install-blood.sh
+sh install-blood.sh --version 0.0.25
 export PATH="$HOME/.blood/bin:$PATH"
+```
 
-git clone https://github.com/com-vitthalmirji/blood-spark.git
+Build the CLI in a fresh checkout. If you have the repository already,
+start at `blood pkg fetch` from its root.
+
+```sh
+git clone --depth 1 https://github.com/com-vitthalmirji/blood-spark.git
 cd blood-spark
-blood build bspark.main -o /tmp/bspark
+blood pkg fetch
+blood build bspark.main -o ./bspark
+./bspark scalar 'SELECT 1'
 ```
 
-That gives you `bspark`, a real subcommand-based CLI (`bspark --help` lists all of them).
-`--host`/`--port` default to `127.0.0.1:15002`; ask for a sum:
+You should see `1`. The client and Spark can now talk to each other.
+If you hit a problem, [check the setup](#troubleshooting).
+
+## 3. Find the two entries
+
+The two SQL files include their own sample rows. Your shell reads each file
+and sends the SQL to Spark. You don't need to copy data into Docker.
 
 ```sh
-/tmp/bspark scalar "SELECT sum(id) FROM range(10)"
+./bspark scalar "$(cat fixtures/payout.sql)"
 ```
 
-That prints `45`.
-
-## What just happened
-
-`45` came back over a real gRPC connection, not a subprocess and not a different language in
-the path. Here is the whole round trip `scalar` just ran, pulled straight from
-`apps/bspark/main.blood` so it can never fall out of sync with what actually ships:
-
-<<< @/../apps/bspark/main.blood#scalar{blood}
-
-`with_client` opens one `grpc.Channel` and a fresh Spark session, runs the closure you give
-it, and closes the session afterward either way - on success, on failure, even if the
-closure itself fails partway through. `scalar` runs one trusted SELECT and expects exactly
-one row with one integer or null column back. No caller has to remember to close what
-`connect` opened; `with_client` is the one place that does.
-
-## Using spark in your own project
-
-Everything above runs `bspark`, this repository's own CLI. To call `spark` from a project
-of your own instead:
+You should see `2`. The query counts bad transaction IDs and adds one if
+the deposit differs. To see the individual amounts, switch from `scalar`
+(one integer or null) to `sql` (rows).
 
 ```sh
-blood new myproj && cd myproj
-blood pkg add github:com-vitthalmirji/blood-spark --path spark --branch main \
-  --caps Clock,Fs,Net,Process,Random,Scheduler
+./bspark sql "$(cat fixtures/changes.sql)"
 ```
 
-`blood pkg add` prints the `Grant` lines its transitive dependencies need - add those to
-`package.blood` alongside the `Dep` it also prints, then `blood pkg lock`. Write
-`main.blood` against `spark.*`, then `blood check` and `blood run`. No release tag exists
-yet (pre-alpha - see the [roadmap](/project/roadmap)), so `--branch main` tracks the moving
-target; pin `--rev <commit-sha>` instead once reproducibility matters.
+| Transaction | Approved cents | Received cents | Difference |
+| --- | ---: | ---: | ---: |
+| txn_A | 1200 | 1300 | +100 |
+| txn_B | -200 | -300 | -100 |
+| **Total** | **1000** | **1000** | **0** |
 
-## Reading a file and doing word count
+The command prints the first three columns. The last column explains why
+checking the total missed both errors.
 
-A single scalar read doesn't show what this looks like once you're reading real data and
-composing a transformation on top. Here's word count over an actual text file on disk -
-one line per row, the same shape PySpark and Scala's
-`col`/`explode`/`split`/`groupBy`/`count`/`orderBy` take, written in Blood - pulled from
-`examples/reading_files/main.blood`, a standalone program against the `spark` library with
-no CLI in the path:
+## 4. Correct the sample
 
-<<< @/../examples/reading_files/main.blood#read-text-word-count{blood}
+Change the received amounts to match the approved amounts. Save a separate
+copy so you can run both cases again.
 
-`spark.read_text(paths)` has the server read the file, one row per line, in a column
-named `value`; `spark.col`, `spark.explode` and `spark.split` build structured expressions
-- not SQL text - the same way `select_expr`/`group_by`/`order_by` build real queries.
-(`spark` here is blood-spark's own namespace, not Apache Spark; Blood has no `import`/`use`
-statement, so every call is spelled out in full.) `read_csv` and `read_parquet` work the
-same way for those formats. See [Examples](./examples) for the Python and Scala
-equivalents and what's verified against a live server.
+```sh
+sed 's/-300/-200/;s/1300/1200/' fixtures/payout.sql > corrected.sql
+./bspark scalar "$(cat corrected.sql)"
+```
 
-That's the whole surface for a single scalar read, and a first look at reading a file and
-composing a transformation on it. From here: [composing a real query plan](./queries) if
-one number isn't enough, or [reusing one session](./sessions) if your next query depends
-on this one.
+You should see `0`. Only the local SQL file changed. The query writes
+nothing to Spark.
+
+**Working mostly in SQL?** Try [filtering and grouping rows](./queries)
+or [reading CSV and Parquet](./examples). A path passed to `read_csv` must
+exist on the server. For a CSV on your laptop use `values_csv`.
+
+## 5. Make it your own Blood program {#your-own-report}
+
+Start in the repository root with Spark still running. Copy the two starter
+files into a **new sibling directory** so the project runs independently
+of this repository's workspace. The commands stop if the folder exists.
+
+```sh
+mkdir ../first_report &&
+  cp examples/first_report/*.blood fixtures/payout.sql ../first_report/ &&
+  cd ../first_report &&
+  blood pkg lock &&
+  blood run
+```
+
+You should see **Review 2 discrepancies**. Run the same program on the
+corrected data you made in step 4, or create it here if you came from the README.
+
+```sh
+sed 's/-300/-200/;s/1300/1200/' payout.sql > corrected.sql
+blood run -- corrected.sql
+```
+
+You should see **All entries match**. Now open `main.blood`, change the
+review message, and run `blood run` again to see your edit.
+
+<<< @/../examples/first_report/main.blood{blood}
+
+`with_client` opens a session and attempts to close it even on failure.
+The query returns an optional integer. A missing count means the program
+cannot decide whether everything matched. Only a real zero gives the
+success message.
+
+::: details How the starter gets its dependencies
+The manifest pins the Spark library to the v0.1.0 source tag. It lists
+the capabilities required by the client and its dependencies, including
+the network access needed for Spark Connect. Review them before using
+the starter in another project. Keep the generated `package.lock` with
+your program to reuse the resolved versions.
+
+<<< @/../examples/first_report/package.blood{blood}
+:::
+
+## Troubleshooting
+
+| Symptom | What to check |
+| --- | --- |
+| `blood` is missing | Run `export PATH="$HOME/.blood/bin:$PATH"` in this terminal and check `blood --version`. |
+| A dependency is missing from the cache | Run `blood pkg fetch` in the checkout, then repeat the build. |
+| The container name is taken | Run `docker ps -a --filter name=bspark-demo`. Reuse your running demo if it already serves port 15002. |
+| Connection refused | Check `docker logs bspark-demo` and `docker port bspark-demo`. Retry `./bspark scalar 'SELECT 1'` from the checkout when Spark is ready. |
+| A SQL file is missing | Run `pwd`. The CLI uses `fixtures/payout.sql` from the checkout. The standalone project uses its own `payout.sql`. |
+| Blood asks for dependency grants | Check that you copied both starter files, including `package.blood`, into a directory outside the workspace. Run `blood pkg lock` there. |
+
+## Finish or keep exploring
+
+Stop the demo with `docker stop bspark-demo` when you finish. The container
+is removed and your files remain. Run step 1 again to restart it.
+
+To build on the report, [read the typed payout rows](./examples#payout-reconciliation)
+or [run a second query using the first result](./sessions).
