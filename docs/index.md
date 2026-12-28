@@ -67,10 +67,9 @@ Build the same two columns in Blood.
 
 [Run the complete Blood program](/guide/getting-started#first-query).
 
-## Word count in Blood, Python and Scala
+## Word count, the same server, three clients
 
-Send three lines of text to Spark. Count each word and sort by frequency,
-breaking ties alphabetically. All three clients use the same Spark Connect server.
+The same word count, against the same Spark Connect server, from Python, Scala and Blood:
 
 ::: code-group
 
