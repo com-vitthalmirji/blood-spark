@@ -10,7 +10,7 @@ hero:
     light: /logo.svg
     dark: /logo-dark.svg
     alt: blood-spark
-  tagline: spark/ opens a real gRPC connection to a Spark Connect server and speaks the protocol itself. No subprocess, no other language in the path.
+  tagline: Run SQL from your terminal or build a query in Blood. Start by finding two transactions that a matching total hides.
   actions:
     - theme: brand
       text: Get started
@@ -23,12 +23,18 @@ hero:
       link: https://github.com/com-vitthalmirji/blood-spark
 
 features:
-  - title: No JVM gateway, no subprocess to babysit
-    details: Most Spark clients reach Spark through a JVM gateway (py4j) or by shelling out to another process. spark/ speaks Spark Connect's real gRPC protocol directly from Blood - one binary, one process, nothing else to install or watch crash.
-  - title: A query plan you build, not a string you hope is right
-    details: Concatenating SQL strings to compose a query is fragile and gives no structural guarantee. select/filter/limit build an actual query plan - only collect touches the network.
-  - title: One failure to handle, a result you can trust
-    details: Rejected locally, rejected by Spark's analyzer, or a dropped connection - every failure surfaces as one Failure.Query(message), and every read is capped at 100 rows, failing closed instead of handing back a silent partial result.
+  - title: Start with one number
+    details: Run a payout check against local Spark. The sample data comes with the query.
+    link: /guide/getting-started
+    linkText: Run the check
+  - title: See which rows changed
+    details: Inspect the transaction IDs and signed amounts in typed Arrow columns.
+    link: /guide/examples#payout-reconciliation
+    linkText: Read the rows
+  - title: Write your own report
+    details: Copy a working Blood project, change the output and run it against the same server.
+    link: /guide/getting-started#your-own-report
+    linkText: Try the starter
 ---
 
 > [!WARNING]

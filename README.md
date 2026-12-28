@@ -9,9 +9,9 @@
 
 # blood-spark
 
-Talk to [Apache Spark](https://spark.apache.org) from [Blood](https://blood-lang.org), entirely
-in Blood. `spark/` opens a real gRPC connection straight to a Spark Connect server and
-speaks the protocol itself, with no subprocess in the path. `bspark` is its command line.
+Run SQL from your terminal with `bspark`, or build a query in
+[Blood](https://blood-lang.org) with the `spark` library. Both connect directly
+to [Apache Spark](https://spark.apache.org) over Spark Connect.
 
 [![Docs](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/docs.yml)
 [![CI](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml)
@@ -19,99 +19,83 @@ speaks the protocol itself, with no subprocess in the path. `bspark` is its comm
 [![License: MIT](https://img.shields.io/badge/license-MIT-ed1525)](LICENSE)
 [![Blood 0.0.25](https://img.shields.io/badge/Blood-0.0.25-ed1525)](https://github.com/anomalyco/blood)
 
-**[Guide](https://com-vitthalmirji.github.io/blood-spark/) ·
+**[Getting started](https://com-vitthalmirji.github.io/blood-spark/guide/getting-started) |
 [API reference](https://com-vitthalmirji.github.io/blood-spark/api/)**
 
 </div>
 
-## Try it in 5 minutes
+## Find two mistakes in a matching payout
 
-Don't have a Spark Connect server reachable? Start a real one with Docker - about two
-minutes on a cold pull, the same Spark version `tests/run.sh` itself tests against:
+The bank deposited 1000 cents. The approved entries add up to 1000, and so
+do the received entries. Can you spot what changed?
+
+You'll run two queries against a local Spark server. The sample data travels
+with the SQL. You can start without a database, cloud account or cluster.
+[Follow the walkthrough and troubleshoot setup](https://com-vitthalmirji.github.io/blood-spark/guide/getting-started).
+
+### 1. Start Spark
+
+Use a terminal on macOS with Apple silicon or Linux on x86-64 or ARM64.
+You'll need Docker, Git, curl and a working C toolchain. Skip the Docker
+command if you already have Spark Connect at `127.0.0.1:15002`.
 
 ```sh
-docker run -d --name spark-connect -p 15002:15002 -e SPARK_NO_DAEMONIZE=true \
-  apache/spark:4.1.3-java21-python3 /opt/spark/sbin/start-connect-server.sh
+docker run -d --rm --name bspark-demo -p 127.0.0.1:15002:15002 \
+  -e SPARK_NO_DAEMONIZE=true apache/spark:4.1.3-java21-python3 \
+  /opt/spark/sbin/start-connect-server.sh
 ```
 
-Then download a prebuilt `bspark` for macOS (arm64) or Linux (x86_64) from the
-[latest release](https://github.com/com-vitthalmirji/blood-spark/releases/latest) - no
-Blood install needed:
+### 2. Build bspark
+
+Keep the same terminal open. Skip the first three lines if Blood 0.0.25
+is already on your PATH. The first setup downloads the packages listed in the lock file.
 
 ```sh
-host=$(uname -sm | tr ' ' '-' | tr '[:upper:]' '[:lower:]' | sed 's/darwin/macos/;s/x86_64\|amd64/x86_64/')
-curl -fsSL "https://github.com/com-vitthalmirji/blood-spark/releases/latest/download/bspark-$host" -o bspark
-chmod +x bspark
-./bspark scalar "SELECT sum(id) FROM range(10)"
-```
-
-That prints `45` - a real Spark query from pure Blood, against a real server you just
-started. (`docker rm -f spark-connect` tears it down.)
-
-Building from source works the same way on any platform Blood itself supports:
-
-```sh
-curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.25/tools/install/install.sh -o install-blood.sh
+sh install-blood.sh --version 0.0.25
 export PATH="$HOME/.blood/bin:$PATH"
 
-git clone https://github.com/com-vitthalmirji/blood-spark.git
+git clone --depth 1 https://github.com/com-vitthalmirji/blood-spark.git
 cd blood-spark
-blood build bspark.main -o /tmp/bspark
-/tmp/bspark scalar "SELECT sum(id) FROM range(10)"
+blood pkg fetch
+blood build bspark.main -o ./bspark
 ```
 
-That prints `45`. You just ran a real Spark query from pure Blood. (`--host`/`--port`
-default to `127.0.0.1:15002`; pass them when your server is elsewhere.)
+### 3. Count the differences, then see them
+
+Run these commands from the checkout. If the connection is refused, check
+`docker logs bspark-demo` for `Spark Connect server started` and retry.
 
 ```sh
-/tmp/bspark sql "SELECT id, id * 10 AS v FROM range(3)"
+./bspark scalar "$(cat fixtures/payout.sql)"
+./bspark sql "$(cat fixtures/changes.sql)"
 ```
 
-That prints a small table. `/tmp/bspark groupby --by word --agg "count(*) AS n" SQL` runs the
-same typed DataFrame-style `group_by`/`agg` API shown in
-[Examples](https://com-vitthalmirji.github.io/blood-spark/guide/examples).
+The first command prints `2`. The second prints the ID, approved cents and
+received cents for each difference.
 
-Reading real files is just as direct - `read_csv`/`read_text` have the server read the path,
-no SQL text:
+```text
+txn_A   1200   1300
+txn_B   -200   -300
+```
+
+One entry is 100 cents higher and the other is 100 lower. The errors cancel
+out in the total. Try correcting the two amounts in memory and run it again.
 
 ```sh
-blood build reading_files.main -o /tmp/reading_files
-/tmp/reading_files 127.0.0.1 15002 fixtures/people.csv fixtures/lines.txt
+./bspark scalar "$(sed 's/-300/-200/;s/1300/1200/' fixtures/payout.sql)"
 ```
 
-Read on in the [Guide](https://com-vitthalmirji.github.io/blood-spark/) for the rest: a
-persistent session for a dependent query, composing `select`/`filter`/`limit` into a real
-query plan, and what happens when something goes wrong.
+You should see `0`. The original files are unchanged.
 
-## Add spark to your own project
+### Keep going
 
-`bspark` above is this repository's own CLI. To call `spark` from a project of your own:
+- **Write a Blood program.** [Copy the starter](https://com-vitthalmirji.github.io/blood-spark/guide/getting-started#your-own-report) and turn the count into a review message.
+- **Explore the data.** [Read the payout rows as Arrow batches](https://com-vitthalmirji.github.io/blood-spark/guide/examples#payout-reconciliation) or [build a query with filters and groups](https://com-vitthalmirji.github.io/blood-spark/guide/queries).
+- **Use another server.** Run `./bspark --host HOST --port PORT scalar 'SELECT 1'` on a trusted network. See [connection limits](https://com-vitthalmirji.github.io/blood-spark/guide/configuration).
 
-```sh
-blood new myproj && cd myproj
-blood pkg add github:com-vitthalmirji/blood-spark --path spark --branch main \
-  --caps Clock,Fs,Net,Process,Random,Scheduler
-```
-
-`blood pkg add` prints the `Grant` lines its transitive dependencies (`grpc`, `http`,
-`schedule`, `tls`, `tls.io`) need - add those to `package.blood` alongside the `Dep` it
-also prints, then:
-
-```sh
-blood pkg lock
-```
-
-Write `main.blood` against `spark.*` (`spark.with_client`, `spark.query`, `spark.read_csv`,
-...), then:
-
-```sh
-blood check
-blood run
-```
-
-No release tag exists yet (pre-alpha, see the [roadmap](https://com-vitthalmirji.github.io/blood-spark/project/roadmap))
-- `--branch main` tracks the moving target; pin `--rev <commit-sha>` instead once you need
-reproducibility.
+When you're finished, run `docker stop bspark-demo` if you started the demo
+container. Docker removes it automatically.
 
 ## Architecture
 
@@ -160,9 +144,9 @@ example using a payout reconciliation whose total hides two changes.
 sh tests/run.sh
 ```
 
-This builds `spark/`, `apps/bspark` and the standalone programs in `examples/`,
+This builds the library, CLI, word count, file reader and payout example,
 runs the library's tests on both engines, starts a local Spark Connect server on an
-ephemeral port, and checks everything in the
+ephemeral port, and checks the examples from the
 [Guide](https://com-vitthalmirji.github.io/blood-spark/) against it - including the
 PySpark and Scala Spark Connect clients, and an interrupted connection. Needs Blood, JDK 21,
 Maven and Python 3 on PATH.
