@@ -35,13 +35,13 @@ Download a prebuilt `bspark` for macOS (arm64) or Linux (x86_64) from the
 Blood install needed:
 
 ```sh
-curl -fsSLO https://github.com/com-vitthalmirji/blood-spark/releases/latest/download/bspark-macos-arm64
-chmod +x bspark-macos-arm64
-./bspark-macos-arm64 scalar "SELECT sum(id) FROM range(10)"
+host=$(uname -sm | tr ' ' '-' | tr '[:upper:]' '[:lower:]' | sed 's/darwin/macos/;s/x86_64\|amd64/x86_64/')
+curl -fsSL "https://github.com/com-vitthalmirji/blood-spark/releases/latest/download/bspark-$host" -o bspark
+chmod +x bspark
+./bspark scalar "SELECT sum(id) FROM range(10)"
 ```
 
-(Swap `bspark-macos-arm64` for `bspark-linux-x86_64` on Linux.) Building from source
-works the same way on any platform Blood itself supports:
+Building from source works the same way on any platform Blood itself supports:
 
 ```sh
 curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh

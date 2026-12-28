@@ -161,9 +161,10 @@ jobs:
             Blood ${{ env.BLOOD_VERSION }}.
 
             ```sh
-            curl -fsSLO https://github.com/${{ github.repository }}/releases/download/${{ env.RELEASE_TAG }}/bspark-macos-arm64
-            chmod +x bspark-macos-arm64
-            ./bspark-macos-arm64 scalar "SELECT sum(id) FROM range(10)"
+            host=$(uname -sm | tr ' ' '-' | tr '[:upper:]' '[:lower:]' | sed 's/darwin/macos/;s/x86_64\|amd64/x86_64/')
+            curl -fsSL "https://github.com/${{ github.repository }}/releases/download/${{ env.RELEASE_TAG }}/bspark-$host" -o bspark
+            chmod +x bspark
+            ./bspark scalar "SELECT sum(id) FROM range(10)"
             ```
 
             See the [Guide](https://com-vitthalmirji.github.io/blood-spark/) and
