@@ -7,22 +7,35 @@ column order - `select` replaces the column list each time it's called, matching
 
 ## Build a filter in Blood
 
-Keep IDs greater than two and exclude ID five. This builds a plan locally.
+Keep IDs greater than two and exclude ID five. Blood checks the comparisons
+while building the program. The query stays local until collection.
 
 ```blood
-let above_two = spark.col("id").gt(spark.lit_i64(2))
-let five = spark.col("id").equal_to(spark.lit_i64(5))
+let above_two = spark.column<i64>("id").gt(spark.lit(2i64))
+let five = spark.column<i64>("id").equal_to(spark.lit(5i64))
 let plan = spark.query("SELECT id FROM range(7)")?
     .filter_expr(above_two.and(five.not()))
 ```
 
 Running `plan.collect(mut client)?` returns IDs 3, 4 and 6.
-Comparisons produce a `Predicate`. Blood rejects a bare `spark.col("id")`
-in `filter_expr` or as an argument to `and` or `or`. Spark still checks
-column names and operand types against the actual data.
+Comparisons produce a `Predicate`. Blood rejects a bare column in
+`filter_expr` or as an argument to `and` or `or`.
 
-Use `lit_str` for text values, including those with quotes. The client
-sends the value as a literal. For trusted SQL, `filter("id > 2 AND id <> 5")`
+### Check comparison operands
+
+Use `column<i64>` for integers and `column<str>` for text. The type of
+`lit` comes from its value. Both operands of `gt`, `equal_to` and
+`eq_null_safe` must have the same type. Replacing `2i64` above with
+`"2"` produces a compile error. Text values stay literal, including quotes.
+
+```blood
+let name = spark.column<str>("name").equal_to(spark.lit("O'Brien"))
+```
+
+A column annotation states what you expect. It adds no cast or schema
+request. Spark still resolves names and applies its own type coercion rules
+to the actual data. For dynamic expressions, keep using `spark.col` with
+`lit_i64` or `lit_str`. For trusted SQL, `filter("id > 2 AND id <> 5")`
 remains available.
 
 ### Comparing nullable columns
