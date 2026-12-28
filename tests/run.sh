@@ -3,7 +3,12 @@ set -eu
 cd "$(dirname "$0")/.."
 work=$(mktemp -d)
 server=
+release_client=
 cleanup() {
+  if [ -n "$release_client" ]; then
+    kill "$release_client" 2>/dev/null || true
+    wait "$release_client" || true
+  fi
   if [ -n "$server" ]; then
     kill "$server" 2>/dev/null || true
     wait "$server" || true
@@ -43,6 +48,9 @@ EOF
     fi
     grep -q 'type_mismatch.*bspark.invalid_filter' log || { cat log; exit 1; }
   done
+  rm apps/bspark/invalid.blood
+  cp "$OLDPWD/tests/session.blood" apps/bspark/main.blood
+  blood build bspark.main -o "$work/session"
 )
 blood build payout.main -o "$work/payout"
 blood build bspark.main -o "$work/bspark"
@@ -112,6 +120,8 @@ session_ids >seen
 bspark config spark.app.name >actual
 printf 'spark.app.name\tblood-spark-test\n' >expected
 cmp expected actual
+one_fresh_session seen
+./session "$port"
 one_fresh_session seen
 echo 'Config/Get over a pure Blood grpc.Channel, with a clean session release, passed'
 
@@ -254,20 +264,17 @@ refuse() {
   grep -q "$2" err || { cat err; exit 1; }
   one_fresh_session seen
 }
-# A query rejected before it reaches the server (no SELECT prefix) opens no session.
-refuse_local() {
-  status=0
-  bspark scalar "$1" >out 2>err || status=$?
-  test "$status" = 1
-  test ! -s out
-  grep -q "$2" err || { cat err; exit 1; }
-}
-refuse 'SELECT 1 WHERE false' 'expected exactly one row and one column'
-refuse 'SELECT * FROM range(2)' 'expected exactly one row and one column'
-refuse 'SELECT 1,2' 'expected exactly one row and one column'
+# An invalid port would mask this local error if we opened the channel first.
+status=0
+./bspark --port 0 scalar 'DROP TABLE example' >out 2>err || status=$?
+test "$status" = 1
+test ! -s out
+grep -q '^bspark: input: expected a trusted SELECT' err || { cat err; exit 1; }
+refuse 'SELECT 1 WHERE false' '^bspark: decode: expected exactly one row and one column'
+refuse 'SELECT * FROM range(2)' '^bspark: decode: expected exactly one row and one column'
+refuse 'SELECT 1,2' '^bspark: decode: expected exactly one row and one column'
 refuse "SELECT 'x'" 'expected an integer'
 refuse 'SELECT no_such_field' 'UNRESOLVED_COLUMN'
-refuse_local 'DROP TABLE example' 'expected a trusted SELECT'
 refuse 'SELECT 1; SELECT 2' 'PARSE_SYNTAX_ERROR'
 echo 'Refusals for malformed, non-scalar and non-SELECT queries passed'
 
@@ -275,7 +282,7 @@ status=0
 bspark sql 'SELECT id FROM range(150)' >out 2>err || status=$?
 test "$status" = 1
 test ! -s out
-grep -q 'more than 100 rows' err
+grep -q '^bspark: limit: more than 100 rows' err
 one_fresh_session seen
 echo 'Row bound enforced on an oversized result passed'
 for sql in "SELECT repeat('x', 1048577)" "SELECT repeat('x', 600000) FROM range(2)"; do
@@ -283,7 +290,7 @@ for sql in "SELECT repeat('x', 1048577)" "SELECT repeat('x', 600000) FROM range(
   bspark sql "$sql" >out 2>err || status=$?
   test "$status" = 1
   test ! -s out
-  grep -q 'more than 1 MiB' err || { cat err; exit 1; }
+  grep -q '^bspark: limit: more than 1 MiB' err || { cat err; exit 1; }
   one_fresh_session seen
 done
 echo 'Arrow IPC byte bound enforced within and across batches'
@@ -308,6 +315,16 @@ cmp expected actual
 one_fresh_session seen
 echo 'A failed second read released its session and left the next call independent'
 
+# Keep a successful read open until ReleaseSession can no longer reach Spark.
+./session "$port" interrupt &
+release_client=$!
+for _ in $(seq 1 30); do
+  if test -f ready; then break; fi
+  kill -0 "$release_client" || exit 1
+  sleep 1
+done
+test -f ready
+
 # Interrupt a real job after the server starts a new task.
 before=$(grep -c 'TaskSetManager: Starting task' server.log)
 bspark sql 'SELECT CAST(sum(sin(id)) AS BIGINT) FROM range(10000000000)' >out 2>err &
@@ -320,9 +337,12 @@ test "$(grep -c 'TaskSetManager: Starting task' server.log)" -gt "$before"
 kill -KILL "$server"
 wait "$server" 2>/dev/null || true
 server=
+printf stopped >stopped
+wait "$release_client"
+release_client=
 status=0
 wait "$client" || status=$?
 test "$status" = 1
 test ! -s out
-grep -q '^bspark: ' err
+grep -q '^bspark: query: ' err
 echo 'Interrupted query over a lost connection passed'

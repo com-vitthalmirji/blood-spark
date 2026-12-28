@@ -60,7 +60,7 @@ Build the query from the three lines above. `collect_as` returns
 <<< @/../examples/word_count/main.blood#word-count-chain{blood}
 
 The [complete program](https://github.com/com-vitthalmirji/blood-spark/blob/main/examples/word_count/main.blood)
-handles `InvalidWordCount` separately from `spark.Failure.Query`.
+handles `InvalidWordCount` separately from `spark.Failure`.
 Blood checks that the caller handles or propagates both. The program prints
 only after all rows pass and `with_client` has attempted to close the session.
 

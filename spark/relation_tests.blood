@@ -10,7 +10,7 @@ test "query rejects anything that is not a SELECT" {
         let rejected = try {
             let _ = query(sql.clone())?
             false
-        } catch { Failure.Query(_) => true }
+        } catch { Failure.Input(_) => true, _ => ? }
         assert rejected
     }
 }
@@ -48,7 +48,7 @@ test "decode_cell rejects an unsupported Arrow type" {
     let rejected = try {
         let _ = decode_cell(column, 0u64)?
         false
-    } catch { Failure.Query(_) => true }
+    } catch { Failure.Decode(_) => true, _ => ? }
     assert rejected
 }
 
@@ -58,7 +58,7 @@ test "Arrow IPC bytes count across replies and accept the exact limit" {
     let refused = try {
         let _ = remaining_bytes(remaining, 2)?
         false
-    } catch { Failure.Query(_) => true }
+    } catch { Failure.Limit(_) => true, _ => ? }
     assert refused
 }
 
@@ -152,11 +152,18 @@ test "local CSV rejects long and short rows before encoding" {
         let rejected = try {
             let _ = parse_csv_values(input)?
             false
-        } catch { Failure.Query(message) => message.contains("line 3") && message.contains("expected 2") }
+        } catch { Failure.Input(message) => message.contains("line 3") && message.contains("expected 2"), _ => ? }
         assert rejected
     }
 }
 
 test "local CSV counts quoted commas and empty fields correctly" {
     let _ = parse_csv_values("a,b\r\n\"one,two\",\r\n,three\r\n")?
+}
+
+test "only transient dial errors qualify for another attempt" {
+    assert should_retry_connect(grpc.Status.new(.Unavailable, "refused"))
+    assert should_retry_connect(grpc.Status.new(.DeadlineExceeded, "timeout"))
+    assert !should_retry_connect(grpc.Status.new(.Cancelled, "cancelled"))
+    assert !should_retry_connect(grpc.Status.new(.InvalidArgument, "invalid target"))
 }

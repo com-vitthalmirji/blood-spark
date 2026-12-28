@@ -94,3 +94,19 @@ There's also a typed column API - `col`, `explode`, `split`, `.alias`, `.desc`/`
 alongside the SQL-expression-string one, for building expressions without strings:
 `select_expr([explode(split(col("line"), " ")).alias("word")])`. See
 [Examples](./examples) for the full example, verified against a live server.
+
+## Read one integer from a plan
+
+Inside `with_client`, use `scalar` when you expect exactly one cell.
+
+```blood
+let id = spark.column<i64>("id")
+let answer = spark.query("SELECT id FROM range(3)")?
+    .filter_expr(id.gt(spark.lit(1i64)))
+    .scalar(mut client)?
+```
+
+This returns `.Some(2)`. A single SQL null returns `.None`. Zero rows,
+extra rows or columns, and non-integer values fail with `Failure.Decode`
+within the usual [result limits](./sessions#handling-failures).
+The SQL helper `spark.scalar(sql, mut client)?` uses the same action.

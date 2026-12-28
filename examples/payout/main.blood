@@ -11,7 +11,7 @@ priv fn cents(column: arrow.Array, i: u64) -> Option<i64> fails { spark.Failure 
         if p.is_valid(i) { return .Some(p.i64_at(i)) }
         return .None
     }
-    fail spark.Failure.Query("expected BIGINT cents")
+    fail spark.Failure.Decode("expected BIGINT cents")
 }
 
 // The report owns this schema. Validate all batches before displaying any row.
@@ -22,17 +22,17 @@ priv fn changes(batches: Vec<arrow.RecordBatch>) -> Vec<Change> fails { spark.Fa
         if fields.len() != 3 || fields[0].name != "id" || fields[1].name != "expected" ||
            fields[2].name != "actual" || !(fields[0].data_type is .Utf8) ||
            !(fields[1].data_type is .Int64) || !(fields[2].data_type is .Int64) {
-            fail spark.Failure.Query("expected id STRING, expected BIGINT, actual BIGINT in order")
+            fail spark.Failure.Decode("expected id STRING, expected BIGINT, actual BIGINT in order")
         }
         for i in 0..b.num_rows() {
             if b.column(0) is .Binary(ids) {
-                let key = ids.get_str(i) catch { _ => fail spark.Failure.Query("invalid transaction id") }
+                let key = ids.get_str(i) catch { _ => fail spark.Failure.Decode("invalid transaction id") }
                 if key is .Some(id) && id.len > 0 {
                     rows.push(Change { id: id.clone(), expected: cents(b.column(1), i)?, actual: cents(b.column(2), i)? })
                     continue
                 }
             }
-            fail spark.Failure.Query("missing transaction id")
+            fail spark.Failure.Decode("missing transaction id")
         }
     }
     rows
@@ -48,8 +48,8 @@ pub fn main() -> u8 {
         let port_text = std.sys.Env.arg(1) ?? "15002"
         let path = std.sys.Env.arg(2) ?? "fixtures/changes.sql"
         try {
-            let port = std.num.parse_u16(port_text) catch { _ => fail spark.Failure.Query("invalid port") }
-            let sql = std.sys.Fs.read_text(path) catch { _ => fail spark.Failure.Query("cannot read UTF-8 query") }
+            let port = std.num.parse_u16(port_text) catch { _ => fail spark.Failure.Input("invalid port") }
+            let sql = std.sys.Fs.read_text(path) catch { _ => fail spark.Failure.Input("cannot read UTF-8 query") }
             let batches = spark.with_client<Vec<arrow.RecordBatch>>(host, port) { client =>
                 spark.query(sql.clone())?.collect_batches(mut client)?
             }?
@@ -59,8 +59,8 @@ pub fn main() -> u8 {
             }
             0u8
         } catch {
-            spark.Failure.Query(message) => { std.sys.Stdio.eprintln("payout: $message"); 1u8 },
             std.sys.IoError { .. } => { std.sys.Stdio.eprintln("payout: file or output error"); 1u8 },
+            e => { std.sys.Stdio.eprintln("payout: ${e.message()}"); 1u8 },
         }
     }
 }

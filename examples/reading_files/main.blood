@@ -30,7 +30,7 @@ pub fn main() -> u8 {
         let text_path = std.sys.Env.arg(3) ?? "fixtures/lines.txt"
         let parquet_path: Option<str> = std.sys.Env.arg(4)
         try {
-            let port = std.num.parse_u16(port_text) catch { _ => fail spark.Failure.Query("expected a local port") }
+            let port = std.num.parse_u16(port_text) catch { _ => fail spark.Failure.Input("expected a local port") }
             // #region read-csv
             let csv_rows = spark.with_client<Vec<Vec<spark.Cell>>>(host, port) { client =>
                 spark.read_csv([csv_path.clone()], [("header", "true"), ("inferSchema", "true")])
@@ -70,8 +70,8 @@ pub fn main() -> u8 {
             // #endregion read-parquet
             0u8
         } catch {
-            spark.Failure.Query(message) => { std.sys.Stdio.eprintln("reading_files: $message"); 1u8 },
             std.sys.IoError { .. } => 1u8,
+            e => { std.sys.Stdio.eprintln("reading_files: ${e.message()}"); 1u8 },
         }
     }
 }
