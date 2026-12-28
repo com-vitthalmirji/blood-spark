@@ -153,5 +153,7 @@ Maven and Python 3 on PATH.
 
 ---
 
+Questions that don't fit a GitHub issue or discussion: hello@blood-spark.dev.
+
 Not affiliated with, endorsed by, or sponsored by the Apache Software Foundation or Anomaly.
 Apache Spark and Blood are trademarks of their respective owners.

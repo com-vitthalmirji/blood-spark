@@ -3,8 +3,9 @@
 ## Reporting a vulnerability
 
 Report it privately, through [GitHub Security Advisories for this
-repository](https://github.com/com-vitthalmirji/blood-spark/security/advisories/new). Don't
-open a public issue, discussion or pull request for it.
+repository](https://github.com/com-vitthalmirji/blood-spark/security/advisories/new), or by
+email to security@blood-spark.dev. Don't open a public issue, discussion or pull request
+for it.
 
 Include what you can of:
 
