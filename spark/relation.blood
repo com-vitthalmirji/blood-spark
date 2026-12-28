@@ -733,22 +733,20 @@ pub fn Client.close(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.C
     match result { .Err(reason) => fail reason, .Ok(_) => {} }
 }
 
-/// Like Client.close, but swallows a release failure - for defer, where the result can't be
-/// handled. The channel still closes either way, matching std.test.TempDir.close_quiet.
+/// Best-effort release for callers that explicitly accept losing a cleanup error.
 pub fn Client.close_quiet(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
-    let _ = try Client.close(move c)
+    Client.close(move c) catch { _ => {} }
 }
 
 // #region with-client
-/// Opens a session, runs body, and closes it either way - connect, defer close_quiet,
-/// call body, the same shape as std.with_temp_dir. No caller has to pair connect with its
-/// own close or remember to do it on every exit path; this is the one place that does.
+/// Release once after the body. A release failure replaces a successful result,
+/// but never masks an earlier query or decoder error. No request is replayed.
 @inline
 pub fn with_client<T>(host: str, port: u16, body: (mut Client) -> T from { body } fails E) -> T
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
     fails { Failure, E } {
     let c: Client = connect(host, port)?
-    defer Client.close_quiet(move c)
+    defer Client.close(move c)?
     body(mut c)?
 }
 // #endregion with-client
@@ -877,20 +875,22 @@ pub fn Query.collect_batches(move q: Query, mut client: Client) -> Vec<arrow.Rec
     result
 }
 
-/// Call Config/Get over a pure Blood grpc.Channel against the generated
-/// spark.connect.SparkConnectServiceClient. Proves pkg/grpc, bproto codegen and the
-/// real server (grpc-java over Netty) agree on the wire.
+/// Read one setting in a fresh session. Use Client.config_get to reuse an open one.
 pub fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigResponse
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
     fails { Failure } {
-    // Reuses connect's dial, including its retry-on-transient-failure, instead of opening its
-    // own channel - this used to duplicate connect's dial logic verbatim, which is exactly why
-    // it didn't pick up retry when connect grew it.
-    let Client { client, session_id } = connect(host, port)?
+    with_client<spark.connect.ConfigResponse>(host, port) { c =>
+        c.config_get(key)?
+    }?
+}
+
+/// Read a setting without opening or closing a connection.
+pub fn Client.config_get(mut c: Client, key: str) -> spark.connect.ConfigResponse
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
     let keys: Vec<str> = Vec.new()
     keys.push(key.clone())
     let request = spark.connect.ConfigRequest {
-        session_id: session_id.clone(),
+        session_id: c.session_id.clone(),
         client_observed_server_side_session_id: .None,
         user_context: .Some(spark.connect.UserContext {
             user_id: "blood-spark",
@@ -905,24 +905,9 @@ pub fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigRespons
         client_type: .None,
         unknown: proto.UnknownFields.empty(),
     }
-    let result: Result<spark.connect.ConfigResponse, Failure> = try {
-        .Ok(spark.connect.SparkConnectServiceClient.config(mut client, request)?)
-    } catch { status => .Err(Failure.Query(status.message)) }
-    let release = spark.connect.ReleaseSessionRequest {
-        session_id: session_id.clone(),
-        user_context: .Some(spark.connect.UserContext {
-            user_id: "blood-spark",
-            user_name: "",
-            extensions: Vec.new(),
-            unknown: proto.UnknownFields.empty(),
-        }),
-        client_type: .None,
-        allow_reconnect: false,
-        unknown: proto.UnknownFields.empty(),
-    }
-    let _ = spark.connect.SparkConnectServiceClient.release_session(mut client, release) ?? spark.connect.ReleaseSessionResponse {}
-    spark.connect.SparkConnectServiceClient.close(move client)
-    match result { .Err(reason) => fail reason, .Ok(response) => response }
+    try {
+        spark.connect.SparkConnectServiceClient.config(mut c.client, request)?
+    } catch { status => fail Failure.Query(status.message) }
 }
 
 /// Run one trusted SELECT expected to return exactly one row and one integer or
