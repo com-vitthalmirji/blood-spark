@@ -14,6 +14,8 @@ in Blood. `spark/` opens a real gRPC connection straight to a Spark Connect serv
 speaks the protocol itself, with no subprocess in the path. `bspark` is its command line.
 
 [![Docs](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/docs.yml)
+[![CI](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml)
+[![Release](https://img.shields.io/github/v/release/com-vitthalmirji/blood-spark?color=ed1525)](https://github.com/com-vitthalmirji/blood-spark/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ed1525)](LICENSE)
 [![Blood 0.0.25](https://img.shields.io/badge/Blood-0.0.25-ed1525)](https://github.com/anomalyco/blood)
 
@@ -24,10 +26,22 @@ speaks the protocol itself, with no subprocess in the path. `bspark` is its comm
 
 ## Try it in 5 minutes
 
-You need [Blood](https://blood-lang.org) and a Spark Connect server already running
-somewhere reachable (`127.0.0.1:15002` below). If you don't have one handy, `sh tests/run.sh`
-(see [Run the full check](#run-the-full-check)) starts a throwaway one for you, at the cost
-of needing JDK and Maven too.
+You need a Spark Connect server already running somewhere reachable (`127.0.0.1:15002`
+below). If you don't have one handy, `sh tests/run.sh` (see
+[Run the full check](#run-the-full-check)) starts a throwaway one for you.
+
+Download a prebuilt `bspark` for macOS (arm64) or Linux (x86_64) from the
+[latest release](https://github.com/com-vitthalmirji/blood-spark/releases/latest) - no
+Blood install needed:
+
+```sh
+curl -fsSLO https://github.com/com-vitthalmirji/blood-spark/releases/latest/download/bspark-macos-arm64
+chmod +x bspark-macos-arm64
+./bspark-macos-arm64 scalar "SELECT sum(id) FROM range(10)"
+```
+
+(Swap `bspark-macos-arm64` for `bspark-linux-x86_64` on Linux.) Building from source
+works the same way on any platform Blood itself supports:
 
 ```sh
 curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh && sh install.sh

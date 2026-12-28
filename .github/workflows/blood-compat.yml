@@ -1,0 +1,124 @@
+name: Blood compatibility
+
+# Blood ships a new release roughly daily. This tracks Blood's latest release against
+# blood-spark's current main - separate from ci.yml, which stays on the pinned
+# BLOOD_VERSION for reproducible, non-flaky PR checks. A failure here means Blood's
+# latest release broke something, not that blood-spark's own change did; it doesn't
+# block merges, it only flags.
+
+on:
+  schedule:
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  check:
+    name: Lint, test and run against Blood's latest release
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      blood_version: ${{ steps.install.outputs.version }}
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install Blood (latest, unpinned)
+        id: install
+        run: |
+          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
+          sh install.sh --version latest
+          rm install.sh
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          echo "version=$("$HOME/.blood/bin/blood" --version)" >> "$GITHUB_OUTPUT"
+      - run: BLOOD_TOOLCHAIN=local blood pkg fetch
+      - run: BLOOD_TOOLCHAIN=local blood lint spark apps/bspark examples/word_count examples/reading_files
+      - run: BLOOD_TOOLCHAIN=local blood test spark --engine native
+      - run: BLOOD_TOOLCHAIN=local blood test spark --engine vm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 21
+      - uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+      - run: BLOOD_TOOLCHAIN=local sh tests/run.sh
+
+  flag:
+    name: Flag a breaking change
+    needs: check
+    if: failure()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@v7
+        env:
+          RUN_URL: https://github.com/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          BLOOD_VERSION: ${{ needs.check.outputs.blood_version }}
+        with:
+          script: |
+            const label = 'blood-compat';
+            const runUrl = process.env.RUN_URL;
+            const bloodVersion = process.env.BLOOD_VERSION || 'unknown';
+            const existing = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: label,
+            });
+            const body = `Blood's latest release (${bloodVersion}) broke blood-spark's main. See the failing run: ${runUrl}`;
+            if (existing.data.length > 0) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: existing.data[0].number,
+                body,
+              });
+            } else {
+              await github.rest.issues.create({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                title: 'Blood compatibility: latest release breaks main',
+                body,
+                labels: [label],
+              });
+            }
+
+  resolve:
+    name: Close the tracking issue once green again
+    needs: check
+    if: success()
+    runs-on: ubuntu-latest
+    permissions:
+      issues: write
+    steps:
+      - uses: actions/github-script@v7
+        with:
+          script: |
+            const label = 'blood-compat';
+            const existing = await github.rest.issues.listForRepo({
+              owner: context.repo.owner,
+              repo: context.repo.repo,
+              state: 'open',
+              labels: label,
+            });
+            for (const issue of existing.data) {
+              await github.rest.issues.createComment({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                body: 'Passing again against Blood\'s latest release.',
+              });
+              await github.rest.issues.update({
+                owner: context.repo.owner,
+                repo: context.repo.repo,
+                issue_number: issue.number,
+                state: 'closed',
+              });
+            }
