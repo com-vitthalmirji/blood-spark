@@ -138,8 +138,11 @@ priv fn run(move c: Cli) -> u8
                 let base = std.text.trim(std.sys.Fs.read_text(file)?)
                 // #region relation
                 let rows = spark.with_client<Vec<Vec<spark.Cell>>>(host, port) { client =>
+                    let single_pair = spark.col("approvals").equal_to(spark.lit_i64(1))
+                        .and(spark.col("items").equal_to(spark.lit_i64(1)))
+                    let same_amount = spark.col("expected").eq_null_safe(spark.col("actual"))
                     spark.query(base)?
-                        .filter("approvals <> 1 OR items <> 1 OR NOT (expected <=> actual)")
+                        .filter_expr(single_pair.not().or(same_amount.not()))
                         .select(["id", "expected", "actual", "CAST(expected AS DOUBLE) AS expected_amount", "actual < 0 AS actual_negative"])
                         .limit(100u32)
                         .collect(mut client)?

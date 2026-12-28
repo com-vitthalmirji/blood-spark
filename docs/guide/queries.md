@@ -5,7 +5,33 @@
 column order - `select` replaces the column list each time it's called, matching
 `selectExpr` semantics rather than adding to it.
 
-Here is a full example, taken directly from the same handler the `relation` subcommand runs:
+## Build a filter in Blood
+
+Keep IDs greater than two and exclude ID five. This builds a plan locally.
+
+```blood
+let above_two = spark.col("id").gt(spark.lit_i64(2))
+let five = spark.col("id").equal_to(spark.lit_i64(5))
+let plan = spark.query("SELECT id FROM range(7)")?
+    .filter_expr(above_two.and(five.not()))
+```
+
+Running `plan.collect(mut client)?` returns IDs 3, 4 and 6.
+Comparisons produce a `Predicate`. Blood rejects a bare `spark.col("id")`
+in `filter_expr` or as an argument to `and` or `or`. Spark still checks
+column names and operand types against the actual data.
+
+Use `lit_str` for text values, including those with quotes. The client
+sends the value as a literal. For trusted SQL, `filter("id > 2 AND id <> 5")`
+remains available.
+
+### Comparing nullable columns
+
+`equal_to` returns unknown when either operand is null. Negating unknown
+leaves it unknown, and a filter keeps only true rows. Use `eq_null_safe`
+to treat two nulls as equal and one null as a mismatch.
+
+The `relation` command uses this rule when comparing two columns.
 
 <<< @/../apps/bspark/main.blood#relation{blood}
 

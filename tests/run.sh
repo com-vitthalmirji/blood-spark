@@ -15,6 +15,25 @@ blood lint spark apps/bspark examples/word_count examples/reading_files examples
 for engine in native vm; do
   BLOOD_NO_VERDICT_CACHE=1 blood test spark --engine "$engine"
 done
+# Compile invalid client code outside the checkout so the workspace stays usable.
+mkdir "$work/probe"
+cp -R workspace.blood package.lock apps examples spark "$work/probe/"
+(
+  cd "$work/probe"
+  for condition in 'spark.col("id")' 'spark.col("id").gt(spark.lit_i64(0)).and(spark.lit_i64(1))'; do
+    cat >apps/bspark/invalid.blood <<EOF
+namespace bspark
+pub fn invalid_filter(move q: spark.Query) -> spark.Query {
+    q.filter_expr($condition)
+}
+EOF
+    if blood check apps/bspark/invalid.blood >log 2>&1; then
+      echo "Unexpectedly accepted $condition" >&2
+      exit 1
+    fi
+    grep -q 'type_mismatch.*bspark.invalid_filter' log || { cat log; exit 1; }
+  done
+)
 blood build payout.main -o "$work/payout"
 blood build bspark.main -o "$work/bspark"
 blood build word_count.main -o "$work/word_count"
@@ -116,6 +135,30 @@ printf 'txn_A\t1200\t1300\t1200.0\tfalse\ntxn_B\t-200\t-300\t-200.0\ttrue\n' | s
 cmp expected sorted
 one_fresh_session seen
 echo 'ExecutePlan, Arrow decode and a real Project/Filter/Limit relation tree, no Rust, passed'
+
+# Compare the structured predicate with the original SQL, including unknown results.
+cat >pairs.sql <<'SQL'
+SELECT * FROM VALUES
+  ('equal', 5, 5, 1, 1),
+  ('missing', 5, NULL, 1, 1),
+  ('both_null', NULL, NULL, 1, 1),
+  ('extra', 5, 5, 1, 2),
+  ('unknown', 5, 5, NULL, 1),
+  ('different', 5, 6, NULL, 1)
+AS pairs(id, expected, actual, approvals, items)
+SQL
+bspark relation pairs.sql >actual
+one_fresh_session seen
+bspark sql "SELECT id, expected, actual, CAST(expected AS DOUBLE), actual < 0
+  FROM ($(cat pairs.sql)) WHERE approvals <> 1 OR items <> 1 OR NOT (expected <=> actual)" >expected
+one_fresh_session seen
+sort actual >sorted
+sort expected >reference
+cmp reference sorted
+cut -f1 sorted >ids
+printf 'different\nextra\nmissing\n' >expected_ids
+cmp expected_ids ids
+echo 'Structured predicates match SQL for nulls and compound conditions'
 
 wordcount_expected() {
   printf 'the\t4\ndog\t2\nfox\t2\nlazy\t2\nbrown\t1\njumps\t1\nover\t1\nquick\t1\n'
