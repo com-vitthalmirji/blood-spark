@@ -61,3 +61,36 @@ test "Arrow IPC bytes count across replies and accept the exact limit" {
     } catch { Failure.Query(_) => true }
     assert refused
 }
+
+@derive(Copy)
+priv enum InvalidId { WrongWidth, WrongType }
+
+priv fn read_id(row: Vec<Cell>) -> i64 fails { InvalidId } {
+    if row.len() != 1 { fail InvalidId.WrongWidth }
+    match row[0] {
+        .I64(id) => id,
+        _ => fail InvalidId.WrongType,
+    }
+}
+
+test "typed rows preserve order and handle an empty result" {
+    let ids = decode_rows<i64>([[.I64(7)], [.I64(-1)]], read_id)?
+    assert ids.len() == 2 && ids[0] == 7 && ids[1] == -1
+    assert decode_rows<i64>([], read_id)?.is_empty()
+}
+
+test "a later row rejects the whole result with the original error" {
+    let rejected = try {
+        let _ = decode_rows<i64>([[.I64(7)], [.Null]], read_id)?
+        false
+    } catch { InvalidId.WrongType => true, InvalidId.WrongWidth => false }
+    assert rejected
+}
+
+test "typed rows distinguish an absent column from a null cell" {
+    let rejected = try {
+        let _ = decode_rows<i64>([[]], read_id)?
+        false
+    } catch { InvalidId.WrongWidth => true, InvalidId.WrongType => false }
+    assert rejected
+}
