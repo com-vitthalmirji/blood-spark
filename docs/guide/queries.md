@@ -12,20 +12,16 @@ one rule this client enforces before anything reaches the network.
 
 ## A real relation tree instead
 
-`spark.query(sql)?` wraps one trusted SELECT in a real `spark.connect.Relation` - the same
-recursive, boxed structure Spark's own planner works with, not a string. `select` and
-`filter` wrap that relation in real `Project` and `Filter` relations (each boxes its input,
-since a relation nests arbitrarily deep); `limit` wraps it in a real `Limit`. None of the
-three can fail, since they only assemble data in memory; `collect` is the only step that
-touches the network.
+`spark.query(sql)?` wraps one trusted SELECT in a real query plan, not a string. `select`
+and `filter` add to that plan; `limit` caps it. None of the three can fail, since they only
+assemble the plan in memory; `collect` is the only step that touches the network.
 
 Here is a full example, taken directly from the same handler the `relation` subcommand runs:
 
 <<< @/../apps/bspark/main.blood#relation{blood}
 
-`collect` sends the whole tree in one `ExecutePlanRequest`, a server-streaming RPC, reads
-responses until `ResultComplete`, and decodes each returned Arrow IPC batch with
-`arrow.read_stream`, returning `Vec<Vec<spark.Cell>>` in column order. `select` replaces the
+`collect` sends the whole plan in one request, reads the streamed response, and returns
+`Vec<Vec<spark.Cell>>` in column order. `select` replaces the
 column list each time it's called, matching `selectExpr` semantics rather than adding to it.
 There's no `order_by` yet; sort inside the SQL that supplies the base relation, or treat row
 order as unspecified.
@@ -47,14 +43,12 @@ through the real tree, not a stand-in for it, in one test run.
 
 ## Grouping, aggregating and ordering
 
-`group_by`/`agg` are the same kind of typed, in-memory relation builder:
-`query(sql)?.group_by(["word"]).agg(["count(*) AS n"])` builds a real
-`spark.connect.Aggregate` relation, grouping keys included in the output automatically.
-`order_by` builds a real `Sort` relation the same way.
+`group_by`/`agg` are the same kind of typed, in-memory query builder:
+`query(sql)?.group_by(["word"]).agg(["count(*) AS n"])` groups and aggregates, grouping
+keys included in the output automatically. `order_by` sorts the same way.
 
 There's also a typed column API - `col`, `explode`, `split`, `.alias`, `.desc`/`.asc` -
-alongside the SQL-expression-string one, for building real `UnresolvedAttribute` /
-`UnresolvedFunction` / `SortOrder` expressions instead of strings:
+alongside the SQL-expression-string one, for building expressions without strings:
 `select_expr([explode(split(col("line"), " ")).alias("word")])`. See [Word count across
 Python, Scala and Blood](./word-count) for the full example, verified against a live
 server.
