@@ -1,0 +1,26 @@
+{
+  "version": "2.0.0",
+  "tasks": [
+    {
+      "label": "blood build bspark",
+      "type": "process",
+      "command": "blood",
+      "args": ["build", "bspark.main", "--dev", "--symbols", "-o", "${workspaceFolder}/.vscode/bin/bspark"],
+      "problemMatcher": []
+    },
+    {
+      "label": "blood build word_count",
+      "type": "process",
+      "command": "blood",
+      "args": ["build", "word_count.main", "--dev", "--symbols", "-o", "${workspaceFolder}/.vscode/bin/word_count"],
+      "problemMatcher": []
+    },
+    {
+      "label": "blood build reading_files",
+      "type": "process",
+      "command": "blood",
+      "args": ["build", "reading_files.main", "--dev", "--symbols", "-o", "${workspaceFolder}/.vscode/bin/reading_files"],
+      "problemMatcher": []
+    }
+  ]
+}
