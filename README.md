@@ -47,8 +47,8 @@ default to `127.0.0.1:15002`; pass them when your server is elsewhere.)
 ```
 
 That prints a small table. `/tmp/bspark groupby --by word --agg "count(*) AS n" SQL` runs the
-same typed DataFrame-style `group_by`/`agg` API shown in [Word count across Python, Scala and
-Blood](https://com-vitthalmirji.github.io/blood-spark/guide/word-count). Read on in the
+same typed DataFrame-style `group_by`/`agg` API shown in
+[Examples](https://com-vitthalmirji.github.io/blood-spark/guide/examples). Read on in the
 [Guide](https://com-vitthalmirji.github.io/blood-spark/) for the rest: a persistent session
 for a dependent query, composing `select`/`filter`/`limit` into a real query plan, and what
 happens when something goes wrong.
@@ -100,7 +100,7 @@ example using a payout reconciliation whose total hides two changes.
 sh tests/run.sh
 ```
 
-This builds `spark/`, `apps/bspark` and the standalone program in `examples/word_count`,
+This builds `spark/`, `apps/bspark` and the standalone programs in `examples/`,
 runs the library's tests on both engines, starts a local Spark Connect server on an
 ephemeral port, and checks everything in the
 [Guide](https://com-vitthalmirji.github.io/blood-spark/) against it - including the

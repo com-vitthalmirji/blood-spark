@@ -26,7 +26,7 @@ features:
   - title: No JVM gateway, no subprocess to babysit
     details: Most Spark clients reach Spark through a JVM gateway (py4j) or by shelling out to another process. spark/ speaks Spark Connect's real gRPC protocol directly from Blood - one binary, one process, nothing else to install or watch crash.
   - title: A query plan you build, not a string you hope is right
-    details: Concatenating SQL strings to compose a query is fragile and gives no structural guarantee. select/filter/limit build an actual spark.connect.Relation tree, the same structure Spark's own planner works with - only collect touches the network.
+    details: Concatenating SQL strings to compose a query is fragile and gives no structural guarantee. select/filter/limit build an actual query plan - only collect touches the network.
   - title: One failure to handle, a result you can trust
     details: Rejected locally, rejected by Spark's analyzer, or a dropped connection - every failure surfaces as one Failure.Query(message), and every read is capped at 100 rows, failing closed instead of handing back a silent partial result.
 ---
@@ -56,17 +56,17 @@ val counts = lines
 ```
 
 ```blood [Blood]
-let counts = lines
-    .select_expr([explode(split(col("line"), " ")).alias("word")])
+let counts = spark.read_text(["lines.txt"])
+    .select_expr([spark.explode(spark.split(spark.col("value"), " ")).alias("word")])
     .group_by(["word"]).count()
-    .order_by([col("count").desc(), col("word")])
+    .order_by([spark.col("count").desc(), spark.col("word")])
 ```
 
 :::
 
-All three are real: `tests/run.sh` builds and runs a standalone Blood program
-(`examples/word_count`) alongside the PySpark client and the Scala Spark Connect client,
-against one live Spark Connect server, and checks that every one's output matches. See
-[Word count across Python, Scala and Blood](/guide/word-count) for the full programs, the
-CLI equivalent, and where SQL text is still the answer (joins, window functions - see the
+All three are real: `tests/run.sh` builds and runs standalone Blood programs
+(`examples/word_count`, `examples/reading_files`) alongside the PySpark client and the
+Scala Spark Connect client, against one live Spark Connect server, and checks that every
+one's output matches. See [Examples](/guide/examples) for the full programs, the CLI
+equivalent, and where SQL text is still the answer (joins, window functions - see the
 [roadmap](/project/roadmap)).
