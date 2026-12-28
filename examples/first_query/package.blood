@@ -1,6 +1,6 @@
 Package {
-    name: "first_report"
-    entry: "first_report.main"
+    name: "first_query"
+    entry: "first_query.main"
     caps: [.Clock, .Env, .Fs, .Net, .Process, .Random, .Scheduler, .Stdio]
     grants: [
         Grant { via: ["spark", "grpc"], caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }
