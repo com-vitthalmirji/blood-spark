@@ -1,0 +1,7 @@
+Package {
+    name: "payout"
+    src: "."
+    entry: "payout.main"
+    caps: [.Clock, .Net, .Random, .Fs, .Process, .Scheduler, .Env, .Stdio]
+    deps: [Dep { name: "arrow", source: .Blood }, Dep { name: "spark", caps: [.Clock, .Net, .Random, .Fs, .Process, .Scheduler] }]
+}
