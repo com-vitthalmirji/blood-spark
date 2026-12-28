@@ -125,3 +125,24 @@ test "trusted SQL filter preserves its expression" {
     let .Some(.ExpressionString(sql)) = condition.expr_type else { assert false; return }
     assert sql.expression == "id > 2 AND id <> 5"
 }
+
+test "typed comparisons preserve the integer and string literal kinds" {
+    let n = column<i64>("id").gt(lit(2i64))
+    let .Some(.UnresolvedFunction(gt)) = n.expr.inner.expr_type else { assert false; return }
+    let .Some(.Literal(number)) = gt.arguments[1].expr_type else { assert false; return }
+    assert number.literal_type is .Some(.Long(2))
+
+    let s = column<str>("name").equal_to(lit("O'Brien"))
+    let .Some(.UnresolvedFunction(eq)) = s.expr.inner.expr_type else { assert false; return }
+    let .Some(.Literal(text)) = eq.arguments[1].expr_type else { assert false; return }
+    assert text.literal_type is .Some(.String(value)) && value == "O'Brien"
+}
+
+test "typed column comparisons keep both unresolved names" {
+    let p = column<i64>("expected").eq_null_safe(column<i64>("actual"))
+    let .Some(.UnresolvedFunction(eq)) = p.expr.inner.expr_type else { assert false; return }
+    assert eq.function_name == "<=>"
+    let .Some(.UnresolvedAttribute(left)) = eq.arguments[0].expr_type else { assert false; return }
+    let .Some(.UnresolvedAttribute(right)) = eq.arguments[1].expr_type else { assert false; return }
+    assert left.unparsed_identifier == "expected" && right.unparsed_identifier == "actual"
+}
