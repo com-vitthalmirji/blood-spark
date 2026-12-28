@@ -23,18 +23,18 @@ hero:
       link: https://github.com/com-vitthalmirji/blood-spark
 
 features:
-  - title: Direct Spark Connect
-    details: Blood opens the gRPC connection and speaks the protocol itself. No client JVM or subprocess is required.
+  - title: No JVM gateway, no subprocess to babysit
+    details: One binary, one client process. The spark library speaks Spark Connect directly over gRPC from Blood. Point bspark at a running Spark Connect server and run SQL.
     link: /guide/getting-started
     linkText: Run your first query
-  - title: DataFrames in Blood
-    details: Select, filter, group and sort rows in Blood. Spark executes the plan when you call collect.
+  - title: A query plan you build in Blood
+    details: Chain select, filter and limit without stitching SQL strings together. Each step builds the plan locally. Call collect or collect_batches to send it to Spark.
     link: /guide/queries
     linkText: Build a query
-  - title: Typed Arrow results
-    details: Read cells or keep Arrow record batches. Collection fails if the result exceeds 100 rows or 1 MiB of Arrow IPC data.
+  - title: One failure to handle, a result you can trust
+    details: Local query errors, Spark rejections and dropped connections surface as Failure.Query(message). If collection exceeds 100 rows or 1 MiB of Arrow IPC data, the whole call fails. You never get a truncated result.
     link: /guide/queries#keep-arrow-batches-or-read-cells
-    linkText: Explore result types
+    linkText: Explore result limits
 ---
 
 > [!WARNING]
