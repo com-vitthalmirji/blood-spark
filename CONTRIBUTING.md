@@ -34,6 +34,14 @@ compiler output and serves the site locally.
 - `sh tests/run.sh` passing, or the relevant part of it if your change doesn't touch
   `spark/` or `apps/bspark`.
 
+## Commit messages
+
+Every commit on `main` is read by an automated tagger, so each one needs a
+[Conventional Commits](https://www.conventionalcommits.org/) prefix: `feat:`, `fix:`,
+`docs:`, `chore:`, `refactor:`, `perf:`, `test:`, `build:`, `ci:` or `revert:`, followed by
+one line describing the change. `feat:` ships a minor release, the rest a patch; use
+`feat!:`/`fix!:` only for an intentional breaking change, since that ships a major one.
+
 ## License
 
 By contributing, you agree your contribution is licensed under this repository's

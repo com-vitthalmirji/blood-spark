@@ -7,9 +7,13 @@ number come back.
 ## What you need
 
 - [Blood](https://blood-lang.org).
-- A Spark Connect server reachable somewhere. Don't have one? `sh tests/run.sh` in the
-  repository starts a throwaway one on an ephemeral port, at the cost of also needing JDK 21
-  and Maven.
+- A Spark Connect server reachable somewhere. Don't have one? Docker gets you a real one
+  in about two minutes, cold pull included:
+
+  ```sh
+  docker run -d --name spark-connect -p 15002:15002 -e SPARK_NO_DAEMONIZE=true \
+    apache/spark:4.1.3-java21-python3 /opt/spark/sbin/start-connect-server.sh
+  ```
 
 ## Install, build, run
 

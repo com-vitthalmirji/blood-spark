@@ -26,11 +26,15 @@ speaks the protocol itself, with no subprocess in the path. `bspark` is its comm
 
 ## Try it in 5 minutes
 
-You need a Spark Connect server already running somewhere reachable (`127.0.0.1:15002`
-below). If you don't have one handy, `sh tests/run.sh` (see
-[Run the full check](#run-the-full-check)) starts a throwaway one for you.
+Don't have a Spark Connect server reachable? Start a real one with Docker - about two
+minutes on a cold pull, the same Spark version `tests/run.sh` itself tests against:
 
-Download a prebuilt `bspark` for macOS (arm64) or Linux (x86_64) from the
+```sh
+docker run -d --name spark-connect -p 15002:15002 -e SPARK_NO_DAEMONIZE=true \
+  apache/spark:4.1.3-java21-python3 /opt/spark/sbin/start-connect-server.sh
+```
+
+Then download a prebuilt `bspark` for macOS (arm64) or Linux (x86_64) from the
 [latest release](https://github.com/com-vitthalmirji/blood-spark/releases/latest) - no
 Blood install needed:
 
@@ -40,6 +44,9 @@ curl -fsSL "https://github.com/com-vitthalmirji/blood-spark/releases/latest/down
 chmod +x bspark
 ./bspark scalar "SELECT sum(id) FROM range(10)"
 ```
+
+That prints `45` - a real Spark query from pure Blood, against a real server you just
+started. (`docker rm -f spark-connect` tears it down.)
 
 Building from source works the same way on any platform Blood itself supports:
 
