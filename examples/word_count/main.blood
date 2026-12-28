@@ -37,7 +37,7 @@ pub fn main() -> u8 {
         let host = std.sys.Env.arg(0) ?? "127.0.0.1"
         let port_text = std.sys.Env.arg(1) ?? "15002"
         try {
-            let port = std.num.parse_u16(port_text) catch { _ => fail spark.Failure.Query("expected a local port") }
+            let port = std.num.parse_u16(port_text) catch { _ => fail spark.Failure.Input("expected a local port") }
             // #region word-count-chain
             let rows = spark.with_client<Vec<WordCount>>(host, port) { client =>
                 spark.values_str("line", std.text.lines(LINES))?
@@ -54,8 +54,8 @@ pub fn main() -> u8 {
             0u8
         } catch {
             InvalidWordCount {} => { std.sys.Stdio.eprintln("word_count: expected a word and an integer count"); 1u8 },
-            spark.Failure.Query(message) => { std.sys.Stdio.eprintln("word_count: $message"); 1u8 },
             std.sys.IoError { .. } => 1u8,
+            e => { std.sys.Stdio.eprintln("word_count: ${e.message()}"); 1u8 },
         }
     }
 }

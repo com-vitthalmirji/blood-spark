@@ -1,0 +1,37 @@
+namespace bspark
+
+// Keep the capabilities of actions on an open session checked by the compiler.
+priv fn read(mut client: spark.Client) -> bool
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let reply = client.config_get("spark.app.name")?
+    if reply.pairs.len() != 1 || !(reply.pairs[0].value is .Some("blood-spark-test")) { return false }
+    let id = spark.column<i64>("id")
+    let answer = spark.query("SELECT id FROM range(3)")?
+        .filter_expr(id.gt(spark.lit(1i64)))
+        .scalar(mut client)?
+    answer is .Some(2)
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, http.DnsLookup } {
+        let interrupt = std.sys.Env.arg(1) is .Some(_)
+        try {
+            let port = std.num.parse_u16(std.sys.Env.arg(0) ?? "")?
+            let ok = spark.with_client<bool>("127.0.0.1", port) { client =>
+                if !read(mut client)? { fail spark.Failure.Decode("unexpected session response") }
+                if interrupt {
+                    std.sys.Fs.write("ready", std.bytes.of_str("ready"))?
+                    for _ in 0u64..600u64 {
+                        if (std.sys.Fs.read_text("stopped") catch { _ => "" }) == "stopped" { break }
+                        std.sys.Clock.sleep(std.time.millis(100))
+                    }
+                }
+                true
+            }?
+            if ok && !interrupt { 0u8 } else { 1u8 }
+        } catch {
+            spark.Failure.Release(_) => if interrupt { 0u8 } else { 1u8 },
+            _ => 1u8,
+        }
+    }
+}

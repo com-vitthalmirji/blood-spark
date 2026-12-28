@@ -82,16 +82,16 @@ priv struct Cli {
 }
 
 priv fn run(move c: Cli) -> u8
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Stdio, http.HostLookup }
-    fails { std.sys.IoError, std.Malformed } {
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, std.sys.Fs, std.sys.Stdio, http.HostLookup } {
     let host = c.global.host
     let port = c.global.port
     try {
         match c.cmd {
             .Scalar { sql } => {
                 // #region scalar
+                let plan = spark.query(sql.clone())?
                 let value = spark.with_client<Option<i64>>(host, port) { client =>
-                    spark.scalar(sql.clone(), mut client)?
+                    plan.scalar(mut client)?
                 }?
                 // #endregion scalar
                 match value {
@@ -101,10 +101,11 @@ priv fn run(move c: Cli) -> u8
                 return 0u8
             },
             .Sql { limit, sql } => {
+                let plan = spark.query(sql.clone())?
                 let rows = spark.with_client<Vec<Vec<spark.Cell>>>(host, port) { client =>
                     match limit {
-                        .Some(n) => spark.query(sql.clone())?.limit(n).collect(mut client)?,
-                        .None => spark.query(sql.clone())?.collect(mut client)?,
+                        .Some(n) => plan.limit(n).collect(mut client)?,
+                        .None => plan.collect(mut client)?,
                     }
                 }?
                 print_rows(rows)?
@@ -112,13 +113,14 @@ priv fn run(move c: Cli) -> u8
             },
             .Dependent { sql } => {
                 // #region dependent
+                let plan = spark.query(sql.clone())?
                 let value = spark.with_client<i64>(host, port) { client =>
-                    match spark.scalar(sql.clone(), mut client)? {
+                    match plan.scalar(mut client)? {
                         .Some(n) => match spark.scalar("SELECT CAST($n AS BIGINT) + 1", mut client)? {
                             .Some(next) => next,
-                            .None => fail spark.Failure.Query("expected numeric result"),
+                            .None => fail spark.Failure.Decode("expected numeric result"),
                         },
-                        .None => fail spark.Failure.Query("expected numeric result"),
+                        .None => fail spark.Failure.Decode("expected numeric result"),
                     }
                 }?
                 // #endregion dependent
@@ -127,8 +129,9 @@ priv fn run(move c: Cli) -> u8
             },
             .Groupby { by, agg, sql } => {
                 // #region groupby-cli
+                let plan = spark.query(sql.clone())?
                 let rows = spark.with_client<Vec<Vec<spark.Cell>>>(host, port) { client =>
-                    spark.query(sql.clone())?.group_by(by.clone()).agg(agg.clone()).collect(mut client)?
+                    plan.group_by(by.clone()).agg(agg.clone()).collect(mut client)?
                 }?
                 // #endregion groupby-cli
                 print_rows(rows)?
@@ -137,11 +140,12 @@ priv fn run(move c: Cli) -> u8
             .Relation { file } => {
                 let base = std.text.trim(std.sys.Fs.read_text(file)?)
                 // #region relation
+                let plan = spark.query(base)?
                 let rows = spark.with_client<Vec<Vec<spark.Cell>>>(host, port) { client =>
                     let single_pair = spark.column<i64>("approvals").equal_to(spark.lit(1i64))
                         .and(spark.column<i64>("items").equal_to(spark.lit(1i64)))
                     let same_amount = spark.column<i64>("expected").eq_null_safe(spark.column<i64>("actual"))
-                    spark.query(base)?
+                    plan
                         .filter_expr(single_pair.not().or(same_amount.not()))
                         .select(["id", "expected", "actual", "CAST(expected AS DOUBLE) AS expected_amount", "actual < 0 AS actual_negative"])
                         .limit(100u32)
@@ -160,8 +164,9 @@ priv fn run(move c: Cli) -> u8
             },
         }
     } catch {
-        spark.Failure.Query(message) => { std.sys.Stdio.eprintln("bspark: $message"); 1u8 },
-        _ => ?,
+        std.sys.IoError { .. } => 1u8,
+        std.Malformed { .. } => { std.sys.Stdio.eprintln("bspark: --port must be a valid port number"); 1u8 },
+        e => { std.sys.Stdio.eprintln("bspark: ${e.message()}"); 1u8 },
     }
 }
 
@@ -169,10 +174,8 @@ pub fn main() -> u8 {
     provide { std.sys.Host, http.DnsLookup } {
         try {
             let parsed = cli.parse<Cli>(std.os.args())?
-            run(parsed)?
+            run(parsed)
         } catch {
-            std.sys.IoError { .. } => 1u8,
-            std.Malformed { .. } => { std.sys.Stdio.eprintln("bspark: --port must be a valid port number"); 1u8 },
             u => cli.report(u),
         }
     }
