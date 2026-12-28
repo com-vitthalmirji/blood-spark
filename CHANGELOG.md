@@ -4,7 +4,7 @@ All notable changes to this project are documented here. The format follows [Kee
 Changelog](https://keepachangelog.com/en/1.1.0/).
 
 No tagged releases yet, and no compatibility promise before 1.0.0 - see the
-[roadmap](https://com-vitthalmirji.github.io/blood-spark/project/roadmap) for what's
+[roadmap](https://blood-spark.dev/project/roadmap) for what's
 covered and what's next.
 
 ## [Unreleased]

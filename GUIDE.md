@@ -64,8 +64,8 @@ again. Only the rows for 0 and 2 remain.
 Return to the checkout with `cd ../blood-spark` for the CLI examples.
 Stop the demo server with `docker stop bspark-demo` when you finish.
 
-- [Setup and troubleshooting](https://com-vitthalmirji.github.io/blood-spark/guide/getting-started#troubleshooting)
-- [Build a query](https://com-vitthalmirji.github.io/blood-spark/guide/queries)
-- [Count words and read CSV or Parquet](https://com-vitthalmirji.github.io/blood-spark/guide/examples)
-- [Reuse a session](https://com-vitthalmirji.github.io/blood-spark/guide/sessions)
-- [Browse the API](https://com-vitthalmirji.github.io/blood-spark/api/)
+- [Setup and troubleshooting](https://blood-spark.dev/guide/getting-started#troubleshooting)
+- [Build a query](https://blood-spark.dev/guide/queries)
+- [Count words and read CSV or Parquet](https://blood-spark.dev/guide/examples)
+- [Reuse a session](https://blood-spark.dev/guide/sessions)
+- [Browse the API](https://blood-spark.dev/api/)

@@ -10,7 +10,7 @@ test "query rejects anything that is not a SELECT" {
         let rejected = try {
             let _ = query(sql.clone())?
             false
-        } catch { Failure.Query(_) => true }
+        } catch { Failure.Input(_) => true, _ => ? }
         assert rejected
     }
 }
@@ -48,7 +48,7 @@ test "decode_cell rejects an unsupported Arrow type" {
     let rejected = try {
         let _ = decode_cell(column, 0u64)?
         false
-    } catch { Failure.Query(_) => true }
+    } catch { Failure.Decode(_) => true, _ => ? }
     assert rejected
 }
 
@@ -58,6 +58,112 @@ test "Arrow IPC bytes count across replies and accept the exact limit" {
     let refused = try {
         let _ = remaining_bytes(remaining, 2)?
         false
-    } catch { Failure.Query(_) => true }
+    } catch { Failure.Limit(_) => true, _ => ? }
     assert refused
+}
+
+@derive(Copy)
+priv enum InvalidId { WrongWidth, WrongType }
+
+priv fn read_id(row: Vec<Cell>) -> i64 fails { InvalidId } {
+    if row.len() != 1 { fail InvalidId.WrongWidth }
+    match row[0] {
+        .I64(id) => id,
+        _ => fail InvalidId.WrongType,
+    }
+}
+
+test "typed rows preserve order and handle an empty result" {
+    let ids = decode_rows<i64>([[.I64(7)], [.I64(-1)]], read_id)?
+    assert ids.len() == 2 && ids[0] == 7 && ids[1] == -1
+    assert decode_rows<i64>([], read_id)?.is_empty()
+}
+
+test "a later row rejects the whole result with the original error" {
+    let rejected = try {
+        let _ = decode_rows<i64>([[.I64(7)], [.Null]], read_id)?
+        false
+    } catch { InvalidId.WrongType => true, InvalidId.WrongWidth => false }
+    assert rejected
+}
+
+test "typed rows distinguish an absent column from a null cell" {
+    let rejected = try {
+        let _ = decode_rows<i64>([[]], read_id)?
+        false
+    } catch { InvalidId.WrongWidth => true, InvalidId.WrongType => false }
+    assert rejected
+}
+
+test "a filter keeps a quoted value as a literal in the plan" {
+    let name = "O'Brien OR 1 = 1"
+    let predicate = col("name").equal_to(lit_str(name.clone()))
+    let q = query("SELECT name FROM people")?.filter_expr(move predicate)
+    let .Some(.Filter(f)) = q.relation.rel_type else { assert false; return }
+    let .Some(condition) = f.view().condition else { assert false; return }
+    let .Some(.UnresolvedFunction(op)) = condition.expr_type else { assert false; return }
+    assert op.function_name == "=="
+    assert op.arguments.len() == 2
+    let .Some(.Literal(value)) = op.arguments[1].expr_type else { assert false; return }
+    assert value.literal_type is .Some(.String(name_value)) && name_value == name
+}
+
+test "a numeric predicate preserves the column and threshold order" {
+    let p = col("count").gt(lit_i64(2))
+    let .Some(.UnresolvedFunction(op)) = p.expr.inner.expr_type else { assert false; return }
+    assert op.function_name == ">"
+    assert op.arguments.len() == 2
+    assert op.arguments[0].expr_type is .Some(.UnresolvedAttribute(_))
+    let .Some(.Literal(value)) = op.arguments[1].expr_type else { assert false; return }
+    assert value.literal_type is .Some(.Long(2))
+}
+
+test "trusted SQL filter preserves its expression" {
+    let q = query("SELECT id FROM range(7)")?.filter("id > 2 AND id <> 5")
+    let .Some(.Filter(f)) = q.relation.rel_type else { assert false; return }
+    let .Some(condition) = f.view().condition else { assert false; return }
+    let .Some(.ExpressionString(sql)) = condition.expr_type else { assert false; return }
+    assert sql.expression == "id > 2 AND id <> 5"
+}
+
+test "typed comparisons preserve the integer and string literal kinds" {
+    let n = column<i64>("id").gt(lit(2i64))
+    let .Some(.UnresolvedFunction(gt)) = n.expr.inner.expr_type else { assert false; return }
+    let .Some(.Literal(number)) = gt.arguments[1].expr_type else { assert false; return }
+    assert number.literal_type is .Some(.Long(2))
+
+    let s = column<str>("name").equal_to(lit("O'Brien"))
+    let .Some(.UnresolvedFunction(eq)) = s.expr.inner.expr_type else { assert false; return }
+    let .Some(.Literal(text)) = eq.arguments[1].expr_type else { assert false; return }
+    assert text.literal_type is .Some(.String(value)) && value == "O'Brien"
+}
+
+test "typed column comparisons keep both unresolved names" {
+    let p = column<i64>("expected").eq_null_safe(column<i64>("actual"))
+    let .Some(.UnresolvedFunction(eq)) = p.expr.inner.expr_type else { assert false; return }
+    assert eq.function_name == "<=>"
+    let .Some(.UnresolvedAttribute(left)) = eq.arguments[0].expr_type else { assert false; return }
+    let .Some(.UnresolvedAttribute(right)) = eq.arguments[1].expr_type else { assert false; return }
+    assert left.unparsed_identifier == "expected" && right.unparsed_identifier == "actual"
+}
+
+test "local CSV rejects long and short rows before encoding" {
+    for input in ["a,b\n1,2\n3,4,5\n", "a,b\n1,2\n3\n"] {
+        let rejected = try {
+            let _ = parse_csv_values(input)?
+            false
+        } catch { Failure.Input(message) => message.contains("line 3") && message.contains("expected 2"), _ => ? }
+        assert rejected
+    }
+}
+
+test "local CSV counts quoted commas and empty fields correctly" {
+    let _ = parse_csv_values("a,b\r\n\"one,two\",\r\n,three\r\n")?
+}
+
+test "only transient dial errors qualify for another attempt" {
+    assert should_retry_connect(grpc.Status.new(.Unavailable, "refused"))
+    assert should_retry_connect(grpc.Status.new(.DeadlineExceeded, "timeout"))
+    assert !should_retry_connect(grpc.Status.new(.Cancelled, "cancelled"))
+    assert !should_retry_connect(grpc.Status.new(.InvalidArgument, "invalid target"))
 }

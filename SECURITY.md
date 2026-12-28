@@ -3,8 +3,9 @@
 ## Reporting a vulnerability
 
 Report it privately, through [GitHub Security Advisories for this
-repository](https://github.com/com-vitthalmirji/blood-spark/security/advisories/new). Don't
-open a public issue, discussion or pull request for it.
+repository](https://github.com/com-vitthalmirji/blood-spark/security/advisories/new), or by
+email to security@blood-spark.dev. Don't open a public issue, discussion or pull request
+for it.
 
 Include what you can of:
 
@@ -31,8 +32,8 @@ bound (such as the 100-row cap in `collect`) that doesn't actually hold, are all
 
 ## Before relying on this for anything sensitive
 
-This is pre-alpha with no compatibility promise yet (see the [Guide](https://com-vitthalmirji.github.io/blood-spark/)).
-The examples here run over local plaintext without authentication. [Errors and
-scope](https://com-vitthalmirji.github.io/blood-spark/guide/errors) says what's checked and
-what isn't; nothing here sanitizes SQL beyond requiring a `SELECT` - enforce permissions at
-the server, not at this client.
+This is pre-alpha with no compatibility promise yet (see the [Guide](https://blood-spark.dev/)).
+The examples here run over local plaintext without authentication.
+See [Handling failures](https://blood-spark.dev/guide/sessions#handling-failures)
+for client checks. The SELECT prefix check does not sanitize SQL. Enforce
+permissions on the server.

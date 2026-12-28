@@ -4,7 +4,24 @@
 namespace spark
 
 pub enum Failure {
+    Input(str),
+    Connect(str),
     Query(str),
+    Decode(str),
+    Limit(str),
+    Release(str),
+}
+
+/// Display a failure without losing the stage where it occurred.
+pub fn Failure.message(e: Failure) -> str {
+    match e {
+        .Input(m) => "input: $m",
+        .Connect(m) => "connect: $m",
+        .Query(m) => "query: $m",
+        .Decode(m) => "decode: $m",
+        .Limit(m) => "limit: $m",
+        .Release(m) => "release: $m",
+    }
 }
 
 pub enum Cell {
@@ -41,13 +58,13 @@ priv fn string_expr(move expr: str) -> spark.connect.Expression {
 }
 
 // #region plan
-/// Start a lazy query from one trusted SELECT. Nothing runs on Spark until collect. The
+/// Start a lazy query from one trusted SELECT. An action runs the plan. The
 /// SELECT-only check is a mistake check, not a security boundary; enforce permissions
 /// at the server.
 pub fn query(move sql: str) -> Query fails { Failure } {
     let words = sql.split_whitespace()
     if words.len() == 0 || !words[0].eq_ignore_ascii_case("select") {
-        fail Failure.Query("expected a trusted SELECT")
+        fail Failure.Input("expected a trusted SELECT")
     }
     Query { relation: spark.connect.Relation {
         common: .None,
@@ -77,7 +94,7 @@ priv fn column_schema(cells: Vec<Cell>) -> (arrow.DataType, str) fails { Failure
             .Null => continue,
         }
     }
-    fail Failure.Query("cannot infer a type for an all-null column")
+    fail Failure.Input("cannot infer a type for an all-null column")
 }
 
 /// Builds one column's `arrow.Array` from `cells`, using the type `column_schema` infers.
@@ -101,13 +118,13 @@ priv fn build_column(cells: Vec<Cell>) -> (arrow.Array, arrow.DataType, str) fai
                 match cell {
                     .I64(v) => { values.push_u64_le(std.i64.cast_unsigned(v)); nulls.append_valid() },
                     .Null => { values.push_u64_le(0u64); nulls.append_null() },
-                    _ => fail Failure.Query("mixed cell types in one values column"),
+                    _ => fail Failure.Input("mixed cell types in one values column"),
                 }
             }
             let nb = nulls.finish()
             let len = nb.len()
             let arr = try { arrow.PrimitiveArray.from_parts(dt.clone(), arrow.Buffer.from_slice(values.view_of()), nb, 0u64, len)? }
-                catch { _ => fail Failure.Query("invalid int64 column") }
+                catch { _ => fail Failure.Input("invalid int64 column") }
             (arrow.Array.Primitive(arr), dt, ddl)
         },
         .Float64 => {
@@ -117,13 +134,13 @@ priv fn build_column(cells: Vec<Cell>) -> (arrow.Array, arrow.DataType, str) fai
                 match cell {
                     .F64(v) => { values.push_u64_le(std.f64.to_bits(v)); nulls.append_valid() },
                     .Null => { values.push_u64_le(0u64); nulls.append_null() },
-                    _ => fail Failure.Query("mixed cell types in one values column"),
+                    _ => fail Failure.Input("mixed cell types in one values column"),
                 }
             }
             let nb = nulls.finish()
             let len = nb.len()
             let arr = try { arrow.PrimitiveArray.from_parts(dt.clone(), arrow.Buffer.from_slice(values.view_of()), nb, 0u64, len)? }
-                catch { _ => fail Failure.Query("invalid float64 column") }
+                catch { _ => fail Failure.Input("invalid float64 column") }
             (arrow.Array.Primitive(arr), dt, ddl)
         },
         .Boolean => {
@@ -132,7 +149,7 @@ priv fn build_column(cells: Vec<Cell>) -> (arrow.Array, arrow.DataType, str) fai
                 match cell {
                     .Bool(v) => b.append(v),
                     .Null => b.append_null(),
-                    _ => fail Failure.Query("mixed cell types in one values column"),
+                    _ => fail Failure.Input("mixed cell types in one values column"),
                 }
             }
             (b.finish(), dt, ddl)
@@ -141,21 +158,21 @@ priv fn build_column(cells: Vec<Cell>) -> (arrow.Array, arrow.DataType, str) fai
             let b = arrow.StringBuilder.new()
             for cell in cells {
                 match cell {
-                    .Str(s) => try { b.append(s)? } catch { _ => fail Failure.Query("invalid utf8 in literal rows") },
+                    .Str(s) => try { b.append(s)? } catch { _ => fail Failure.Input("invalid utf8 in literal rows") },
                     .Null => b.append_null(),
-                    _ => fail Failure.Query("mixed cell types in one values column"),
+                    _ => fail Failure.Input("mixed cell types in one values column"),
                 }
             }
             (b.finish(), dt, ddl)
         },
-        _ => fail Failure.Query("unsupported column type"),
+        _ => fail Failure.Input("unsupported column type"),
     }
 }
 
 // #region values
 /// Start a lazy query from literal in-memory columns - a real `spark.connect.LocalRelation`,
 /// the same wire shape Spark's own `createDataFrame` sends, with no SQL text anywhere.
-/// Nothing runs on Spark until collect, same as query.
+/// As with query, building this plan is local.
 ///
 /// Each column's Arrow type is inferred from its own `Cell` values (`column_schema`), so a
 /// `str` column and an `i64` column in the same call each get their own builder and schema
@@ -185,8 +202,8 @@ pub fn values(move columns: Vec<(str, Vec<Cell>)>) -> Query fails { Failure } {
         schema_parts.push("$name:$ddl")
     }
     let schema = arrow.Schema.new(fields)
-    let batch = try { arrow.RecordBatch.new(schema.clone(), arrays)? } catch { _ => fail Failure.Query("invalid record batch") }
-    let bytes = try { arrow.write_stream(schema, [batch])? } catch { _ => fail Failure.Query("failed to encode Arrow IPC stream") }
+    let batch = try { arrow.RecordBatch.new(schema.clone(), arrays)? } catch { _ => fail Failure.Input("invalid record batch") }
+    let bytes = try { arrow.write_stream(schema, [batch])? } catch { _ => fail Failure.Input("failed to encode Arrow IPC stream") }
     Query { relation: spark.connect.Relation {
         common: .None,
         rel_type: .Some(.LocalRelation(spark.connect.LocalRelation {
@@ -216,21 +233,26 @@ pub fn values_str(move column: str, move rows: Vec<str>) -> Query fails { Failur
 /// a small addition to this one - so columns stay `Cell.Str` until that's scoped on its own.
 priv fn parse_csv_values(text: str) -> Query fails { Failure } {
     let named: Vec<(str, Vec<Cell>)> = Vec.new()
-    let row_index: u64 = 0
-    try {
-        csv.for_each_record(text, csv.Options.rfc4180()) { _row, rec =>
-            if row_index == 0 {
-                for i in 0..rec.len() {
-                    named.push((std.text.from_utf8_lossy(rec.field(i)), Vec.new()))
-                }
-            } else {
-                for i in 0..std.num.min<u64>(rec.len(), named.len()) {
-                    named[i].1.push(.Str(std.text.from_utf8_lossy(rec.field(i))))
-                }
+    let cursor = csv.Cursor.new(0, 1)
+    let rec = csv.OwnedRecord.new()
+    let opts = csv.Options.rfc4180()
+    loop {
+        let line = cursor.line
+        let next = cursor.next_record(text, opts, mut rec) catch { _ => fail Failure.Input("invalid CSV at line $line") }
+        if next is .None { break }
+        if named.is_empty() {
+            for i in 0..rec.len() {
+                named.push((std.text.from_utf8_lossy(rec.field(i)), Vec.new()))
             }
-            row_index += 1
-        }?
-    } catch { _ => fail Failure.Query("invalid CSV text") }
+        } else {
+            if rec.len() != named.len() {
+                fail Failure.Input("line $line: expected ${named.len()} fields, found ${rec.len()}")
+            }
+            for i in 0..rec.len() {
+                named[i].1.push(.Str(std.text.from_utf8_lossy(rec.field(i))))
+            }
+        }
+    }
     values(named)?
 }
 
@@ -239,8 +261,8 @@ priv fn parse_csv_values(text: str) -> Query fails { Failure } {
 /// when the file has to be read from this machine rather than wherever Spark itself runs.
 pub fn values_csv(move path: str) -> Query
     needs { std.sys.Fs } fails { Failure } {
-    let text = try { std.sys.Fs.read_text(path)? } catch { _ => fail Failure.Query("could not read '$path'") }
-    try { parse_csv_values(text)? } catch { _ => fail Failure.Query("invalid CSV in '$path'") }
+    let text = try { std.sys.Fs.read_text(path)? } catch { _ => fail Failure.Input("could not read '$path'") }
+    try { parse_csv_values(text)? } catch { Failure.Input(reason) => fail Failure.Input("invalid CSV in '$path': $reason"), _ => ? }
 }
 // #endregion values
 
@@ -261,11 +283,20 @@ pub fn Query.select(move q: Query, move exprs: Vec<str>) -> Query {
 
 /// Keep only rows matching a boolean SQL expression.
 pub fn Query.filter(move q: Query, move expr: str) -> Query {
+    filter_plan(move q, string_expr(expr))
+}
+
+/// Keep rows where the predicate is true. Spark discards false and null results.
+pub fn Query.filter_expr(move q: Query, move predicate: Predicate) -> Query {
+    filter_plan(move q, predicate.expr.inner)
+}
+
+priv fn filter_plan(move q: Query, move condition: spark.connect.Expression) -> Query {
     Query { relation: spark.connect.Relation {
         common: .None,
         rel_type: .Some(.Filter(std.Box.new(spark.connect.Filter {
             input: .Some(std.Box.new(q.relation)),
-            condition: .Some(string_expr(expr)),
+            condition: .Some(condition),
             unknown: proto.UnknownFields.empty(),
         }))),
         unknown: proto.UnknownFields.empty(),
@@ -449,6 +480,84 @@ pub fn col(move name: str) -> Expr {
     } }
 }
 
+/// Supported comparison operands. Only the client defines literal encodings.
+pub trait Operand {
+    priv fn literal(move value: Self) -> Expr
+}
+
+impl Operand for i64 {
+    fn literal(move value: i64) -> Expr { lit_i64(value) }
+}
+
+impl Operand for str {
+    fn literal(move value: str) -> Expr { lit_str(value) }
+}
+
+/// A column or literal whose comparison partner must have the same Blood type.
+pub struct TypedExpr<T> {
+    priv expr: Expr,
+}
+
+/// Declare the expected type of a column. This neither casts nor reads the schema.
+pub fn column<T: Operand>(move name: str) -> TypedExpr<T> {
+    TypedExpr<T> { expr: col(name) }
+}
+
+/// Build a literal whose type comes from its Blood value.
+pub fn lit<T: Operand>(move value: T) -> TypedExpr<T> {
+    TypedExpr<T> { expr: Operand.literal(move value) }
+}
+
+/// Compare matching types with SQL equality.
+pub fn TypedExpr.equal_to<T>(move left: TypedExpr<T>, move right: TypedExpr<T>) -> Predicate {
+    left.expr.equal_to(right.expr)
+}
+
+/// Compare matching types and treat two nulls as equal.
+pub fn TypedExpr.eq_null_safe<T>(move left: TypedExpr<T>, move right: TypedExpr<T>) -> Predicate {
+    left.expr.eq_null_safe(right.expr)
+}
+
+/// Compare matching types using Spark's strict greater-than operation.
+pub fn TypedExpr.gt<T>(move left: TypedExpr<T>, move right: TypedExpr<T>) -> Predicate {
+    left.expr.gt(right.expr)
+}
+
+/// A condition for filter_expr. Spark resolves column names and operand types.
+pub struct Predicate {
+    priv expr: Expr,
+}
+
+/// SQL equality. A null on either side yields unknown.
+pub fn Expr.equal_to(move left: Expr, move right: Expr) -> Predicate {
+    Predicate { expr: call("==", [left, right]) }
+}
+
+/// Two nulls compare equal. Exactly one null compares unequal.
+pub fn Expr.eq_null_safe(move left: Expr, move right: Expr) -> Predicate {
+    Predicate { expr: call("<=>", [left, right]) }
+}
+
+/// Strict greater-than comparison in Spark.
+pub fn Expr.gt(move left: Expr, move right: Expr) -> Predicate {
+    Predicate { expr: call(">", [left, right]) }
+}
+
+/// Require both conditions to hold.
+pub fn Predicate.and(move left: Predicate, move right: Predicate) -> Predicate {
+    Predicate { expr: call("and", [left.expr, right.expr]) }
+}
+
+/// Require at least one condition to hold.
+pub fn Predicate.or(move left: Predicate, move right: Predicate) -> Predicate {
+    Predicate { expr: call("or", [left.expr, right.expr]) }
+}
+
+/// Negate the condition. An unknown result stays unknown.
+pub fn Predicate.not(move p: Predicate) -> Predicate {
+    Predicate { expr: call("not", [p.expr]) }
+}
+
 /// One row per array element of e, matching Spark's own explode function.
 pub fn explode(move e: Expr) -> Expr { call("explode", [e]) }
 
@@ -588,10 +697,10 @@ priv fn open_channel_once(host: str, port: u16) -> Result<grpc.Channel, grpc.Sta
 pub fn connect(host: str, port: u16) -> Client
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
     fails { Failure } {
-    let session_id = try { std.Uuid.v4()?.text() } catch { _ => fail Failure.Query("random source unavailable") }
+    let session_id = try { std.Uuid.v4()?.text() } catch { _ => fail Failure.Connect("random source unavailable") }
     let sched = try {
         schedule.exponential(CONNECT_RETRY_BASE_NS).jittered(.Full)?.with_recurs(CONNECT_RETRY_ATTEMPTS)?
-    } catch { _ => fail Failure.Query("could not build connect retry schedule") }
+    } catch { _ => fail Failure.Connect("could not build connect retry schedule") }
     // schedule.retry_if can't carry grpc.Channel as its own type argument (that generic
     // requires Discard on T, and a Channel's fd is not Discard), so this drives the same
     // Schedule/Driver pair schedule.retry_if uses internally by hand, as the one direct caller.
@@ -601,13 +710,13 @@ pub fn connect(host: str, port: u16) -> Client
         match open_channel_once(host, port) {
             .Ok(ch) => break ch,
             .Err(status) => {
-                if !should_retry_connect(status) { fail Failure.Query(status.message) }
+                if !should_retry_connect(status) { fail Failure.Connect(status.message) }
                 match d.step(std.sys.Clock.now(), rng.next(), Option.None) {
                     .Continue { delay_ns, .. } => {
                         if delay_ns > 0u64 { std.sys.Clock.sleep(std.time.nanos(delay_ns)) }
                         continue
                     },
-                    .Done => fail Failure.Query(status.message),
+                    .Done => fail Failure.Connect(status.message),
                 }
             },
         }
@@ -636,27 +745,25 @@ pub fn Client.close(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.C
     let result: Result<(), Failure> = try {
         let _ = spark.connect.SparkConnectServiceClient.release_session(mut client, request)?
         .Ok(())
-    } catch { status => .Err(Failure.Query(status.message)) }
+    } catch { status => .Err(Failure.Release(status.message)) }
     spark.connect.SparkConnectServiceClient.close(move client)
     match result { .Err(reason) => fail reason, .Ok(_) => {} }
 }
 
-/// Like Client.close, but swallows a release failure - for defer, where the result can't be
-/// handled. The channel still closes either way, matching std.test.TempDir.close_quiet.
+/// Best-effort release for callers that explicitly accept losing a cleanup error.
 pub fn Client.close_quiet(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
     let _ = try Client.close(move c)
 }
 
 // #region with-client
-/// Opens a session, runs body, and closes it either way - connect, defer close_quiet,
-/// call body, the same shape as std.with_temp_dir. No caller has to pair connect with its
-/// own close or remember to do it on every exit path; this is the one place that does.
+/// Release once after the body. A release failure replaces a successful result,
+/// but never masks an earlier query or decoder error. No request is replayed.
 @inline
 pub fn with_client<T>(host: str, port: u16, body: (mut Client) -> T from { body } fails E) -> T
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
     fails { Failure, E } {
     let c: Client = connect(host, port)?
-    defer Client.close_quiet(move c)
+    defer Client.close(move c)?
     body(mut c)?
 }
 // #endregion with-client
@@ -672,15 +779,15 @@ priv fn decode_cell(column: arrow.Array, i: u64) -> Cell fails { Failure } {
                 .Int8 => .I64(p.i8_at(i).to_i64()),
                 .Float64 => .F64(p.f64_at(i)),
                 .Float32 => .F64(p.f32_at(i).to_f64()),
-                _ => fail Failure.Query("unsupported numeric column type"),
+                _ => fail Failure.Decode("unsupported numeric column type"),
             }
         },
         .Boolean(b) => if b.is_valid(i) { .Bool(b.value(i)) } else { .Null },
         .Binary(s) => {
-            let text = try { s.get_str(i)? } catch { _ => fail Failure.Query("invalid utf8 in string column") }
+            let text = try { s.get_str(i)? } catch { _ => fail Failure.Decode("invalid utf8 in string column") }
             match text { .Some(t) => .Str(t), .None => .Null }
         },
-        _ => fail Failure.Query("unsupported column type"),
+        _ => fail Failure.Decode("unsupported column type"),
     }
 }
 
@@ -701,10 +808,27 @@ pub fn Query.collect(move q: Query, mut client: Client) -> Vec<Vec<Cell>>
     rows
 }
 
+/// Collect with the same limits as collect, then decode each row in column order.
+/// The decoder borrows each row. Its failure type propagates unchanged and
+/// no partial vector is returned. Keep side effects outside the decoder because
+/// an error in a later row cannot undo them. Empty results skip the decoder.
+pub fn Query.collect_as<T>(move q: Query, mut client: Client, decode: Vec<Cell> -> T fails E) -> Vec<T>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
+    fails { Failure, E } {
+    let rows = q.collect(mut client)?
+    decode_rows<T>(rows, decode)?
+}
+
+priv fn decode_rows<T>(rows: Vec<Vec<Cell>>, decode: Vec<Cell> -> T fails E) -> Vec<T> fails E {
+    let values: Vec<T> = Vec.new()
+    for row in rows { values.push(decode(row)?) }
+    values
+}
+
 priv const IPC_BYTES: u64 = 1_048_576u64
 
 priv fn remaining_bytes(remaining: u64, size: u64) -> u64 fails { Failure } {
-    if size > remaining { fail Failure.Query("more than 1 MiB of Arrow IPC data") }
+    if size > remaining { fail Failure.Limit("more than 1 MiB of Arrow IPC data") }
     remaining - size
 }
 
@@ -754,9 +878,9 @@ pub fn Query.collect_batches(move q: Query, mut client: Client) -> Vec<arrow.Rec
                 }
                 let (_, batches) = try {
                     arrow.read_stream_with(batch.data.view_of(), options)?
-                } catch { _ => fail Failure.Query("invalid or oversized Arrow batch") }
+                } catch { _ => fail Failure.Decode("invalid or oversized Arrow batch") }
                 for b in move batches {
-                    if b.num_rows() > ROWS - row_count { fail Failure.Query("more than 100 rows") }
+                    if b.num_rows() > ROWS - row_count { fail Failure.Limit("more than 100 rows") }
                     row_count += b.num_rows()
                     result.push(b)
                 }
@@ -768,20 +892,22 @@ pub fn Query.collect_batches(move q: Query, mut client: Client) -> Vec<arrow.Rec
     result
 }
 
-/// Call Config/Get over a pure Blood grpc.Channel against the generated
-/// spark.connect.SparkConnectServiceClient. Proves pkg/grpc, bproto codegen and the
-/// real server (grpc-java over Netty) agree on the wire.
+/// Read one setting in a fresh session. Use Client.config_get to reuse an open one.
 pub fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigResponse
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
     fails { Failure } {
-    // Reuses connect's dial, including its retry-on-transient-failure, instead of opening its
-    // own channel - this used to duplicate connect's dial logic verbatim, which is exactly why
-    // it didn't pick up retry when connect grew it.
-    let Client { client, session_id } = connect(host, port)?
+    with_client<spark.connect.ConfigResponse>(host, port) { c =>
+        c.config_get(key)?
+    }?
+}
+
+/// Read a setting without opening or closing a connection.
+pub fn Client.config_get(mut c: Client, key: str) -> spark.connect.ConfigResponse
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
     let keys: Vec<str> = Vec.new()
     keys.push(key.clone())
     let request = spark.connect.ConfigRequest {
-        session_id: session_id.clone(),
+        session_id: c.session_id.clone(),
         client_observed_server_side_session_id: .None,
         user_context: .Some(spark.connect.UserContext {
             user_id: "blood-spark",
@@ -796,24 +922,9 @@ pub fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigRespons
         client_type: .None,
         unknown: proto.UnknownFields.empty(),
     }
-    let result: Result<spark.connect.ConfigResponse, Failure> = try {
-        .Ok(spark.connect.SparkConnectServiceClient.config(mut client, request)?)
-    } catch { status => .Err(Failure.Query(status.message)) }
-    let release = spark.connect.ReleaseSessionRequest {
-        session_id: session_id.clone(),
-        user_context: .Some(spark.connect.UserContext {
-            user_id: "blood-spark",
-            user_name: "",
-            extensions: Vec.new(),
-            unknown: proto.UnknownFields.empty(),
-        }),
-        client_type: .None,
-        allow_reconnect: false,
-        unknown: proto.UnknownFields.empty(),
-    }
-    let _ = spark.connect.SparkConnectServiceClient.release_session(mut client, release) ?? spark.connect.ReleaseSessionResponse {}
-    spark.connect.SparkConnectServiceClient.close(move client)
-    match result { .Err(reason) => fail reason, .Ok(response) => response }
+    try {
+        spark.connect.SparkConnectServiceClient.config(mut c.client, request)?
+    } catch { status => fail Failure.Query(status.message) }
 }
 
 /// Run one trusted SELECT expected to return exactly one row and one integer or
@@ -821,13 +932,20 @@ pub fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigRespons
 pub fn scalar(move sql: str, mut c: Client) -> Option<i64>
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
     fails { Failure } {
-    let rows = query(sql)?.collect(mut c)?
+    query(sql)?.scalar(mut c)?
+}
+
+/// Execute a composed plan and require exactly one integer or null cell.
+pub fn Query.scalar(move q: Query, mut c: Client) -> Option<i64>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
+    fails { Failure } {
+    let rows = q.collect(mut c)?
     if rows.len() != 1u64 || rows[0].len() != 1u64 {
-        fail Failure.Query("expected exactly one row and one column")
+        fail Failure.Decode("expected exactly one row and one column")
     }
     match rows[0][0] {
         .I64(n) => .Some(n),
         .Null => .None,
-        _ => fail Failure.Query("expected an integer"),
+        _ => fail Failure.Decode("expected an integer"),
     }
 }

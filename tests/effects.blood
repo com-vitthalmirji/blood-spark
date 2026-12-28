@@ -1,0 +1,27 @@
+namespace spark
+
+test "local CSV preserves the filename and record line on a width error" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.write("sample.csv", std.bytes.of_str("a,b\n1,\"two\nlines\"\n3,4,5"))?
+        let rejected = try {
+            let _ = values_csv("sample.csv")?
+            false
+        } catch { Failure.Input(message) => message.contains("sample.csv") && message.contains("line 4: expected 2 fields, found 3"), _ => ? }
+        assert rejected
+    }
+}
+
+test "dial failure advances virtual time and leaves no open socket" {
+    provide { std.sim.SimTapeStore, std.sim.SimClockStore, std.sim.SimNetStore, std.sim.NetEnv, std.sys.Random.Fixed, http.LiteralLookup } {
+        std.sim.Env.seed(1)
+        let before = std.sim.Env.now_ns()
+        let refused = try {
+            let client = connect("127.0.0.1", 15002u16)?
+            Client.close_quiet(move client)
+            false
+        } catch { Failure.Connect(_) => true, _ => ? }
+        assert refused
+        assert std.sim.Env.now_ns() > before
+        assert std.sim.NetCtrl.open_socket_count() == 0
+    }
+}

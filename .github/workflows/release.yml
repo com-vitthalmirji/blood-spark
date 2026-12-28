@@ -20,6 +20,7 @@ on:
 
 permissions:
   contents: write
+  pull-requests: read
 
 env:
   BLOOD_VERSION: "0.0.25"
@@ -167,8 +168,8 @@ jobs:
             ./bspark scalar "SELECT sum(id) FROM range(10)"
             ```
 
-            See the [Guide](https://com-vitthalmirji.github.io/blood-spark/) and
-            [roadmap](https://com-vitthalmirji.github.io/blood-spark/project/roadmap) for
+            See the [Guide](https://blood-spark.dev/) and
+            [roadmap](https://blood-spark.dev/project/roadmap) for
             what's covered and what's next. Pre-alpha: no compatibility promise until 1.0.0.
           artifacts: "dist/*"
           draft: false
