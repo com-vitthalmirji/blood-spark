@@ -1,0 +1,108 @@
+namespace payout
+
+priv struct BadRow {}
+
+// A decoder sees positions and values. It cannot see field names.
+priv fn difference(row: Vec<spark.Cell>) -> i64 fails { BadRow, std.Overflow } {
+    if row.len() == 2 && row[0] is .I64(sent) && row[1] is .I64(received) {
+        return sent - received
+    }
+    fail BadRow {}
+}
+
+priv fn matches(batches: Vec<arrow.RecordBatch>) -> bool {
+    if batches.len() == 0 { return false }
+    for b in batches {
+        let f = b.schema().fields
+        if f.len() != 2 || f[0].name != "sent" || f[1].name != "received" ||
+           !(f[0].data_type is .Int64) || !(f[1].data_type is .Int64) { return false }
+    }
+    true
+}
+
+priv const SQL: str = "SELECT id AS sent, id + 1 AS received FROM range(100) ORDER BY id"
+
+priv fn rows(mut c: spark.Client) -> i64
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure, BadRow, std.Overflow } {
+    let values = spark.query(SQL.clone())?.collect_as<i64>(mut c, difference)?
+    if values.len() != 100 { fail BadRow {} }
+    let sum = 0i64
+    for v in values {
+        if v != -1 { fail BadRow {} }
+        sum += v
+    }
+    sum
+}
+
+priv fn columns(mut c: spark.Client) -> i64
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure, BadRow, std.Overflow } {
+    let batches = spark.query(SQL.clone())?.collect_batches(mut c)?
+    if !matches(batches) { fail BadRow {} }
+    let count = 0u64
+    let sum = 0i64
+    for b in batches {
+        if b.column(0) is .Primitive(a) && b.column(1) is .Primitive(z) {
+            for i in 0..b.num_rows() {
+                if !a.is_valid(i) || !z.is_valid(i) { fail BadRow {} }
+                let v = a.i64_at(i) - z.i64_at(i)
+                if v != -1 { fail BadRow {} }
+                sum += v
+                count += 1
+            }
+        } else { fail BadRow {} }
+    }
+    if count != 100 { fail BadRow {} }
+    sum
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, http.DnsLookup } {
+        try {
+            let port = std.num.parse_u16(std.sys.Env.arg(0) ?? "")?
+            let _ = spark.with_client<bool>("127.0.0.1", port) { c =>
+                let swapped = "SELECT 7L AS received, 10L AS sent"
+                let values = spark.query(swapped.clone())?.collect_as<i64>(mut c, difference)?
+                let batches = spark.query(swapped)?.collect_batches(mut c)?
+                if values.len() != 1 || values[0] != -3 || matches(batches) { fail BadRow {} }
+                std.sys.Stdio.write_out("swapped: positional -3, named check rejected, expected 3\n")?
+                let empty = "SELECT 'wrong' AS sent, 7L AS received WHERE false"
+                let no_rows = spark.query(empty.clone())?.collect_as<i64>(mut c, difference)?
+                let no_data = spark.query(empty)?.collect_batches(mut c)?
+                if no_rows.len() != 0 || matches(no_data) { fail BadRow {} }
+                std.sys.Stdio.write_out("empty: zero decoded rows, ${no_data.len()} batches\n")?
+                let valid = spark.query("SELECT 10L AS sent, 7L AS received WHERE false")?.collect_batches(mut c)?
+                if !matches(valid) { fail BadRow {} }
+                let join = "SELECT k, count(*) FROM VALUES (1),(1),(2),(NULL) AS l(k) LEFT JOIN VALUES (1),(1),(NULL) AS r(k) USING (k) GROUP BY k ORDER BY k NULLS FIRST"
+                let groups = spark.query(join)?.collect(mut c)?
+                if groups.len() != 3 { fail BadRow {} }
+                for group in groups { if group.len() != 2 { fail BadRow {} } }
+                if !(groups[0][0] is .Null && groups[0][1] is .I64(1) &&
+                     groups[1][0] is .I64(1) && groups[1][1] is .I64(4) &&
+                     groups[2][0] is .I64(2) && groups[2][1] is .I64(1)) { fail BadRow {} }
+                std.sys.Stdio.write_out("left join: 6 rows\n")?
+                let layout = spark.query(SQL.clone())?.collect_batches(mut c)?
+                std.sys.Stdio.write_out("observed batches: ${layout.len()}\n")?
+                if rows(mut c)? != -100 || columns(mut c)? != -100 { fail BadRow {} }
+                for round in 0u64..10u64 {
+                    for side in 0u64..2u64 {
+                        let by_row = ((round + side) & 1u64) == 0
+                        let start = std.sys.Clock.now()
+                        let total = if by_row { rows(mut c)? } else { columns(mut c)? }
+                        let elapsed = std.sys.Clock.now() - start
+                        if total != -100 { fail BadRow {} }
+                        let method = if by_row { "rows" } else { "columns" }
+                        std.sys.Stdio.write_out("$method $elapsed ns\n")?
+                    }
+                }
+                true
+            }?
+            0u8
+        } catch {
+            BadRow {} => { std.sys.Stdio.eprintln("read probe failed a result check"); 1u8 },
+            std.Overflow { .. } => { std.sys.Stdio.eprintln("arithmetic overflow"); 1u8 },
+            std.Malformed { .. } => 1u8,
+            std.sys.IoError { .. } => 1u8,
+            e => { std.sys.Stdio.eprintln(e.message()); 1u8 },
+        }
+    }
+}
