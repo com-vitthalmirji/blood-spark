@@ -1,6 +1,6 @@
 <div align="center">
 
-<a href="https://com-vitthalmirji.github.io/blood-spark/">
+<a href="https://blood-spark.dev/">
   <picture>
     <source media="(prefers-color-scheme: dark)" srcset="docs/public/logo-dark.svg">
     <img src="docs/public/logo.svg" alt="blood-spark" width="220">
@@ -20,8 +20,8 @@ speaks the protocol itself, with no subprocess in the path. `bspark` is its comm
 [![Blood 0.0.25](https://img.shields.io/badge/Blood-0.0.25-ed1525)](https://github.com/anomalyco/blood)
 [![Listed on blood.so](https://blood.so/badges/com-vitthalmirji--blood-spark.svg)](https://blood.so/project/com-vitthalmirji--blood-spark/?utm_source=github&utm_medium=badge)
 
-**[Getting started](https://com-vitthalmirji.github.io/blood-spark/guide/getting-started) |
-[API reference](https://com-vitthalmirji.github.io/blood-spark/api/)**
+**[Getting started](https://blood-spark.dev/guide/getting-started) |
+[API reference](https://blood-spark.dev/api/)**
 
 </div>
 
@@ -94,7 +94,7 @@ let rows = spark.with_client<Vec<Vec<spark.Cell>>>("127.0.0.1", 15002u16) { clie
 }?
 ```
 
-[Run the complete program](https://com-vitthalmirji.github.io/blood-spark/guide/getting-started#first-query)
+[Run the complete program](https://blood-spark.dev/guide/getting-started#first-query)
 or [open the source](examples/first_query/main.blood). Keep the demo server
 running while you try it. When you're done, run `docker stop bspark-demo`.
 
@@ -123,7 +123,7 @@ Connect's real schema, and `pkg/arrow` for decoding the Arrow batches Spark send
 
 ## API reference
 
-The published [API reference](https://com-vitthalmirji.github.io/blood-spark/api/) is
+The published [API reference](https://blood-spark.dev/api/) is
 generated straight from the same doc comments on every push, so it never drifts from the
 code. The public API is the `spark` library (`spark/relation.blood`) and the `bspark` CLI
 (`apps/bspark/main.blood`); everything under `spark/src/generated/` is generated and not
@@ -147,7 +147,7 @@ sh tests/run.sh
 This builds the library, CLI, and workspace examples,
 runs the library's tests on both engines, starts a local Spark Connect server on an
 ephemeral port, and checks the examples from the
-[Guide](https://com-vitthalmirji.github.io/blood-spark/) against it - including the
+[Guide](https://blood-spark.dev/) against it - including the
 PySpark and Scala Spark Connect clients, and an interrupted connection. Needs Blood, JDK 21,
 Maven and Python 3 on PATH.
 

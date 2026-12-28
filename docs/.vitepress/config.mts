@@ -2,9 +2,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
 
-// GitHub Pages serves a project site under its repository name.
-const base = '/blood-spark/'
-const site = `https://com-vitthalmirji.github.io${base}`
+const site = 'https://blood-spark.dev/'
 const preview = `${site}social-preview.png`
 const previewAlt = 'blood-spark. Apache Spark, straight from Blood. No JVM gateway. No subprocess.'
 const repo = 'https://github.com/com-vitthalmirji/blood-spark'
@@ -17,19 +15,19 @@ const bloodGrammar = {
 }
 
 export default defineConfig({
-  base,
   title: 'blood-spark',
   description: 'A pure Blood client for Apache Spark Connect: no subprocess, no other language in the path.',
   cleanUrls: true,
   lastUpdated: true,
   head: [
-    ['link', { rel: 'icon', type: 'image/svg+xml', media: '(prefers-color-scheme: light)', href: `${base}favicon.svg` }],
-    ['link', { rel: 'icon', type: 'image/svg+xml', media: '(prefers-color-scheme: dark)', href: `${base}favicon-dark.svg` }],
+    ['link', { rel: 'icon', type: 'image/svg+xml', media: '(prefers-color-scheme: light)', href: '/favicon.svg' }],
+    ['link', { rel: 'icon', type: 'image/svg+xml', media: '(prefers-color-scheme: dark)', href: '/favicon-dark.svg' }],
   ],
   transformHead({ pageData, title, description }) {
     if (pageData.isNotFound) return
     const path = pageData.relativePath.replace(/(^|\/)index\.md$/, '$1').replace(/\.md$/, '')
     return [
+      ['link', { rel: 'canonical', href: site + path }],
       ['meta', { property: 'og:type', content: 'website' }],
       ['meta', { property: 'og:site_name', content: 'blood-spark' }],
       ['meta', { property: 'og:url', content: site + path }],

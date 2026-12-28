@@ -19,7 +19,7 @@ sh tests/run.sh
 
 `tests/run.sh` builds `spark/` and `apps/bspark`, lints both, runs the library's tests on
 both engines, starts a real local Spark Connect server, and checks the whole
-[guide](https://com-vitthalmirji.github.io/blood-spark/) against it - including the PySpark
+[guide](https://blood-spark.dev/) against it - including the PySpark
 and Scala Spark Connect clients. Run it after any change to `spark/`, `apps/bspark` or
 their public contract, and again before opening a pull request. Needs JDK 21, Maven and
 Python 3 too.
