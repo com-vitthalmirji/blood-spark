@@ -1,0 +1,53 @@
+name: Set up Blood
+description: Installs the Blood version pinned in workspace.blood, or the latest release when asked, and puts it on PATH.
+inputs:
+  version:
+    description: Blood version to install, or latest.
+    default: ''
+outputs:
+  version:
+    description: The installed Blood version.
+    value: ${{ steps.install.outputs.version }}
+runs:
+  using: composite
+  steps:
+    - name: Read the pinned Blood version
+      id: pinned
+      shell: bash
+      run: |
+        version=$(sed -n 's/.*toolchain: *"\([0-9][0-9.]*\)".*/\1/p' workspace.blood)
+        if [ -z "$version" ]; then
+          echo "::error file=workspace.blood::workspace.blood pins no toolchain"
+          exit 1
+        fi
+        echo "version=$version" >> "$GITHUB_OUTPUT"
+
+    - name: Install Blood
+      id: install
+      shell: bash
+      env:
+        REQUESTED: ${{ inputs.version }}
+        PINNED: ${{ steps.pinned.outputs.version }}
+      run: |
+        version=${REQUESTED:-$PINNED}
+        if [ "$version" = latest ]; then
+          ref=HEAD
+        else
+          ref="v$version"
+        fi
+        installer="$RUNNER_TEMP/blood-install.sh"
+        curl -fsSL --retry 6 --retry-all-errors --connect-timeout 30 \
+          "https://raw.githubusercontent.com/anomalyco/blood/$ref/tools/install/install.sh" \
+          -o "$installer"
+        sh "$installer" --version "$version"
+        echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+        installed=$(BLOOD_TOOLCHAIN=local "$HOME/.blood/bin/blood" --version | sed -n 's/^blood \([0-9][0-9.]*\).*/\1/p')
+        if [ -z "$installed" ]; then
+          echo "::error::could not read the installed Blood version"
+          exit 1
+        fi
+        if [ "$version" != latest ] && [ "$version" != "$installed" ]; then
+          echo "::error::expected Blood $version but found $installed"
+          exit 1
+        fi
+        echo "version=$installed" >> "$GITHUB_OUTPUT"

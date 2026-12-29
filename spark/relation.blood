@@ -669,7 +669,7 @@ pub fn GroupedQuery.count(move g: GroupedQuery) -> Query {
 // #endregion expr
 
 /// Retry budget for one `connect`: 5 attempts, 200ms exponential backoff with full jitter -
-/// covers a server that is still starting (the common case in tests/run.sh and container
+/// covers a server that is still starting (the common case in scripts/integration.sh and container
 /// startup races) without masking a genuinely dead host for long.
 priv const CONNECT_RETRY_ATTEMPTS: u64 = 5u64
 priv const CONNECT_RETRY_BASE_NS: u64 = 200_000_000u64

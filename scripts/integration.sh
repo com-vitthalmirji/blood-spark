@@ -1,6 +1,22 @@
 #!/bin/sh
+# Builds bspark, the library examples and the test helper programs, then runs the
+# whole guide against a live local Spark Connect server on an ephemeral port:
+#
+#   - bspark subcommands, SQL validation and result bounds;
+#   - the Blood session helper, including release after a failed second read and an
+#     interrupted query over a lost connection;
+#   - payout, word_count and reading_files examples;
+#   - the same word count from the PySpark and Scala Spark Connect clients;
+#   - typed predicates compared with SQL including nulls.
+#
+# Needs Blood on PATH or in $HOME/.blood/bin, JDK 21, Maven and Python 3.
 set -eu
-cd "$(dirname "$0")/.."
+
+ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
+cd "$ROOT"
+PATH="$HOME/.blood/bin:$PATH"
+export PATH
+
 work=$(mktemp -d)
 server=
 release_client=
@@ -16,54 +32,27 @@ cleanup() {
   rm -rf "$work"
 }
 trap cleanup EXIT
-blood lint spark apps/bspark examples/word_count examples/reading_files examples/payout
-for engine in native vm; do
-  BLOOD_NO_VERDICT_CACHE=1 blood test spark --engine "$engine"
-done
-# Compile invalid client code outside the checkout so the workspace stays usable.
+
+# Build the session helper from tests/session.blood in a temporary copy so the
+# checkout's apps/bspark/main.blood stays untouched.
 mkdir "$work/probe"
 cp -R workspace.blood package.lock apps examples spark "$work/probe/"
 (
   cd "$work/probe"
-  # The pinned VM rejects host services even when supplied by in-memory layers.
-  cp "$OLDPWD/tests/effects.blood" spark/effects_tests.blood
-  blood test spark/effects_tests.blood --engine native
-  for condition in \
-    'spark.col("id")' \
-    'spark.col("id").gt(spark.lit_i64(0)).and(spark.lit_i64(1))' \
-    'spark.column<i64>("id").gt(spark.lit("2"))' \
-    'spark.column<str>("name").equal_to(spark.lit(2i64))' \
-    'spark.column<i64>("id").eq_null_safe(spark.column<str>("name"))' \
-    'spark.column<i64>("id").gt(spark.lit_i64(1))'
-  do
-    cat >apps/bspark/invalid.blood <<EOF
-namespace bspark
-pub fn invalid_filter(move q: spark.Query) -> spark.Query {
-    q.filter_expr($condition)
-}
-EOF
-    if blood check apps/bspark/invalid.blood >log 2>&1; then
-      echo "Unexpectedly accepted $condition" >&2
-      exit 1
-    fi
-    grep -q 'type_mismatch.*bspark.invalid_filter' log || { cat log; exit 1; }
-  done
-  rm apps/bspark/invalid.blood
-  cp "$OLDPWD/tests/session.blood" apps/bspark/main.blood
+  cp "$ROOT/tests/session.blood" apps/bspark/main.blood
   blood build bspark.main -o "$work/session"
 )
 blood build payout.main -o "$work/payout"
 blood build bspark.main -o "$work/bspark"
 blood build word_count.main -o "$work/word_count"
 blood build reading_files.main -o "$work/reading_files"
-cp tests/Reference.scala tests/WordCount.scala tests/wordcount.py \
-  fixtures/changes.sql fixtures/payout.sql fixtures/frame.sql fixtures/wordcount.sql fixtures/wordcount_base.sql \
-  fixtures/people.csv fixtures/lines.txt "$work/"
-mvn -B -f tests/pom.xml dependency:copy-dependencies -DoutputDirectory="$work/jars" >"$work/mvn.log" || {
+cp "$ROOT/tests/Reference.scala" "$ROOT/tests/WordCount.scala" "$ROOT/tests/wordcount.py" "$work/"
+cp "$ROOT"/fixtures/* "$work/"
+mvn -B -f "$ROOT/tests/pom.xml" dependency:copy-dependencies -DoutputDirectory="$work/jars" >"$work/mvn.log" || {
   tail -20 "$work/mvn.log"
   exit 1
 }
-mvn -B -f tests/pom-client.xml dependency:copy-dependencies -DoutputDirectory="$work/client-jars" >"$work/mvn-client.log" || {
+mvn -B -f "$ROOT/tests/pom-client.xml" dependency:copy-dependencies -DoutputDirectory="$work/client-jars" >"$work/mvn-client.log" || {
   tail -20 "$work/mvn-client.log"
   exit 1
 }

@@ -9,12 +9,6 @@ concurrency:
   group: docs-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref_name != 'main' }}
 
-env:
-  # Pinned, not floating: a silent Blood upgrade should never be able to turn
-  # a green docs build red on an unrelated commit. install.sh verifies this
-  # exact version's SHA-256 against the release's own SHA256SUMS.txt.
-  BLOOD_VERSION: "0.0.25"
-
 defaults:
   run:
     shell: bash
@@ -37,10 +31,15 @@ jobs:
         with:
           filters: |
             docs:
-              - 'native/**'
+              - 'spark/**'
+              - 'apps/**'
+              - 'examples/**'
               - 'docs/**'
               - 'README.md'
+              - 'workspace.blood'
+              - 'package.lock'
               - '.github/workflows/docs.yml'
+              - '.github/actions/**'
 
   build:
     name: Build the site
@@ -54,12 +53,7 @@ jobs:
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v7
-      - name: Install Blood
-        run: |
-          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
-          sh install.sh --version "$BLOOD_VERSION"
-          rm install.sh
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup-blood
       - run: blood pkg fetch
       - uses: actions/setup-node@v6
         with:
