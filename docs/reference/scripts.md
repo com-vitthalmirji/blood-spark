@@ -31,9 +31,10 @@ CI checks this table even on documentation-only changes.
 The workflows install Blood through [`.github/actions/setup-blood`](https://github.com/com-vitthalmirji/blood-spark/blob/main/.github/actions/setup-blood/action.yml), which reads the version from `workspace.blood` unless `version: latest` is passed.
 
 For the pinned version the action verifies the installer and the host archive against
-the sums in `.github/actions/setup/blood-toolchain.sha256`; that verification covers the
-Linux and macOS runners this repository uses. The `latest` path installs without that
-verification, so it tracks the newest release rather than a pinned one.
+the sums in `.github/actions/setup/blood-toolchain.sha256` before running the installer.
+Supported runners are Linux x64 and ARM64, macOS ARM64 and Windows x64.
+Windows uses `install.ps1`. The action checks the installed binary's version
+with `BLOOD_TOOLCHAIN=local`. The `latest` path skips the committed checksums.
 
 ## `lint.sh` {#lint}
 

@@ -91,11 +91,18 @@ ships a major one.
 The workflows install the Blood version pinned in `workspace.blood` through
 `.github/actions/setup-blood`; `blood-compat.yml` passes `latest` to the same action.
 For the pinned version the action verifies the installer and the host archive against
-the sums in `.github/actions/setup/blood-toolchain.sha256`, for the Linux and macOS
-runners this repository uses; the `latest` path is not verified.
+the sums in `.github/actions/setup/blood-toolchain.sha256` on Linux, macOS, and
+Windows. The daily `latest` check does not use the committed checksums.
 
 - `ci.yml` checks the script registry on every run. For code changes it runs lint,
   both test engines, type checks and the live-server suite on the pinned version.
+  CI compares the whole branch push or the PR merge result against its base.
+  Changes limited to `docs/`, Markdown or `.gitignore` skip those jobs. Changes
+  under `tests/` count because the live suite uses the fixtures and reference clients.
+  A PR can reuse its own passing result when all tracked inputs outside those
+  exclusions are unchanged. Run CI manually to bypass the cache.
+- PRs changing setup actions or `workspace.blood` also check the installation
+  on Windows. This check runs independently of the test cache.
 - `blood-compat.yml` runs the same checks against Blood's latest release daily and
   flags a break in one tracking issue without blocking merges.
 - `docs.yml` builds the VitePress site and deploys it to GitHub Pages from `main`.
