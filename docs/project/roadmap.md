@@ -29,12 +29,12 @@ guide page - [Getting started](/guide/getting-started), [Running queries](/guide
 - and [issue history](https://github.com/com-vitthalmirji/blood-spark/issues?q=is%3Aissue)
 going back to the first proof that a pure Blood client could reach Spark Connect at all.
 
-## Open
+## Spark Connect code generation
 
-- [#20](https://github.com/com-vitthalmirji/blood-spark/issues/20) - `spark/src/generated/`
-  was produced from an ad hoc Blood checkout rather than a pinned, documented commit; two
-  people regenerating it a month apart can get different code with no way to notice. Pinning
-  and verifying that commit is open work.
+Blood v0.0.25 reproduces the generated protocol files. The
+[protocol check](https://github.com/com-vitthalmirji/blood-spark/blob/main/CONTRIBUTING.md#check-the-spark-connect-protocol)
+uses a pinned generator. Revisit the shared `proto.MethodDesc` type with
+the next schema update.
 
 ## Schema without behavior
 
