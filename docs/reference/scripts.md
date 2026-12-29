@@ -6,16 +6,24 @@ description: What each shell script in blood-spark runs, what it needs, and how 
 # Scripts
 
 The checks live in `scripts/` as small POSIX shell scripts. Each one changes to the
-repository root before running. The scripts that call Blood add `$HOME/.blood/bin`
-to `PATH`.
+repository root before running. Scripts that call Blood add `$HOME/.blood/bin` to `PATH`.
 
-| Script | Needs | Runs |
+Give each script one `# Purpose:`, `# Needs:` and `# Run:` header. Run
+`sh scripts/generate-script-docs.sh` and replace the table between the markers
+below with its output. Run `sh scripts/check-script-registry.sh` to verify it.
+CI checks this table even on documentation-only changes.
+
+<!-- generated-table:start -->
+| Script | What it does | Needs |
 |---|---|---|
-| [`lint.sh`](#lint) | Blood | Blood's linter over `spark`, `apps/bspark` and the workspace examples |
-| [`test.sh`](#test) | Blood | Pure Blood tests in `spark/` on native and/or VM |
-| [`check-types.sh`](#check-types) | Blood | Compile-time rejection probes in a temporary workspace copy |
-| [`integration.sh`](#integration) | Blood, JDK 21, Maven, Python 3, network | The guide and examples against a local Spark Connect 4.1.3 server |
-| [`check.sh`](#check) | All of the above | Every check in sequence |
+| `scripts/check-script-registry.sh` | Checks script headers and the generated table against each other. | shell. |
+| `scripts/check-types.sh` | Checks that the typed expression API rejects mismatched operands at compile time. | Blood on PATH or in $HOME/.blood/bin. |
+| `scripts/check.sh` | Runs lint, both test engines, type checks, the script registry check and the live Spark Connect suite. | Blood on PATH or in $HOME/.blood/bin, JDK 21, Maven and Python 3. |
+| `scripts/generate-script-docs.sh` | Generates the script table in docs/reference/scripts.md. | shell. |
+| `scripts/integration.sh` | Builds bspark, the library examples and the test helper programs, then runs the whole guide against a live local Spark Connect server on an ephemeral port. | Blood on PATH or in $HOME/.blood/bin, JDK 21, Maven and Python 3. |
+| `scripts/lint.sh` | Lints the library, the CLI and the workspace examples. | Blood on PATH or in $HOME/.blood/bin. |
+| `scripts/test.sh` | Runs the pure Blood tests in spark/ on the native engine and the VM. | Blood on PATH or in $HOME/.blood/bin. |
+<!-- generated-table:end -->
 
 [Testing](/project/testing) explains what each layer proves and what remains untested.
 The workflows install Blood through [`.github/actions/setup-blood`](https://github.com/com-vitthalmirji/blood-spark/blob/main/.github/actions/setup-blood/action.yml), which reads the version from `workspace.blood` unless `version: latest` is passed.
@@ -63,7 +71,7 @@ sh scripts/integration.sh
 Builds the binaries and the session helper in a temporary directory, copies the fixture
 files and reference clients, fetches Maven and PySpark dependencies, and starts Spark
 Connect 4.1.3 on an ephemeral local port. The server and its process are cleaned up on
-exit, including after a failed check. It is the only script that needs a JVM, Maven,
+exit, including after a failed check. The live suite needs a JVM, Maven,
 Python and network access. Run it after changing `spark/`, `apps/bspark`, the examples
 that the guide quotes, or the test harness in `tests/`.
 
@@ -73,6 +81,7 @@ that the guide quotes, or the test harness in `tests/`.
 sh scripts/check.sh
 ```
 
-Runs `lint.sh`, `test.sh`, `check-types.sh` and `integration.sh` in that order and stops
+Runs `lint.sh`, `test.sh`, `check-types.sh`, `check-script-registry.sh` and
+`integration.sh` in that order and stops
 at the first failure. CI splits the same checks across jobs on the pinned version.
 The daily compatibility job runs the full command against Blood's latest release.

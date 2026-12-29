@@ -1,15 +1,7 @@
 #!/bin/sh
-# Builds bspark, the library examples and the test helper programs, then runs the
-# whole guide against a live local Spark Connect server on an ephemeral port:
-#
-#   - bspark subcommands, SQL validation and result bounds;
-#   - the Blood session helper, including release after a failed second read and an
-#     interrupted query over a lost connection;
-#   - payout, word_count and reading_files examples;
-#   - the same word count from the PySpark and Scala Spark Connect clients;
-#   - typed predicates compared with SQL including nulls.
-#
-# Needs Blood on PATH or in $HOME/.blood/bin, JDK 21, Maven and Python 3.
+# Purpose: Builds bspark, the library examples and the test helper programs, then runs the whole guide against a live local Spark Connect server on an ephemeral port.
+# Needs: Blood on PATH or in $HOME/.blood/bin, JDK 21, Maven and Python 3.
+# Run: sh scripts/integration.sh
 set -eu
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)

@@ -1,12 +1,7 @@
 #!/bin/sh
-# Runs the pure Blood tests in spark/ on the native engine and the VM.
-#
-#     scripts/test.sh          # both engines
-#     scripts/test.sh native   # native only
-#     scripts/test.sh vm       # VM only
-#
-# Tests that need host services are tagged `native` and skipped on the VM.
-# Needs Blood on PATH or in $HOME/.blood/bin.
+# Purpose: Runs the pure Blood tests in spark/ on the native engine and the VM.
+# Needs: Blood on PATH or in $HOME/.blood/bin.
+# Run: sh scripts/test.sh
 set -eu
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)

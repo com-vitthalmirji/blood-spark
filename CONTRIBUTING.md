@@ -19,8 +19,8 @@ sh scripts/check.sh
 ```
 
 The focused checks are `sh scripts/lint.sh`, `sh scripts/test.sh`,
-`sh scripts/check-types.sh` and `sh scripts/integration.sh`; `scripts/check.sh` runs all
-four. The full check lints `spark/`, `apps/bspark` and the examples, runs the tests on
+`sh scripts/check-types.sh`, `sh scripts/check-script-registry.sh` and
+`sh scripts/integration.sh`. Run `sh scripts/check.sh` for all five. The full check lints `spark/`, `apps/bspark` and the examples, runs the tests on
 both engines, and checks the whole [guide](https://blood-spark.dev/) against a real
 local Spark Connect server - including the PySpark and Scala Spark Connect clients. Run
 it after any change to `spark/`, `apps/bspark` or their public contract, and again before

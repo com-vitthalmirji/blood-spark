@@ -41,6 +41,7 @@ sh scripts/lint.sh          # Blood linter
 sh scripts/test.sh native   # unit tests, native engine
 sh scripts/test.sh vm       # unit tests, VM engine
 sh scripts/check-types.sh   # compile-time type-rejection probes
+sh scripts/check-script-registry.sh  # script headers and reference table
 sh scripts/integration.sh   # live Spark Connect suite
 sh scripts/check.sh         # all of the above
 ```

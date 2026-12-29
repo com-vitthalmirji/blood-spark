@@ -1,6 +1,7 @@
 #!/bin/sh
-# Lints the library, the CLI and the workspace examples with Blood's own linter.
-# Run from anywhere in the checkout. Needs Blood on PATH or in $HOME/.blood/bin.
+# Purpose: Lints the library, the CLI and the workspace examples.
+# Needs: Blood on PATH or in $HOME/.blood/bin.
+# Run: sh scripts/lint.sh
 set -eu
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)

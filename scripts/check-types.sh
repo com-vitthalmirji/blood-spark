@@ -1,7 +1,7 @@
 #!/bin/sh
-# Checks that the typed expression API rejects mismatched operands at compile time.
-# Works in a temporary copy so the checkout stays usable.
-# Needs Blood on PATH or in $HOME/.blood/bin.
+# Purpose: Checks that the typed expression API rejects mismatched operands at compile time.
+# Needs: Blood on PATH or in $HOME/.blood/bin.
+# Run: sh scripts/check-types.sh
 set -eu
 
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
