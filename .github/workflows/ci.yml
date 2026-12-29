@@ -63,7 +63,7 @@ jobs:
             echo "windows=$windows"
           } >> "$GITHUB_OUTPUT"
       - id: green
-        uses: actions/cache/restore@v4
+        uses: actions/cache/restore@v6
         if: steps.files.outputs.key != ''
         with:
           path: ${{ runner.temp }}/blood-spark-green
@@ -112,11 +112,11 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: ./.github/actions/setup-blood
-      - uses: actions/setup-java@v4
+      - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 21
-      - uses: actions/setup-python@v6
+      - uses: actions/setup-python@v7
         with:
           python-version: '3.12'
       - run: blood pkg fetch
@@ -128,7 +128,7 @@ jobs:
         run: touch "$RUNNER_TEMP/blood-spark-green"
       - name: Save the green cache
         if: needs.changes.outputs.key != ''
-        uses: actions/cache/save@v4
+        uses: actions/cache/save@v6
         with:
           path: ${{ runner.temp }}/blood-spark-green
           key: green-v2-${{ needs.changes.outputs.key }}
