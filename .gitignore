@@ -1,3 +1,8 @@
 /target/
 /site/
 /.vscode/bin/
+/bspark
+/word_count
+/reading_files
+/payout
+/tests/target/

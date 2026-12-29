@@ -14,15 +14,19 @@ Python 3 too.
 ```sh
 git clone https://github.com/com-vitthalmirji/blood-spark.git
 cd blood-spark
-sh tests/run.sh
+blood pkg fetch
+sh scripts/check.sh
 ```
 
-`tests/run.sh` builds `spark/` and `apps/bspark`, lints both, runs the library's tests on
-both engines, starts a real local Spark Connect server, and checks the whole
-[guide](https://blood-spark.dev/) against it - including the PySpark
-and Scala Spark Connect clients. Run it after any change to `spark/`, `apps/bspark` or
-their public contract, and again before opening a pull request. Needs JDK 21, Maven and
-Python 3 too.
+The focused checks are `sh scripts/lint.sh`, `sh scripts/test.sh`,
+`sh scripts/check-types.sh`, `sh scripts/check-script-registry.sh` and
+`sh scripts/integration.sh`. Run `sh scripts/check.sh` for all five. The full check lints `spark/`, `apps/bspark` and the examples, runs the tests on
+both engines, and checks the whole [guide](https://blood-spark.dev/) against a real
+local Spark Connect server - including the PySpark and Scala Spark Connect clients. Run
+it after any change to `spark/`, `apps/bspark` or their public contract, and again before
+opening a pull request. It needs JDK 21, Maven and Python 3 too. See the
+[scripts reference](https://blood-spark.dev/reference/scripts) and
+[contributing guide](https://blood-spark.dev/project/contributing).
 
 Changing `docs/`? `cd docs && npm ci && npm run dev` builds the API reference from live
 compiler output and serves the site locally.
@@ -31,7 +35,7 @@ compiler output and serves the site locally.
 
 - One focused change, with its own tests, scoped to the issue it closes.
 - A one-line title and a one- or two-line description: what changed, and `Closes #123`.
-- `sh tests/run.sh` passing, or the relevant part of it if your change doesn't touch
+- `sh scripts/check.sh` passing, or the relevant script(s) if your change doesn't touch
   `spark/` or `apps/bspark`.
 
 ## Commit messages

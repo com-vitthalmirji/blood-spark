@@ -101,47 +101,33 @@ priv fn column_schema(cells: Vec<Cell>) -> (arrow.DataType, str) fails { Failure
 /// Fails if a later cell's variant doesn't match that inferred type (one `values` column is
 /// one Arrow type, matching every other Arrow-backed column store, not a mixed-type list).
 ///
-/// Int64/Float64 build the fixed-width buffer and null bitmap by hand (`Buffer.from_slice` +
-/// `NullBuilder` + `PrimitiveArray.from_parts`, all non-generic) rather than through
-/// `arrow.PrimitiveBuilder<T>` - the Blood toolchain here cannot resolve a generic struct's
-/// static methods across a package boundary (confirmed with a two-line scratch program
-/// against pkg/arrow directly; `arrow.PrimitiveBuilder.new<i64>()` itself is `unbound_name`
-/// from outside the arrow namespace, independent of which call syntax is tried), so this
-/// works at the same `Buffer`/`NullBuffer` level `PrimitiveBuilder` itself is built on.
+/// Int64/Float64 go through `arrow.PrimitiveBuilder<T>`: its `append`/`append_null`
+/// mirror the loop, and `finish()` produces the primitive array with the column's own
+/// `DataType`.
 priv fn build_column(cells: Vec<Cell>) -> (arrow.Array, arrow.DataType, str) fails { Failure } {
     let (dt, ddl) = column_schema(cells)?
     match dt {
         .Int64 => {
-            let values: Vec<u8> = Vec.new()
-            let nulls = arrow.NullBuilder.new()
+            let b = arrow.PrimitiveBuilder.new<i64>()
             for cell in cells {
                 match cell {
-                    .I64(v) => { values.push_u64_le(std.i64.cast_unsigned(v)); nulls.append_valid() },
-                    .Null => { values.push_u64_le(0u64); nulls.append_null() },
+                    .I64(v) => b.append(v),
+                    .Null => b.append_null(),
                     _ => fail Failure.Input("mixed cell types in one values column"),
                 }
             }
-            let nb = nulls.finish()
-            let len = nb.len()
-            let arr = try { arrow.PrimitiveArray.from_parts(dt.clone(), arrow.Buffer.from_slice(values.view_of()), nb, 0u64, len)? }
-                catch { _ => fail Failure.Input("invalid int64 column") }
-            (arrow.Array.Primitive(arr), dt, ddl)
+            (b.finish(), dt, ddl)
         },
         .Float64 => {
-            let values: Vec<u8> = Vec.new()
-            let nulls = arrow.NullBuilder.new()
+            let b = arrow.PrimitiveBuilder.new<f64>()
             for cell in cells {
                 match cell {
-                    .F64(v) => { values.push_u64_le(std.f64.to_bits(v)); nulls.append_valid() },
-                    .Null => { values.push_u64_le(0u64); nulls.append_null() },
+                    .F64(v) => b.append(v),
+                    .Null => b.append_null(),
                     _ => fail Failure.Input("mixed cell types in one values column"),
                 }
             }
-            let nb = nulls.finish()
-            let len = nb.len()
-            let arr = try { arrow.PrimitiveArray.from_parts(dt.clone(), arrow.Buffer.from_slice(values.view_of()), nb, 0u64, len)? }
-                catch { _ => fail Failure.Input("invalid float64 column") }
-            (arrow.Array.Primitive(arr), dt, ddl)
+            (b.finish(), dt, ddl)
         },
         .Boolean => {
             let b = arrow.BooleanBuilder.new()
@@ -669,7 +655,7 @@ pub fn GroupedQuery.count(move g: GroupedQuery) -> Query {
 // #endregion expr
 
 /// Retry budget for one `connect`: 5 attempts, 200ms exponential backoff with full jitter -
-/// covers a server that is still starting (the common case in tests/run.sh and container
+/// covers a server that is still starting (the common case in scripts/integration.sh and container
 /// startup races) without masking a genuinely dead host for long.
 priv const CONNECT_RETRY_ATTEMPTS: u64 = 5u64
 priv const CONNECT_RETRY_BASE_NS: u64 = 200_000_000u64

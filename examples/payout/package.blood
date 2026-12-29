@@ -3,5 +3,5 @@ Package {
     src: "."
     entry: "payout.main"
     caps: [.Clock, .Net, .Random, .Fs, .Process, .Scheduler, .Env, .Stdio]
-    deps: [Dep { name: "arrow", source: .Blood }, Dep { name: "spark", caps: [.Clock, .Net, .Random, .Fs, .Process, .Scheduler] }]
+    deps: [Dep { name: "arrow", source: .Blood }, Dep { name: "spark", caps: [.Clock, .Net, .Random, .Fs, .Process, .Scheduler] }, Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }]
 }

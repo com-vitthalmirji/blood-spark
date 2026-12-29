@@ -1,9 +1,9 @@
 name: Release
 
 # Builds bspark and the example programs from source on a version tag push and attaches
-# them to a GitHub Release. Built on the pinned BLOOD_VERSION (workspace.blood's own
-# toolchain: pin, same one ci.yml uses) for reproducibility, not Blood's latest release -
-# blood-compat.yml tracks that separately, without blocking a release.
+# them to a GitHub Release. Built on the Blood version workspace.blood pins for
+# reproducibility, not Blood's latest release - blood-compat.yml tracks that
+# separately, without blocking a release.
 
 on:
   push:
@@ -21,9 +21,6 @@ on:
 permissions:
   contents: write
   pull-requests: read
-
-env:
-  BLOOD_VERSION: "0.0.25"
 
 defaults:
   run:
@@ -113,12 +110,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           ref: refs/tags/${{ needs.prepare.outputs.tag }}
-      - name: Install Blood
-        run: |
-          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
-          sh install.sh --version "$BLOOD_VERSION"
-          rm install.sh
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup-blood
       - run: blood pkg fetch
       - name: Build binaries
         run: |
@@ -148,9 +140,11 @@ jobs:
           merge-multiple: true
       - name: Release summary
         run: |
-          echo "## Release $RELEASE_TAG" >> "$GITHUB_STEP_SUMMARY"
-          echo "" >> "$GITHUB_STEP_SUMMARY"
-          ls -la dist >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo "## Release $RELEASE_TAG"
+            echo ""
+            ls -la dist
+          } >> "$GITHUB_STEP_SUMMARY"
       - uses: ncipollo/release-action@v1
         with:
           tag: ${{ env.RELEASE_TAG }}
@@ -159,7 +153,7 @@ jobs:
             ## blood-spark ${{ env.RELEASE_TAG }}
 
             Pre-built binaries for macOS (arm64) and Linux (x86_64), built from source on
-            Blood ${{ env.BLOOD_VERSION }}.
+            the Blood version pinned in workspace.blood.
 
             ```sh
             host=$(uname -sm | tr ' ' '-' | tr '[:upper:]' '[:lower:]' | sed 's/darwin/macos/;s/x86_64\|amd64/x86_64/')

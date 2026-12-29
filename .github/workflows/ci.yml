@@ -10,11 +10,6 @@ concurrency:
   group: ci-${{ github.event.pull_request.number || github.ref }}
   cancel-in-progress: ${{ github.ref_name != 'main' }}
 
-env:
-  # Pinned, not floating: see workspace.blood's own `toolchain:` pin. blood-compat.yml
-  # tracks Blood's latest release separately, without this pin.
-  BLOOD_VERSION: "0.0.25"
-
 defaults:
   run:
     shell: bash
@@ -29,6 +24,7 @@ jobs:
       code: ${{ steps.filter.outputs.code }}
     steps:
       - uses: actions/checkout@v7
+      - run: sh scripts/check-script-registry.sh
       - uses: dorny/paths-filter@v4
         id: filter
         with:
@@ -39,9 +35,12 @@ jobs:
               - 'examples/**'
               - 'tests/**'
               - 'fixtures/**'
+              - 'scripts/**'
+              - 'blood-lint.json'
               - 'workspace.blood'
               - 'package.lock'
               - '.github/workflows/ci.yml'
+              - '.github/actions/**'
 
   lint-and-test:
     name: Lint and test (${{ matrix.engine }})
@@ -54,18 +53,13 @@ jobs:
         engine: [native, vm]
     steps:
       - uses: actions/checkout@v7
-      - name: Install Blood
-        run: |
-          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
-          sh install.sh --version "$BLOOD_VERSION"
-          rm install.sh
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup-blood
       - run: blood pkg fetch
       - name: blood lint
         if: matrix.engine == 'native'
-        run: blood lint spark apps/bspark examples/word_count examples/reading_files
+        run: sh scripts/lint.sh
       - name: blood test
-        run: blood test spark --engine ${{ matrix.engine }}
+        run: sh scripts/test.sh ${{ matrix.engine }}
 
   real-server-check:
     name: Full check against a live Spark Connect server
@@ -75,12 +69,7 @@ jobs:
     timeout-minutes: 30
     steps:
       - uses: actions/checkout@v7
-      - name: Install Blood
-        run: |
-          curl -fsSLO https://github.com/anomalyco/blood/raw/HEAD/tools/install/install.sh
-          sh install.sh --version "$BLOOD_VERSION"
-          rm install.sh
-          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+      - uses: ./.github/actions/setup-blood
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -89,4 +78,5 @@ jobs:
         with:
           python-version: '3.12'
       - run: blood pkg fetch
-      - run: sh tests/run.sh
+      - run: sh scripts/check-types.sh
+      - run: sh scripts/integration.sh

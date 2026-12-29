@@ -1,0 +1,7 @@
+# Text is checked out with LF line endings on every system. Git for Windows writes CRLF
+# unless it is told otherwise, and the shell scripts in scripts/ do not run with it.
+* text=auto eol=lf
+*.png binary
+
+# Generated from Spark Connect's .proto schema and checked in; do not edit by hand.
+spark/src/generated/** linguist-generated=true

@@ -15,15 +15,38 @@ test "query rejects anything that is not a SELECT" {
     }
 }
 
+test "numeric columns preserve null positions and Spark types" {
+    let (ints, int_type, int_ddl) = build_column([.Null, .I64(-7), .Null])?
+    assert int_type is .Int64
+    assert int_ddl == "bigint"
+    assert decode_cell(ints, 0u64)? is .Null
+    assert decode_cell(ints, 1u64)? is .I64(n) && n == -7
+    assert decode_cell(ints, 2u64)? is .Null
+
+    let (floats, float_type, float_ddl) = build_column([.F64(1.5f64), .Null])?
+    assert float_type is .Float64
+    assert float_ddl == "double"
+    if decode_cell(floats, 0u64)? is .F64(x) { assert x == 1.5f64 } else { assert false }
+    assert decode_cell(floats, 1u64)? is .Null
+}
+
+test "numeric columns reject mixed types" {
+    let rejected = try {
+        let _ = build_column([.I64(1), .F64(2.0f64)])?
+        false
+    } catch { Failure.Input(_) => true, _ => ? }
+    assert rejected
+}
+
 test "decode_cell reads every supported type and a null" {
-    let ints = arrow.Int64Builder.new()
+    let ints = arrow.PrimitiveBuilder.new<i64>()
     ints.append(7i64)
     ints.append_null()
     let int_col = ints.finish()
     assert decode_cell(int_col, 0u64)? is .I64(7i64)
     assert decode_cell(int_col, 1u64)? is .Null
 
-    let floats = arrow.Float64Builder.new()
+    let floats = arrow.PrimitiveBuilder.new<f64>()
     floats.append(1.5f64)
     let float_col = floats.finish()
     if decode_cell(float_col, 0u64)? is .F64(n) { assert n == 1.5f64 } else { assert false }

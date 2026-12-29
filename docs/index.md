@@ -38,7 +38,7 @@ features:
 ---
 
 > [!WARNING]
-> Pre-alpha, written against Blood 0.0.25, with no compatibility promise until 1.0.0. See the [roadmap](/project/roadmap).
+> Pre-alpha, written against Blood 0.0.26, with no compatibility promise until 1.0.0. See the [roadmap](/project/roadmap).
 
 ## Try it in 5 minutes
 

@@ -17,7 +17,7 @@ speaks the protocol itself, with no subprocess in the path. `bspark` is its comm
 [![CI](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/com-vitthalmirji/blood-spark?color=ed1525)](https://github.com/com-vitthalmirji/blood-spark/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ed1525)](LICENSE)
-[![Blood 0.0.25](https://img.shields.io/badge/Blood-0.0.25-ed1525)](https://github.com/anomalyco/blood)
+[![Blood 0.0.26](https://img.shields.io/badge/Blood-0.0.26-ed1525)](https://github.com/anomalyco/blood)
 [![Listed on blood.so](https://blood.so/badges/com-vitthalmirji--blood-spark.svg)](https://blood.so/project/com-vitthalmirji--blood-spark/?utm_source=github&utm_medium=badge)
 
 **[Getting started](https://blood-spark.dev/guide/getting-started) |
@@ -44,12 +44,12 @@ docker run -d --rm --name bspark-demo -p 127.0.0.1:15002:15002 \
 
 ### 2. Build bspark
 
-Keep the same terminal open. Skip the first three lines if Blood 0.0.25
+Keep the same terminal open. Skip the first three lines if Blood 0.0.26
 is already on your PATH. The first setup downloads the packages listed in the lock file.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.25/tools/install/install.sh -o install-blood.sh
-sh install-blood.sh --version 0.0.25
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh -o install-blood.sh
+sh install-blood.sh --version 0.0.26
 export PATH="$HOME/.blood/bin:$PATH"
 
 git clone --depth 1 https://github.com/com-vitthalmirji/blood-spark.git
@@ -121,6 +121,24 @@ Everything inside `spark/` and `apps/bspark` is Blood: `pkg/grpc` for HTTP/2 and
 framing, `pkg/proto` and `apps/bproto` for Protobuf code generated straight from Spark
 Connect's real schema, and `pkg/arrow` for decoding the Arrow batches Spark sends back.
 
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `spark/` | The `spark` library: `relation.blood`, generated protocol code under `src/generated/`, Spark Connect's `.proto` schema and colocated `*_tests.blood` tests |
+| `apps/bspark/` | The `bspark` command line over the `spark` library |
+| `examples/` | Standalone Blood programs: `first_query`, `payout`, `reading_files`, `word_count` |
+| `fixtures/` | SQL, CSV and text inputs for the integration suite |
+| `tests/` | Integration harness assets: Scala and Python reference clients, the session helper and Maven poms |
+| `scripts/` | Focused checks: lint, unit tests on both engines, type-rejection probes and the live-server suite |
+| `docs/` | The VitePress site. `docs/api/` is generated and not checked in |
+| `.github/` | CI workflows, the Blood setup action and the Dependabot config |
+
+See [Architecture](https://blood-spark.dev/project/architecture),
+[Testing](https://blood-spark.dev/project/testing),
+[Limits](https://blood-spark.dev/project/limits) and
+[Scripts](https://blood-spark.dev/reference/scripts) for the details.
+
 ## API reference
 
 The published [API reference](https://blood-spark.dev/api/) is
@@ -138,18 +156,21 @@ blood show --docs spark.Query.collect
 The [Guide](GUIDE.md) walks you through your first query, from the command
 line to a standalone Blood program.
 
-## Run the full check
+## Run the checks
 
 ```sh
-sh tests/run.sh
+sh scripts/lint.sh          # Blood linter
+sh scripts/test.sh          # unit tests on native and VM
+sh scripts/check-types.sh   # compile-time type-rejection probes
+sh scripts/check.sh         # all of the above plus the live Spark Connect suite
 ```
 
-This builds the library, CLI, and workspace examples,
-runs the library's tests on both engines, starts a local Spark Connect server on an
-ephemeral port, and checks the examples from the
-[Guide](https://blood-spark.dev/) against it - including the
+`scripts/check.sh` builds the library, CLI and workspace examples, runs the library's
+tests on both engines, starts a local Spark Connect server on an ephemeral port, and
+checks the examples from the [Guide](https://blood-spark.dev/) against it - including the
 PySpark and Scala Spark Connect clients, and an interrupted connection. Needs Blood, JDK 21,
-Maven and Python 3 on PATH.
+Maven and Python 3 on PATH. See [Scripts](https://blood-spark.dev/reference/scripts) for
+each command. `tests/run.sh` is a compatibility alias that calls `scripts/check.sh`.
 
 ---
 

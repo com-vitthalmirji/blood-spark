@@ -1,5 +1,6 @@
 namespace spark
 
+@tag("native")
 test "local CSV preserves the filename and record line on a width error" {
     provide { std.sys.MemFs } {
         std.sys.Fs.write("sample.csv", std.bytes.of_str("a,b\n1,\"two\nlines\"\n3,4,5"))?
@@ -11,6 +12,7 @@ test "local CSV preserves the filename and record line on a width error" {
     }
 }
 
+@tag("native")
 test "dial failure advances virtual time and leaves no open socket" {
     provide { std.sim.SimTapeStore, std.sim.SimClockStore, std.sim.SimNetStore, std.sim.NetEnv, std.sys.Random.Fixed, http.LiteralLookup } {
         std.sim.Env.seed(1)
