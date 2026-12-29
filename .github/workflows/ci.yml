@@ -61,7 +61,7 @@ jobs:
         run: sh scripts/test.sh ${{ matrix.engine }}
 
   real-server-check:
-    name: Type checks and live Spark Connect tests
+    name: Full check against a live Spark Connect server
     needs: changes
     if: needs.changes.outputs.code == 'true' || github.event_name == 'workflow_dispatch'
     runs-on: ubuntu-latest
