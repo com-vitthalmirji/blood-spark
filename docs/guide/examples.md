@@ -1,6 +1,6 @@
 ---
 title: Examples
-description: Word count and reading CSV/Parquet over a Spark Connect server, in Python, Scala and Blood - verified by tests/run.sh against a live server.
+description: Word count and reading CSV/Parquet over a Spark Connect server, in Python, Scala and Blood - verified by scripts/integration.sh against a live server.
 ---
 
 # Examples
@@ -80,7 +80,7 @@ over	1
 quick	1
 ```
 
-Sorted descending by count, ties broken by word. All three are real: `tests/run.sh` builds
+Sorted descending by count, ties broken by word. All three are real: `scripts/integration.sh` builds
 and runs this program, the PySpark client and the Scala Spark Connect client against one
 live Spark Connect server on every change, and checks that every one's output matches.
 
@@ -100,7 +100,7 @@ bspark sql "$(cat fixtures/wordcount.sql)"
 
 Same eight rows, same values, because it's the same server running the same kind of query
 regardless of which path built it. `bspark sql --limit 5 SQL` composes a typed `limit` on
-top of that SQL-sourced aggregate - `tests/run.sh` checks that combination too.
+top of that SQL-sourced aggregate - `scripts/integration.sh` checks that combination too.
 
 RDD-based word count (`SparkContext`, `reduceByKey`) has no equivalent here or in any Spark
 Connect client - Spark Connect doesn't expose RDDs at all.

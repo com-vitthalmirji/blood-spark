@@ -1,0 +1,89 @@
+---
+title: Architecture
+description: How blood-spark separates planning from I/O, where its packages live, and what happens to a query between Blood and Spark Connect.
+---
+
+# Architecture
+
+`spark/` speaks Spark Connect directly from a Blood process. A program builds a query
+plan locally, then one session sends that plan over gRPC and reads Arrow IPC batches back.
+No JVM gateway, Python worker or subprocess sits between them.
+
+The split is intentional: planning is a calculation, and everything that touches a socket,
+a file or a session is an action at the edge. That keeps most of the client testable
+without a server, and leaves a small surface where failures can happen.
+
+## What lives where
+
+| Path | What it owns |
+|---|---|
+| `spark/relation.blood` | The query builder, typed expressions and predicates, session handling, `ExecutePlan`, and Arrow result decoding |
+| `spark/effects_tests.blood` | Host-layer tests for local CSV errors and virtual-time dial failure |
+| `spark/relation_tests.blood` | Tests for validation, decoding, bounds, typed predicates and session helpers |
+| `spark/src/generated/` | Protobuf and gRPC types generated from `spark/schema/`. Generated, not hand-edited |
+| `spark/schema/` | Spark Connect's `.proto` schema, checked in so the generated types are reproducible |
+| `apps/bspark/` | The `bspark` CLI, a thin driver over the `spark` library |
+| `examples/` | Runnable programs and the snippets embedded in this site |
+| `fixtures/` | SQL, CSV and text inputs used by the live-server checks |
+| `tests/` | The Scala and Python reference clients, session helper, and Maven poms for the live-server checks |
+| `scripts/` | The checks contributors and CI run. See [Scripts](/reference/scripts) |
+| `docs/` | This VitePress site. `docs/api/` is generated and ignored by Git |
+| `.github/` | CI workflows, the composite Blood setup action in `.github/actions/`, and the Dependabot config. |
+
+Blood's own `pkg/grpc` carries HTTP/2 and gRPC framing, `pkg/arrow` reads Arrow IPC,
+`pkg/schedule` backs off transient dial failures and `pkg/csv` parses local CSV input.
+Those packages belong to Blood, not to this repository; the `spark` library is the policy
+and vocabulary layered on top.
+
+## Data, calculations, actions
+
+The client's moving parts fall into three roles, and the boundaries between them are
+where the testability comes from.
+
+- **Data**: `spark.Query`, `spark.GroupedQuery`, `spark.Expr`, `spark.Predicate`,
+  `spark.Cell` and the generated `spark.connect.Relation` tree. They describe what to ask
+  or what came back, without performing I/O.
+- **Calculations**: `query` validates the trusted `SELECT` prefix; builder methods wrap a
+  relation in another relation; typed comparison constructors produce expressions;
+  `decode_cell` turns one Arrow cell into a `Cell`; `parse_csv_values` reads local CSV
+  text. Given the same inputs they produce the same outputs and need no session.
+- **Actions**: `connect` opens a channel and starts a session, `collect` and
+  `collect_batches` send `ExecutePlan` and read the response stream, `values_csv` reads a
+  file, and `with_client` releases the session on every exit path.
+
+Keeping plan construction free of I/O is what lets the unit tests assert on emitted
+expressions without a Spark server. The live-server checks then cover the actions:
+protocol framing, Arrow payloads, session release and failure after a partial exchange.
+
+## The path of a query
+
+1. `spark.query(sql)?` rejects anything that does not begin with `SELECT` and stores a
+   single `spark.connect.Relation`.
+2. `select`, `filter`, `limit`, `group_by`, `agg`, `order_by` and the typed `Expr` and
+   `Predicate` builders add relation and expression nodes. Nothing leaves the process.
+3. `connect(host, port)` starts a session. `with_client` runs a closure with that client
+   and attempts to release the session when the closure succeeds or fails.
+4. `collect` or `collect_batches` sends one `ExecutePlanRequest` and reads until the stream
+   ends or Spark sends `ResultComplete`. `collect` flattens decoded batches into `Vec<Vec<spark.Cell>>`;
+   `collect_as` decodes each row into a caller's type; `collect_batches` keeps the Arrow
+   schema and columns.
+5. The client rejects results above 100 rows or 1 MiB of cumulative Arrow IPC data.
+   These checks cover received batches. A clean early end can still look like success.
+   See [issue #130](https://github.com/com-vitthalmirji/blood-spark/issues/130).
+
+Joins, window functions, writes, catalogs, streaming, ML and pipelines have schema in
+`spark/schema/` but no client surface yet. See [Limits](/project/limits) for the exact
+coverage and [Roadmap](/project/roadmap) for the order of work.
+
+## Session and failure boundaries
+
+A `spark.Client` is one connection and one Spark session. Reusing it across calls keeps
+that session open; a fresh `connect` starts an independent one. Multiple queries in the
+same session do not promise a consistent snapshot, because Spark owns execution and
+isolation on the server.
+
+Only a transient dial failure is retried, before a request is sent. A response that is
+lost mid-flight leaves the server outcome unknown, so the client never replays a query or
+a release. `with_client` tries to release once and closes the channel even if release
+fails; if the body also failed, the body's error wins. `Client.close_quiet` exists for
+callers that deliberately want cleanup errors discarded.

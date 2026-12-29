@@ -83,7 +83,7 @@ project's open-ended work actually is, more than in any single tracked issue.
 8. **Security.** Session config get/set is already proven via `Config`; `pkg/grpc`'s
    metadata support still needs wiring for a bearer-token header. TLS rides on Blood's own
    pre-alpha `pkg/tls` - flagged honestly here rather than assumed solid.
-9. **Iceberg / Delta catalogs.** Needs `tests/run.sh` to launch the test Spark Connect
+9. **Iceberg / Delta catalogs.** Needs `scripts/integration.sh` to launch the test Spark Connect
    server with the relevant JARs and `spark.sql.catalog.*` / `spark.sql.extensions` set - a
    test-harness change, not client code. Once that lands, reads go through (3) / (5) with no
    new client code at all.

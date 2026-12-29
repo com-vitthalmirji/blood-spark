@@ -52,7 +52,18 @@ export default defineConfig({
     nav: [
       { text: 'Guide', link: '/guide/getting-started' },
       { text: 'API reference', link: '/api/' },
-      { text: 'Roadmap', link: '/project/roadmap' },
+      { text: 'Scripts', link: '/reference/scripts' },
+      {
+        text: 'Project',
+        items: [
+          { text: 'Architecture', link: '/project/architecture' },
+          { text: 'Testing', link: '/project/testing' },
+          { text: 'Limits', link: '/project/limits' },
+          { text: 'Contributing', link: '/project/contributing' },
+          { text: 'Website', link: '/project/website' },
+          { text: 'Roadmap', link: '/project/roadmap' },
+        ],
+      },
       { text: 'Source', link: repo },
     ],
     sidebar: {
@@ -71,7 +82,20 @@ export default defineConfig({
       '/project/': [
         {
           text: 'Project',
-          items: [{ text: 'Roadmap', link: '/project/roadmap' }],
+          items: [
+            { text: 'Architecture', link: '/project/architecture' },
+            { text: 'Testing', link: '/project/testing' },
+            { text: 'Limits', link: '/project/limits' },
+            { text: 'Contributing', link: '/project/contributing' },
+            { text: 'Website', link: '/project/website' },
+            { text: 'Roadmap', link: '/project/roadmap' },
+          ],
+        },
+      ],
+      '/reference/': [
+        {
+          text: 'Reference',
+          items: [{ text: 'Scripts', link: '/reference/scripts' }],
         },
       ],
     },

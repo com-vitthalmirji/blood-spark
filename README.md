@@ -121,6 +121,24 @@ Everything inside `spark/` and `apps/bspark` is Blood: `pkg/grpc` for HTTP/2 and
 framing, `pkg/proto` and `apps/bproto` for Protobuf code generated straight from Spark
 Connect's real schema, and `pkg/arrow` for decoding the Arrow batches Spark sends back.
 
+## Repository layout
+
+| Path | What it is |
+|---|---|
+| `spark/` | The `spark` library: `relation.blood`, generated protocol code under `src/generated/`, Spark Connect's `.proto` schema and colocated `*_tests.blood` tests |
+| `apps/bspark/` | The `bspark` command line over the `spark` library |
+| `examples/` | Standalone Blood programs: `first_query`, `payout`, `reading_files`, `word_count` |
+| `fixtures/` | SQL, CSV and text inputs for the integration suite |
+| `tests/` | Integration harness assets: Scala and Python reference clients, the session helper and Maven poms |
+| `scripts/` | Focused checks: lint, unit tests on both engines, type-rejection probes and the live-server suite |
+| `docs/` | The VitePress site. `docs/api/` is generated and not checked in |
+| `.github/` | CI workflows, the Blood setup action and the Dependabot config |
+
+See [Architecture](https://blood-spark.dev/project/architecture),
+[Testing](https://blood-spark.dev/project/testing),
+[Limits](https://blood-spark.dev/project/limits) and
+[Scripts](https://blood-spark.dev/reference/scripts) for the details.
+
 ## API reference
 
 The published [API reference](https://blood-spark.dev/api/) is
@@ -138,18 +156,21 @@ blood show --docs spark.Query.collect
 The [Guide](GUIDE.md) walks you through your first query, from the command
 line to a standalone Blood program.
 
-## Run the full check
+## Run the checks
 
 ```sh
-sh tests/run.sh
+sh scripts/lint.sh          # Blood linter
+sh scripts/test.sh          # unit tests on native and VM
+sh scripts/check-types.sh   # compile-time type-rejection probes
+sh scripts/check.sh         # all of the above plus the live Spark Connect suite
 ```
 
-This builds the library, CLI, and workspace examples,
-runs the library's tests on both engines, starts a local Spark Connect server on an
-ephemeral port, and checks the examples from the
-[Guide](https://blood-spark.dev/) against it - including the
+`scripts/check.sh` builds the library, CLI and workspace examples, runs the library's
+tests on both engines, starts a local Spark Connect server on an ephemeral port, and
+checks the examples from the [Guide](https://blood-spark.dev/) against it - including the
 PySpark and Scala Spark Connect clients, and an interrupted connection. Needs Blood, JDK 21,
-Maven and Python 3 on PATH.
+Maven and Python 3 on PATH. See [Scripts](https://blood-spark.dev/reference/scripts) for
+each command.
 
 ---
 
