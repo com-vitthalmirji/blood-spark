@@ -10,8 +10,9 @@
 # blood-spark
 
 Talk to [Apache Spark](https://spark.apache.org) from [Blood](https://blood-lang.org), entirely
-in Blood. `spark/` opens a real gRPC connection straight to a Spark Connect server and
-speaks the protocol itself, with no subprocess in the path. `bspark` is its command line.
+in Blood. `spark/` is the first Spark Connect client written for Blood. It opens a real gRPC
+connection straight to a Spark Connect server and speaks the protocol itself, with no
+subprocess in the path. `bspark` is its command line.
 
 [![Docs](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/docs.yml)
 [![CI](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml)
