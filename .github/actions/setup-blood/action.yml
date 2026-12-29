@@ -55,7 +55,15 @@ runs:
           curl -fsSL --retry 6 --retry-all-errors --connect-timeout 30 \
             "https://github.com/anomalyco/blood/releases/download/v$version/$archive" \
             -o "$archive_path"
-          sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d ' ' -f1; else shasum -a 256 "$1" | cut -d ' ' -f1; fi; }
+          # Read bytes on stdin so backslashes in Windows paths cannot
+          # trigger filename escaping in the checksum output.
+          sha256() {
+            if command -v sha256sum >/dev/null 2>&1; then
+              sha256sum -b < "$1"
+            else
+              shasum -a 256 -b < "$1"
+            fi
+          }
           check_pin() {
             file=$1
             name=$2
@@ -63,9 +71,9 @@ runs:
               echo "::error::no checksum, or more than one, for $name in the pinned sums file"
               exit 1
             }
-            got=$(sha256 "$file")
+            got=$(sha256 "$file" | cut -d ' ' -f1)
             if [ "$got" != "$want" ]; then
-              echo "::error::$name does not match the pinned checksum"
+              echo "::error::$name does not match the pinned checksum (expected $want, got $got)"
               exit 1
             fi
           }
