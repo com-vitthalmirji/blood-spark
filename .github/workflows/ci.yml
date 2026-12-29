@@ -16,36 +16,75 @@ defaults:
 
 jobs:
   changes:
+    name: Changes
     runs-on: ubuntu-latest
     permissions:
       contents: read
-      pull-requests: read
     outputs:
-      code: ${{ steps.filter.outputs.code }}
+      run_checks: ${{ steps.files.outputs.code != 'false' && steps.green.outputs.cache-hit != 'true' }}
+      key: ${{ steps.files.outputs.key }}
+      windows: ${{ steps.files.outputs.windows }}
     steps:
       - uses: actions/checkout@v7
-      - run: sh scripts/check-script-registry.sh
-      - uses: dorny/paths-filter@v4
-        id: filter
         with:
-          filters: |
-            code:
-              - 'spark/**'
-              - 'apps/**'
-              - 'examples/**'
-              - 'tests/**'
-              - 'fixtures/**'
-              - 'scripts/**'
-              - 'blood-lint.json'
-              - 'workspace.blood'
-              - 'package.lock'
-              - '.github/workflows/ci.yml'
-              - '.github/actions/**'
+          fetch-depth: 2
+      - run: sh scripts/check-script-registry.sh
+      - id: files
+        env:
+          EVENT_NAME: ${{ github.event_name }}
+          BASE: ${{ github.event.pull_request.base.sha || (github.event_name == 'push' && github.ref_type == 'branch' && github.event.before) || '' }}
+        run: |
+          code=true
+          windows=false
+          key=""
+          # Compare the merge result with the PR base or the whole branch push
+          # with its previous tip. A shallow checkout can lack that tip.
+          if [ "$EVENT_NAME" = workflow_dispatch ]; then
+            windows=true
+          elif [ "$EVENT_NAME" = pull_request ] &&
+               ! git diff --quiet "$BASE" HEAD -- .github/actions/ workspace.blood; then
+            windows=true
+          fi
+          if [[ -n "$BASE" && ! "$BASE" =~ ^0+$ ]]; then
+            if ! git cat-file -e "$BASE^{commit}" 2>/dev/null; then
+              git fetch --no-tags --depth=1 origin "$BASE" || echo "Base unavailable, running all checks"
+            fi
+            inputs=(. ':!docs' ':!*.md' ':!.gitignore')
+            if git diff --quiet --no-renames "$BASE" HEAD -- "${inputs[@]}"; then
+              code=false
+            elif [ "$?" -eq 1 ] && [ "$EVENT_NAME" = pull_request ]; then
+              # Include modes, blob IDs and paths from the checked-out merge result.
+              key=$(git ls-files --stage -z -- "${inputs[@]}" | sha256sum | cut -d ' ' -f1)
+            fi
+          fi
+          {
+            echo "code=$code"
+            echo "key=$key"
+            echo "windows=$windows"
+          } >> "$GITHUB_OUTPUT"
+      - id: green
+        uses: actions/cache/restore@v4
+        if: steps.files.outputs.key != ''
+        with:
+          path: ${{ runner.temp }}/blood-spark-green
+          key: green-v2-${{ steps.files.outputs.key }}
+          lookup-only: true
+
+  windows-setup:
+    name: Verify the pinned Blood install on Windows
+    needs: changes
+    if: needs.changes.outputs.windows == 'true'
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+      - uses: ./.github/actions/setup-blood
+      - run: BLOOD_TOOLCHAIN=local blood --version
 
   lint-and-test:
     name: Lint and test (${{ matrix.engine }})
     needs: changes
-    if: needs.changes.outputs.code == 'true' || github.event_name == 'workflow_dispatch'
+    if: needs.changes.outputs.run_checks == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
@@ -63,8 +102,11 @@ jobs:
 
   real-server-check:
     name: Full check against a live Spark Connect server
-    needs: changes
-    if: needs.changes.outputs.code == 'true' || github.event_name == 'workflow_dispatch'
+    needs: [changes, lint-and-test, windows-setup]
+    if: >-
+      !cancelled() && needs.changes.result == 'success' &&
+      needs.lint-and-test.result == 'success' &&
+      (needs.changes.outputs.windows != 'true' || needs.windows-setup.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
@@ -80,3 +122,13 @@ jobs:
       - run: blood pkg fetch
       - run: sh scripts/check-types.sh
       - run: sh scripts/integration.sh
+      # Save only after both engines, any requested Windows check and Spark pass.
+      - name: Create the green cache marker
+        if: needs.changes.outputs.key != ''
+        run: touch "$RUNNER_TEMP/blood-spark-green"
+      - name: Save the green cache
+        if: needs.changes.outputs.key != ''
+        uses: actions/cache/save@v4
+        with:
+          path: ${{ runner.temp }}/blood-spark-green
+          key: green-v2-${{ needs.changes.outputs.key }}
