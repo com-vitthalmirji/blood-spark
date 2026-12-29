@@ -7,6 +7,7 @@ set -eu
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$ROOT"
 
+# Generate the table from validated headers in a stable file order.
 export LC_ALL=C
 echo '| Script | What it does | Needs |'
 echo '|---|---|---|'

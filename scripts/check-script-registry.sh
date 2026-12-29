@@ -7,8 +7,9 @@ set -eu
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$ROOT"
 
+# The generator checks each required header before printing a row.
 expected=$(sh scripts/generate-script-docs.sh)
-actual=$(awk '/^<!-- generated-table:start -->$/{flag=1;next}/^<!-- generated-table:end -->$/{flag=0}flag' docs/reference/scripts.md)
+actual=$(sed -n '/^<!-- generated-table:start -->$/,/^<!-- generated-table:end -->$/p' docs/reference/scripts.md | sed '1d;$d')
 if [ "$expected" != "$actual" ]; then
   echo "Script table drift detected." >&2
   echo "Expected:" >&2

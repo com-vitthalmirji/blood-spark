@@ -1,5 +1,5 @@
 name: Set up Blood
-description: Installs the Blood version pinned in workspace.blood, or the latest release when asked, and puts it on PATH.
+description: Installs the Blood version pinned in workspace.blood, or the latest release when asked, and puts it on PATH. The pinned version is verified against the committed sums for Linux and macOS.
 inputs:
   version:
     description: Blood version to install, or latest.
@@ -39,8 +39,12 @@ runs:
         curl -fsSL --retry 6 --retry-all-errors --connect-timeout 30 \
           "https://raw.githubusercontent.com/anomalyco/blood/$ref/tools/install/install.sh" \
           -o "$installer"
+        # The pinned toolchain is verified against the committed sums so a moved
+        # release cannot silently change the build.
         if [ "$version" != latest ]; then
-          pins=.github/actions/setup/blood-toolchain.sha256
+          pins="$GITHUB_ACTION_PATH/../setup/blood-toolchain.sha256"
+          # The checksum-verified install covers the Linux and macOS runners this
+          # repository uses. The Windows archive is for the PowerShell installer.
           case "$(uname -sm)" in
             "Linux x86_64") host=linux-x86_64 ;;
             "Linux aarch64") host=linux-arm64 ;;
@@ -55,7 +59,7 @@ runs:
           sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }
           pinned() {
             want=$(awk -v name="$1" '$2 == name { print $1; n++ } END { if (n != 1) exit 1 }' "$pins") || {
-              echo "::error file=.github/actions/setup/blood-toolchain.sha256::no line, or more than one, for $1"
+              echo "::error::no line, or more than one, for $1 in the pinned sums file"
               exit 1
             }
             got=$(sha256 "$2")
