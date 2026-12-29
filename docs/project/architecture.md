@@ -9,6 +9,27 @@ description: How blood-spark separates planning from I/O, where its packages liv
 plan locally, then one session sends that plan over gRPC and reads Arrow IPC batches back.
 No JVM gateway, Python worker or subprocess sits between them.
 
+```mermaid
+flowchart LR
+    subgraph client["Your side (Blood process)"]
+        q["Query intent<br/>SQL or DataFrame-style API"]
+        sdk["🩸 blood-spark client<br/>(API / SDK in Blood)"]
+    end
+    subgraph server["Apache Spark server"]
+        sc["Spark Connect endpoint<br/>(protocol boundary)"]
+        eng["Spark engine<br/>(plans, optimizes, runs)"]
+    end
+
+    q --> sdk
+    sdk <-->|"Spark Connect over gRPC<br/>plan out, Arrow back"| sc
+    sc <--> eng
+```
+
+The query is expressed in Blood, either as SQL text or as DataFrame-style steps. blood-spark
+is the client API/SDK: it builds a Spark Connect plan and speaks the protocol. The Spark
+Connect endpoint is the server-side boundary; the Spark engine behind it is what actually
+plans, optimizes and runs the query.
+
 The split is intentional: planning is a calculation, and everything that touches a socket,
 a file or a session is an action at the edge. That keeps most of the client testable
 without a server, and leaves a small surface where failures can happen.
