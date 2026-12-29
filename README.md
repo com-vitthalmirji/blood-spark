@@ -17,7 +17,7 @@ speaks the protocol itself, with no subprocess in the path. `bspark` is its comm
 [![CI](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/com-vitthalmirji/blood-spark?color=ed1525)](https://github.com/com-vitthalmirji/blood-spark/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ed1525)](LICENSE)
-[![Blood 0.0.25](https://img.shields.io/badge/Blood-0.0.25-ed1525)](https://github.com/anomalyco/blood)
+[![Blood 0.0.26](https://img.shields.io/badge/Blood-0.0.26-ed1525)](https://github.com/anomalyco/blood)
 [![Listed on blood.so](https://blood.so/badges/com-vitthalmirji--blood-spark.svg)](https://blood.so/project/com-vitthalmirji--blood-spark/?utm_source=github&utm_medium=badge)
 
 **[Getting started](https://blood-spark.dev/guide/getting-started) |
@@ -44,12 +44,12 @@ docker run -d --rm --name bspark-demo -p 127.0.0.1:15002:15002 \
 
 ### 2. Build bspark
 
-Keep the same terminal open. Skip the first three lines if Blood 0.0.25
+Keep the same terminal open. Skip the first three lines if Blood 0.0.26
 is already on your PATH. The first setup downloads the packages listed in the lock file.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.25/tools/install/install.sh -o install-blood.sh
-sh install-blood.sh --version 0.0.25
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh -o install-blood.sh
+sh install-blood.sh --version 0.0.26
 export PATH="$HOME/.blood/bin:$PATH"
 
 git clone --depth 1 https://github.com/com-vitthalmirji/blood-spark.git
@@ -170,7 +170,7 @@ tests on both engines, starts a local Spark Connect server on an ephemeral port,
 checks the examples from the [Guide](https://blood-spark.dev/) against it - including the
 PySpark and Scala Spark Connect clients, and an interrupted connection. Needs Blood, JDK 21,
 Maven and Python 3 on PATH. See [Scripts](https://blood-spark.dev/reference/scripts) for
-each command.
+each command. `tests/run.sh` is a compatibility alias that calls `scripts/check.sh`.
 
 ---
 

@@ -55,4 +55,4 @@ covered and what's next.
   declaring into a namespace it doesn't own.
 - The guide now covers only end-user API usage; `word-count.md` became `examples.md`,
   covering word count and reading CSV/Parquet/text files together.
-- `workspace.blood` pins `toolchain: "0.0.25"`, matching `ci.yml`'s pinned version.
+- `workspace.blood` pins `toolchain: "0.0.26"`, which the CI setup action reads.

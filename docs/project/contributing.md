@@ -13,7 +13,7 @@ closes (`Closes #123`).
 
 ## Setting up
 
-You need [Blood](https://blood-lang.org) 0.0.25 on your `PATH` or in
+You need [Blood](https://blood-lang.org) 0.0.26 on your `PATH` or in
 `$HOME/.blood/bin`. The full check also needs JDK 21, Maven and Python 3.
 
 ```sh
@@ -48,6 +48,7 @@ sh scripts/check.sh         # all of the above
 
 [Scripts](/reference/scripts) describes what each command does and what it needs.
 [Testing](/project/testing) describes what each layer proves.
+`tests/run.sh` is kept as an alias for `scripts/check.sh`.
 
 The integration suite starts a local Spark Connect server on an ephemeral port and needs
 network access to download its Maven and PySpark dependencies. It requires JDK 21,
@@ -89,8 +90,12 @@ ships a major one.
 
 The workflows install the Blood version pinned in `workspace.blood` through
 `.github/actions/setup-blood`; `blood-compat.yml` passes `latest` to the same action.
-- `ci.yml` runs lint, both test engines, type checks and the live-server suite on
-  the pinned Blood version.
+For the pinned version the action verifies the installer and the host archive against
+the sums in `.github/actions/setup/blood-toolchain.sha256`, for the Linux and macOS
+runners this repository uses; the `latest` path is not verified.
+
+- `ci.yml` checks the script registry on every run. For code changes it runs lint,
+  both test engines, type checks and the live-server suite on the pinned version.
 - `blood-compat.yml` runs the same checks against Blood's latest release daily and
   flags a break in one tracking issue without blocking merges.
 - `docs.yml` builds the VitePress site and deploys it to GitHub Pages from `main`.

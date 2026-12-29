@@ -5,7 +5,7 @@ description: What blood-spark does not do yet, the result bounds it enforces, an
 
 # Limits
 
-blood-spark is pre-alpha, written against Blood 0.0.25, with no compatibility promise
+blood-spark is pre-alpha, written against Blood 0.0.26, with no compatibility promise
 before 1.0.0. This page lists the boundaries that matter when you decide whether to rely
 on it.
 
@@ -68,7 +68,7 @@ the schema and raw Arrow columns when you need more.
 ## Toolchain
 
 Blood 0.0.x is moving quickly and has no backward-compatibility promise before 1.0.0.
-This repository pins Blood `0.0.25` in `workspace.blood` and in CI, and
-`package.lock` pins the dependencies. A daily compatibility workflow checks the latest
+This repository pins Blood `0.0.26` in `workspace.blood`; the CI setup action reads
+that pin, and `package.lock` pins the dependencies. A daily compatibility workflow checks the latest
 Blood release separately so a break there is visible without making pull-request checks
 flaky.
