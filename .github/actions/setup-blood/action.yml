@@ -1,5 +1,5 @@
 name: Set up Blood
-description: Installs the Blood version pinned in workspace.blood, or the latest release when asked, and puts it on PATH. The pinned version is verified against the committed sums for Linux and macOS.
+description: Installs the Blood version pinned in workspace.blood, or the latest release when asked, and puts it on PATH. The pinned version is verified against the committed sums for Linux, macOS and Windows; Windows uses the PowerShell installer.
 inputs:
   version:
     description: Blood version to install, or latest.
@@ -35,48 +35,64 @@ runs:
         else
           ref="v$version"
         fi
-        installer="$RUNNER_TEMP/blood-install.sh"
+        installer=install.sh
+        case "$RUNNER_OS-$RUNNER_ARCH" in
+          Linux-X64) archive="blood-$version-linux-x86_64.tar.gz" ;;
+          Linux-ARM64) archive="blood-$version-linux-arm64.tar.gz" ;;
+          macOS-ARM64) archive="blood-$version-macos-arm64.tar.gz" ;;
+          Windows-X64) installer=install.ps1; archive="blood-$version-windows-x86_64.zip" ;;
+          *) echo "::error::Unsupported runner $RUNNER_OS-$RUNNER_ARCH"; exit 1 ;;
+        esac
+        installer_path="$RUNNER_TEMP/$installer"
         curl -fsSL --retry 6 --retry-all-errors --connect-timeout 30 \
-          "https://raw.githubusercontent.com/anomalyco/blood/$ref/tools/install/install.sh" \
-          -o "$installer"
+          "https://raw.githubusercontent.com/anomalyco/blood/$ref/tools/install/$installer" \
+          -o "$installer_path"
         # The pinned toolchain is verified against the committed sums so a moved
         # release cannot silently change the build.
         if [ "$version" != latest ]; then
           pins="$GITHUB_ACTION_PATH/../setup/blood-toolchain.sha256"
-          # The checksum-verified install covers the Linux and macOS runners this
-          # repository uses. The Windows archive is for the PowerShell installer.
-          case "$(uname -sm)" in
-            "Linux x86_64") host=linux-x86_64 ;;
-            "Linux aarch64") host=linux-arm64 ;;
-            "Darwin arm64") host=macos-arm64 ;;
-            *) echo "::error::Blood publishes no toolchain for $(uname -sm)"; exit 1 ;;
-          esac
-          archive="blood-$version-$host.tar.gz"
           archive_path="$RUNNER_TEMP/$archive"
           curl -fsSL --retry 6 --retry-all-errors --connect-timeout 30 \
             "https://github.com/anomalyco/blood/releases/download/v$version/$archive" \
             -o "$archive_path"
-          sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1"; else shasum -a 256 "$1"; fi | cut -d ' ' -f 1; }
-          pinned() {
-            want=$(awk -v name="$1" '$2 == name { print $1; n++ } END { if (n != 1) exit 1 }' "$pins") || {
-              echo "::error::no line, or more than one, for $1 in the pinned sums file"
+          sha256() { if command -v sha256sum >/dev/null 2>&1; then sha256sum "$1" | cut -d ' ' -f1; else shasum -a 256 "$1" | cut -d ' ' -f1; fi; }
+          check_pin() {
+            file=$1
+            name=$2
+            want=$(awk -v n="$name" '$2 == n { print $1; c++ } END { if (c != 1) exit 1 }' "$pins") || {
+              echo "::error::no checksum, or more than one, for $name in the pinned sums file"
               exit 1
             }
-            got=$(sha256 "$2")
+            got=$(sha256 "$file")
             if [ "$got" != "$want" ]; then
-              echo "::error::$1 is not the file this commit pins: its SHA-256 is $got, and blood-toolchain.sha256 has $want"
+              echo "::error::$name does not match the pinned checksum"
               exit 1
             fi
           }
-          pinned "blood-$version-install.sh" "$installer"
-          pinned "$archive" "$archive_path"
-          awk -v name="$archive" '$2 == name' "$pins" > "$RUNNER_TEMP/SHA256SUMS.txt"
-          sh "$installer" --version "$version" --archive "$archive_path" --checksums "$RUNNER_TEMP/SHA256SUMS.txt"
-        else
-          sh "$installer" --version "$version"
+          check_pin "$installer_path" "blood-$version-$installer"
+          check_pin "$archive_path" "$archive"
+          awk -v n="$archive" '$2 == n' "$pins" > "$RUNNER_TEMP/SHA256SUMS.txt"
         fi
-        echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
-        installed=$(BLOOD_TOOLCHAIN=local "$HOME/.blood/bin/blood" --version | sed -n 's/^blood \([0-9][0-9.]*\).*/\1/p')
+        if [ "$RUNNER_OS" = Windows ]; then
+          win() { cygpath -w "$1"; }
+          install_root="$RUNNER_TEMP/blood"
+          if [ "$version" != latest ]; then
+            pwsh -NoProfile -File "$(win "$installer_path")" -Version "$version" -ArchivePath "$(win "$archive_path")" -ChecksumsPath "$(win "$RUNNER_TEMP/SHA256SUMS.txt")" -InstallRoot "$(win "$install_root")" -NoPathUpdate
+          else
+            pwsh -NoProfile -File "$(win "$installer_path")" -Version "$version" -InstallRoot "$(win "$install_root")" -NoPathUpdate
+          fi
+          win "$install_root/bin" >> "$GITHUB_PATH"
+          blood_bin="$install_root/bin/blood.exe"
+        else
+          if [ "$version" != latest ]; then
+            sh "$installer_path" --version "$version" --archive "$archive_path" --checksums "$RUNNER_TEMP/SHA256SUMS.txt"
+          else
+            sh "$installer_path" --version "$version"
+          fi
+          echo "$HOME/.blood/bin" >> "$GITHUB_PATH"
+          blood_bin="$HOME/.blood/bin/blood"
+        fi
+        installed=$(BLOOD_TOOLCHAIN=local "$blood_bin" --version | sed -n 's/^blood \([0-9][0-9.]*\).*/\1/p')
         if [ -z "$installed" ]; then
           echo "::error::could not read the installed Blood version"
           exit 1
