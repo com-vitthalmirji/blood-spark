@@ -33,11 +33,68 @@ The split is intentional: planning is a calculation, and everything that touches
 socket, a file or a session is an action at the edge. Most of the client stays testable
 without a server, and failures stay concentrated in a small surface.
 
+## Packages and public names
+
+Use the `spark` library for the whole Connect workflow. Keep one session open
+with `spark.with_client`, build a plan with `spark.query` or `spark.table`, and
+pass the client to the action that needs it. Applications also declare the
+Blood packages they use directly, such as `http` for `http.DnsLookup` in the
+[starter](/guide/getting-started).
+
+| Owner | Responsibility |
+|---|---|
+| `spark.Client`, `spark.connect`, `spark.with_client` | Own the channel and session lifetime. A query never stores a client. |
+| `spark.Query`, `spark.GroupedQuery`, `spark.Expr`, `spark.TypedExpr`, `spark.Predicate` | Build plans and expressions locally. Methods live with their receiver type. |
+| `spark.Row`, `spark.Cell`, `spark.SchemaField` | Describe the expected and returned data. Deriving a row needs no connection. |
+| `spark.Writer` | Describe a write. Only `save` submits it. Inspect the destination after an unknown outcome. |
+| `bspark` | Parse arguments, format output and choose exit codes using the public library. |
+
+Keep these common names at the root. Moving them under `spark.sql` would change
+existing programs and derive paths without reducing the dependencies of a
+Connect application. Splitting planning and execution into installable packages
+would also require a new boundary for the generated plan types. We keep one
+representation and one owner for each operation.
+
+### Where new features belong
+
+These are placement rules for contributors. See [Limits](/project/limits) for
+what is implemented today.
+
+- Add joins, windows, scalar types and expressions to the existing query and
+  result vocabulary. Use `spark.sql.catalog` for catalog operations and
+  `spark.sql.streaming` for streaming handles. Both borrow the root client.
+  A streaming handle owns its own stop and status operations.
+- Keep future Connect ML and pipeline APIs under `spark.ml` and
+  `spark.pipelines` in the same library. Spark resolves storage providers.
+  Provider checks belong in integration tests.
+- Keep credential acquisition, local execution and server acceleration outside
+  the required client dependencies. Each has a separate owner for permissions,
+  memory or deployment. No client feature requires a local execution engine.
+
+### What callers can rely on
+
+The guide uses Spark-owned types for ordinary reads and writes. Raw Arrow
+batches, unresolved calls through `spark.call` and the current generated config
+response are low-level interfaces. Use the pinned Blood version for raw Arrow
+access and recheck consumers when upgrading. The API reference lists signatures.
+It does not promise that every input works on every Spark version.
+
+The function `spark.connect` opens a client. Types below `spark.connect.*` and
+`spark.google_protobuf.*` describe the wire format and can change on regeneration.
+Keep them out of new application-facing signatures.
+
 ## What lives where
 
 | Path | What it owns |
 |---|---|
-| `spark/relation.blood` | The query builder, typed expressions and predicates, session handling, `ExecutePlan`, and Arrow result decoding |
+| `spark/relation.blood` | Query construction, typed expressions, predicates and local input conversion |
+| `spark/transform.blood` | Table reads, joins, set operations and typed column transformations |
+| `spark/analysis.blood` | Positional SQL values and schema inspection |
+| `spark/rows.blood` | Derived columns and checked result contracts |
+| `spark/session.blood` | Channel setup, session identity, configuration and cleanup |
+| `spark/execution.blood` | `ExecutePlan`, stream completion, batch limits, offsets and operation release |
+| `spark/results.blood` | Cell decoding, bounded collection and scalar checks |
+| `spark/write.blood` | Write plans, save modes and outcome reporting |
 | `spark/effects_tests.blood` | Host-layer tests for local CSV errors and virtual-time dial failure |
 | `spark/relation_tests.blood` | Tests for validation, decoding, bounds, typed predicates and session helpers |
 | `spark/src/generated/` | Protobuf and gRPC types generated from `spark/schema/`. Generated, not hand-edited |
@@ -69,7 +126,7 @@ where the testability comes from.
   text. Given the same inputs they produce the same outputs and need no session.
 - **Actions**: `connect` opens a channel and starts a session, `collect` and
   `collect_batches` send `ExecutePlan` and read the response stream, `values_csv` reads a
-  file, and `with_client` releases the session on every exit path.
+  file, and `with_client` releases the session while the session identity remains valid.
 
 Keeping plan construction free of I/O is what lets the unit tests assert on emitted
 expressions without a Spark server. The live-server checks then cover the actions:
@@ -86,12 +143,14 @@ protocol framing, Arrow payloads, session release and failure after a partial ex
 4. Collection sends one reattachable `ExecutePlanRequest` with a fresh operation ID.
    The client rejects results above 100 rows or 1 MiB of cumulative Arrow IPC data.
    Success requires both `ResultComplete` and a successful final gRPC status.
-5. The client closes the stream and attempts `ReleaseExecute` on every exit.
+5. The client closes the stream and attempts `ReleaseExecute` while the session identity remains valid.
    A failed read returns no rows. See [session failures](/guide/sessions#handling-failures).
 6. `collect_batches` returns the Arrow batches with their schemas. `collect` converts
    them to cells and `collect_as` applies the caller's row decoder.
 
-Joins, window functions, writes, catalogs, streaming, ML and pipelines have schema in
+A write uses the same operation lifecycle with a command and no collection limit.
+Schema inspection uses a separate AnalyzePlan request. Window functions, catalog
+administration, streaming, ML and pipelines have schema in
 `spark/schema/` but no client surface yet. See [Limits](/project/limits) for the exact
 coverage and [Roadmap](/project/roadmap) for the order of work.
 

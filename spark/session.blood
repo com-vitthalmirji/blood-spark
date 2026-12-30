@@ -1,0 +1,196 @@
+namespace spark
+
+/// `linear`: every Client connect() returns must be consumed exactly once, by close or
+/// close_quiet, on every path including failure - the compiler refuses to compile a
+/// function that lets one go unconsumed, rather than leaving that to convention and review.
+linear struct Client {
+    priv client: spark.connect.SparkConnectServiceClient,
+    priv session_id: str,
+    priv server_id: Option<str> = .None,
+    priv active: bool = true,
+    priv next_operation: std.Uuid,
+}
+
+// A changed session cannot safely receive even ReleaseSession, which carries
+// no observed server ID. Closing the local channel still consumes the client.
+priv fn ensure_active(c: Client) fails { Failure } {
+    if !c.active { fail Failure.Query("Spark session changed") }
+}
+
+priv fn observe(mut c: Client, session: str, server: str) fails { Failure } {
+    ensure_active(c)?
+    if session != c.session_id || (c.server_id is .Some(known) && known != server) {
+        c.active = false
+        fail Failure.Query("Spark session changed")
+    }
+    if server != "" && c.server_id is .None { c.server_id = .Some(server.clone()) }
+}
+
+priv fn request_failure(mut c: Client, status: grpc.Status, sensitive: bool) -> Failure {
+    if status.message.contains("INVALID_HANDLE.SESSION_CHANGED") {
+        c.active = false
+        return Failure.Query("Spark session changed")
+    }
+    if sensitive { return Failure.Query("Spark request failed") }
+    Failure.Query(status.message.clone())
+}
+
+/// Retry budget for one `connect`: 5 attempts, 200ms exponential backoff with full jitter -
+/// covers a server that is still starting (the common case in scripts/integration.sh and container
+/// startup races) without masking a genuinely dead host for long.
+priv const CONNECT_RETRY_ATTEMPTS: u64 = 5u64
+priv const CONNECT_RETRY_BASE_NS: u64 = 200_000_000u64
+
+/// Whether a dial failure is worth retrying. `Unavailable` covers connection-refused/dial
+/// failures (see grpc's channel_fetch_status) and `DeadlineExceeded` a connect timeout;
+/// every other code (bad TLS config, cancellation) is treated as permanent.
+priv fn should_retry_connect(status: grpc.Status) -> bool {
+    status.code is .Unavailable || status.code is .DeadlineExceeded
+}
+
+// Every transport this client builds is cleartext, so it supplies Blood's
+// fail-closed TLS layer around its own gRPC calls: any TLS operation is an error,
+// and callers have nothing to choose. The layer never wraps caller code.
+priv fn open_channel_once(host: str, port: u16) -> Result<grpc.Channel, grpc.Status>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup } {
+    provide { tls.Disabled } {
+        try {
+            let cfg = grpc.ChannelConfig.cleartext(host, port)?.with_private_ips().with_default_timeout_ms(30_000)
+            .Ok(grpc.Channel.open(move cfg)?)
+        } catch { status => .Err(status) }
+    }
+}
+
+// Seed before opening a channel. Advancing the operation UUID on this linear
+// client keeps reads independent of the random service and the wall clock.
+priv fn new_ids() -> (str, std.Uuid) needs { std.sys.Random, std.sys.Clock } fails { Failure } {
+    try { (std.Uuid.v4()?.text(), std.Uuid.v7()?) }
+    catch { _ => fail Failure.Connect("random source unavailable") }
+}
+
+// #region connect
+/// Open one gRPC channel and a fresh Spark session, with no subprocess. Reuse the same
+/// Client across calls to keep one session; a second connect opens an independent one.
+/// Transient dial failures (the server not listening yet) are retried with backoff and
+/// jitter inside this call - see [[should_retry_connect]] - rather than left to every caller.
+pub fn connect(host: str, port: u16) -> Client
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
+    fails { Failure } {
+    let (session_id, next_operation) = new_ids()?
+    let sched = try {
+        schedule.exponential(CONNECT_RETRY_BASE_NS).jittered(.Full)?.with_recurs(CONNECT_RETRY_ATTEMPTS)?
+    } catch { _ => fail Failure.Connect("could not build connect retry schedule") }
+    // schedule.retry_if can't carry grpc.Channel as its own type argument (that generic
+    // requires Discard on T, and a Channel's fd is not Discard), so this drives the same
+    // Schedule/Driver pair schedule.retry_if uses internally by hand, as the one direct caller.
+    let d = schedule.Schedule.start_at(sched, std.sys.Clock.now())
+    let rng = std.rand.seeded(std.sys.Clock.now())
+    let channel = loop {
+        match open_channel_once(host, port) {
+            .Ok(ch) => break ch,
+            .Err(status) => {
+                if !should_retry_connect(status) { fail Failure.Connect(status.message) }
+                match d.step(std.sys.Clock.now(), rng.next(), Option.None) {
+                    .Continue { delay_ns, .. } => {
+                        if delay_ns > 0u64 { std.sys.Clock.sleep(std.time.nanos(delay_ns)) }
+                        continue
+                    },
+                    .Done => fail Failure.Connect(status.message),
+                }
+            },
+        }
+    }
+    let client = spark.connect.SparkConnectServiceClient.new(move channel)
+    Client { client, session_id, next_operation }
+}
+// #endregion connect
+
+/// Release the session server-side, then close the channel. A release failure is
+/// reported, but the channel still closes either way, so the connection never leaks.
+pub fn Client.close(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
+    provide { tls.Disabled } {
+        let Client { client, session_id, active, server_id, .. } = c
+        if !active {
+            spark.connect.SparkConnectServiceClient.close(move client)
+            return
+        }
+        let request = spark.connect.ReleaseSessionRequest {
+            session_id: session_id.clone(),
+            user_context: .Some(spark.connect.UserContext {
+                user_id: "blood-spark",
+                user_name: "",
+                extensions: Vec.new(),
+                unknown: proto.UnknownFields.empty(),
+            }),
+            client_type: .None,
+            allow_reconnect: false,
+            unknown: proto.UnknownFields.empty(),
+        }
+        let result: Result<(), Failure> = try {
+            let reply = spark.connect.SparkConnectServiceClient.release_session(mut client, request)?
+            if reply.session_id != session_id || (server_id is .Some(known) && known != reply.server_side_session_id) {
+                .Err(Failure.Release("unexpected session release response"))
+            } else { .Ok(()) }
+        } catch { status => .Err(Failure.Release(status.message)) }
+        spark.connect.SparkConnectServiceClient.close(move client)
+        match result { .Err(reason) => fail reason, .Ok(_) => {} }
+    }
+}
+
+/// Best-effort release for callers that explicitly accept losing a cleanup error.
+pub fn Client.close_quiet(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    let _ = try Client.close(move c)
+}
+
+// #region with-client
+/// Release once after the body. A release failure replaces a successful result,
+/// but never masks an earlier query or decoder error. No request is replayed.
+@inline
+pub fn with_client<T>(host: str, port: u16, body: (mut Client) -> T from { body } fails E) -> T
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
+    fails { Failure, E } {
+    let c: Client = connect(host, port)?
+    defer Client.close(move c)?
+    body(mut c)?
+}
+// #endregion with-client
+
+/// Read one setting in a fresh session. Use Client.config_get to reuse an open one.
+pub fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigResponse
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
+    fails { Failure } {
+    with_client<spark.connect.ConfigResponse>(host, port) { c =>
+        c.config_get(key)?
+    }?
+}
+
+/// Read a setting without opening or closing a connection.
+pub fn Client.config_get(mut c: Client, key: str) -> spark.connect.ConfigResponse
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
+    provide { tls.Disabled } {
+        ensure_active(c)?
+        let keys: Vec<str> = Vec.new()
+        keys.push(key.clone())
+        let request = spark.connect.ConfigRequest {
+            session_id: c.session_id.clone(),
+            client_observed_server_side_session_id: c.server_id.clone(),
+            user_context: .Some(spark.connect.UserContext {
+                user_id: "blood-spark",
+                user_name: "",
+                extensions: Vec.new(),
+                unknown: proto.UnknownFields.empty(),
+            }),
+            operation: .Some(spark.connect.ConfigRequest_Operation {
+                op_type: .Some(.Get(spark.connect.ConfigRequest_Get { keys: keys, unknown: proto.UnknownFields.empty() })),
+                unknown: proto.UnknownFields.empty(),
+            }),
+            client_type: .None,
+            unknown: proto.UnknownFields.empty(),
+        }
+        let reply = try {
+            spark.connect.SparkConnectServiceClient.config(mut c.client, request)?
+        } catch { status => fail request_failure(mut c, status, false) }
+        observe(mut c, reply.session_id, reply.server_side_session_id)?
+        reply
+    }
+}

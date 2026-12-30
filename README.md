@@ -18,7 +18,7 @@ subprocess in the path. `bspark` is its command line.
 [![CI](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/com-vitthalmirji/blood-spark?color=ed1525)](https://github.com/com-vitthalmirji/blood-spark/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ed1525)](LICENSE)
-[![Blood 0.0.26](https://img.shields.io/badge/Blood-0.0.26-ed1525)](https://github.com/anomalyco/blood)
+[![Blood 0.0.28](https://img.shields.io/badge/Blood-0.0.28-ed1525)](https://github.com/anomalyco/blood)
 [![Listed on blood.so](https://blood.so/badges/com-vitthalmirji--blood-spark.svg)](https://blood.so/project/com-vitthalmirji--blood-spark/?utm_source=github&utm_medium=badge)
 [![BloodPkg](https://bloodpkg.org/badge/com-vitthalmirji/blood-spark.svg)](https://bloodpkg.org/pkg/com-vitthalmirji/blood-spark/)
 
@@ -27,6 +27,53 @@ subprocess in the path. `bspark` is its command line.
 [Sponsor](https://blood-spark.dev/sponsor)**
 
 </div>
+
+## Install
+
+### Homebrew
+
+Use this repository as the tap on **Apple silicon with macOS 15 or later** or
+**Linux x86_64**:
+
+```sh
+brew tap com-vitthalmirji/blood-spark https://github.com/com-vitthalmirji/blood-spark.git
+brew install com-vitthalmirji/blood-spark/bspark
+```
+
+This installs `bspark` and leaves any existing Blood installation in place.
+
+### Linux without Homebrew
+
+Download and verify the release package in a fresh directory. The installer uses
+`~/.local` by default.
+
+```sh
+base=https://github.com/com-vitthalmirji/blood-spark/releases/latest/download
+file=bspark-linux-x86_64.tar.gz
+curl -fLO "$base/$file"
+curl -fLO "$base/$file.sha256"
+sha256sum -c "$file.sha256" &&
+  tar -xzf "$file" &&
+  ./bspark-linux-x86_64/install.sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Set `PREFIX` to change the install directory. Run
+`./bspark-linux-x86_64/install.sh --remove` to uninstall a matching release.
+
+### Build from source
+
+Install [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28). Keep
+it on your `PATH` or in `$HOME/.blood/bin`.
+
+```sh
+git clone https://github.com/com-vitthalmirji/blood-spark.git
+cd blood-spark
+blood pkg fetch
+mkdir -p build
+blood build bspark.main --release -o build/bspark
+export PATH="$PWD/build:$PATH"
+```
 
 ## Try it in 5 minutes
 
@@ -47,34 +94,38 @@ docker run -d --rm --name bspark-demo -p 127.0.0.1:15002:15002 \
 
 ### 2. Build bspark
 
-Keep the same terminal open. Skip the first three lines if Blood 0.0.26
-is already on your PATH. The first setup downloads the packages listed in the lock file.
+If you installed `bspark` with Homebrew or a release package above, skip to
+[Run SQL](#run-sql). Otherwise keep the same terminal open. Skip the first three
+lines if Blood 0.0.28 is already on your PATH. The first setup downloads the
+packages listed in the lock file.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh -o install-blood.sh
-sh install-blood.sh --version 0.0.26
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.28/tools/install/install.sh -o install-blood.sh
+sh install-blood.sh --version 0.0.28
 export PATH="$HOME/.blood/bin:$PATH"
 
 git clone --depth 1 https://github.com/com-vitthalmirji/blood-spark.git
 cd blood-spark
 blood pkg fetch
-blood build bspark.main -o ./bspark
+mkdir -p build
+blood build bspark.main -o build/bspark
+export PATH="$PWD/build:$PATH"
 ```
 
 ### Run SQL
 
 Wait for `Spark Connect server started` in `docker logs bspark-demo` if
-you used Docker. Run both commands from the checkout.
+you used Docker.
 
 ```sh
-./bspark scalar "SELECT sum(id) FROM range(10)"
+bspark scalar "SELECT sum(id) FROM range(10)"
 ```
 
 Spark generates the integers 0 through 9. Their sum is **45**.
 Use `sql` to see several rows and columns.
 
 ```sh
-./bspark sql "SELECT id, id * 10 AS v FROM range(3)"
+bspark sql "SELECT id, id * 10 AS v FROM range(3)"
 ```
 
 ```text
@@ -137,10 +188,12 @@ Connect's real schema, and `pkg/arrow` for decoding the Arrow batches Spark send
 |---|---|
 | `spark/` | The `spark` library: `relation.blood`, generated protocol code under `src/generated/`, Spark Connect's `.proto` schema and colocated `*_tests.blood` tests |
 | `apps/bspark/` | The `bspark` command line over the `spark` library |
-| `examples/` | Standalone Blood programs: `first_query`, `payout`, `reading_files`, `word_count` |
+| `examples/` | Standalone Blood programs including [batch](examples/batch/main.blood), `first_query`, `job_counts`, `payout`, `reading_files` and `word_count` |
 | `fixtures/` | SQL, CSV and text inputs for the integration suite |
 | `tests/` | Integration harness assets: Scala and Python reference clients, the session helper and Maven poms |
 | `scripts/` | Focused checks: lint, unit tests on both engines, type-rejection probes and the live-server suite |
+| `packaging/` | Release archive, standalone installer and Homebrew formula update scripts |
+| `Formula/` | Homebrew formula updated with each release |
 | `docs/` | The VitePress site. `docs/api/` is generated and not checked in |
 | `.github/` | CI workflows, the Blood setup action and the Dependabot config |
 
@@ -181,6 +234,7 @@ hello@blood-spark.dev with the subject `Sponsoring blood-spark`.
 sh scripts/lint.sh          # Blood linter
 sh scripts/test.sh          # unit tests on native and VM
 sh scripts/check-types.sh   # compile-time type-rejection probes
+sh scripts/check-packaging.sh  # release archives and installer
 sh scripts/check.sh         # all of the above plus the live Spark Connect suite
 ```
 

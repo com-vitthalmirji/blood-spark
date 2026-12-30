@@ -1,0 +1,60 @@
+namespace spark
+
+/// Only an explicit Overwrite may replace data. Append is never retried.
+pub enum SaveMode { ErrorIfExists, Append, Overwrite }
+
+/// Unknown means the destination may have changed. Check it before retrying.
+pub enum WriteFailure { Invalid(str), Unknown, Cleanup }
+
+pub fn WriteFailure.message(reason: WriteFailure) -> str {
+    match reason {
+        .Invalid(detail) => "write rejected: $detail",
+        .Unknown => "write outcome unknown, check the destination before retrying",
+        .Cleanup => "write completed but operation cleanup failed",
+    }
+}
+
+/// A local batch write plan. Spark resolves the format and server-side path.
+pub struct Writer {
+    priv input: Query,
+    priv format: str,
+    priv mode: SaveMode,
+}
+
+/// Begin a write without collecting rows or opening a connection.
+pub fn Query.write(move q: Query, move format: str) -> Writer from {} {
+    Writer { input: q, format, mode: .ErrorIfExists }
+}
+
+pub fn Writer.mode(move writer: Writer, move mode: SaveMode) -> Writer from {} {
+    Writer { input: writer.input, format: writer.format, mode }
+}
+
+priv fn write_plan(move writer: Writer, move path: str) -> spark.connect.Plan_OpType from {} fails { WriteFailure } {
+    if std.text.trim(path) == "" { fail WriteFailure.Invalid("expected a destination") }
+    if std.text.trim(writer.format) == "" { fail WriteFailure.Invalid("expected a format") }
+    let op = spark.connect.WriteOperation {
+        input: .Some(writer.input.relation),
+        source: .Some(writer.format),
+        save_type: .Some(.Path(path)),
+        mode: match writer.mode {
+            .ErrorIfExists => .ErrorIfExists,
+            .Append => .Append,
+            .Overwrite => .Overwrite,
+        },
+    }
+    .Command(spark.connect.Command { command_type: .Some(.WriteOperation(move op)) })
+}
+
+/// Submit once. The server may commit before a failed reply reaches the client.
+pub fn Writer.save(move writer: Writer, mut client: Client, move path: str)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { WriteFailure } {
+    let plan = write_plan(move writer, move path)?
+    if !client.active { fail WriteFailure.Invalid("Spark session changed") }
+    try {
+        let _ = execute(mut client, move plan, true)?
+    } catch {
+        Failure.Release(_) => fail WriteFailure.Cleanup,
+        _ => fail WriteFailure.Unknown,
+    }
+}

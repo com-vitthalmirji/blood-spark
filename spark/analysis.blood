@@ -1,0 +1,105 @@
+namespace spark
+
+/// A literal for a positional SQL marker. Long always binds a Spark BIGINT.
+pub enum Param {
+    Text(str),
+    Long(i64),
+}
+
+/// Build a trusted SELECT with positional literals. Spark parses the markers,
+/// including any question marks inside quoted strings and comments.
+pub fn bound(move sql: str, move params: Vec<Param>) -> Query from {} fails { Failure } {
+    let words = sql.split_whitespace()
+    if words.is_empty() || !words[0].eq_ignore_ascii_case("select") {
+        fail Failure.Input("expected a trusted SELECT")
+    }
+    let sensitive = !params.is_empty()
+    let args: Vec<spark.connect.Expression> = Vec.new()
+    for arg in move params {
+        let value = match move arg {
+            .Text(text) => lit_str(move text),
+            .Long(number) => lit_i64(number),
+        }
+        args.push(value.inner)
+    }
+    Query { sensitive, relation: spark.connect.Relation {
+        rel_type: .Some(.Sql(spark.connect.SQL { query: sql, pos_arguments: args })),
+    } }
+}
+
+/// Top-level type reported by Spark. This describes the plan independently of
+/// the scalar types supported by collect. Nested members are not expanded.
+pub enum SqlType {
+    Null, Boolean, Byte, Short, Integer, Long, Float, Double, Text, Binary,
+    Decimal { precision: Option<i32>, scale: Option<i32> },
+    Date, Timestamp, TimestampNtz, Array, Struct, Map, Unsupported,
+}
+
+/// One output field in projection order. Spark permits duplicate names.
+pub struct SchemaField {
+    pub name: str,
+    pub data_type: SqlType,
+    pub nullable: bool,
+}
+
+priv fn sql_type(t: spark.connect.DataType) -> SqlType from {} fails { Failure } {
+    match t.kind {
+        .Some(.Null(_)) => .Null,
+        .Some(.Boolean(_)) => .Boolean,
+        .Some(.Byte(_)) => .Byte,
+        .Some(.Short(_)) => .Short,
+        .Some(.Integer(_)) => .Integer,
+        .Some(.Long(_)) => .Long,
+        .Some(.Float(_)) => .Float,
+        .Some(.Double(_)) => .Double,
+        .Some(.String(_)) => .Text,
+        .Some(.Binary(_)) => .Binary,
+        .Some(.Decimal(d)) => .Decimal { precision: d.precision, scale: d.scale },
+        .Some(.Date(_)) => .Date,
+        .Some(.Timestamp(_)) => .Timestamp,
+        .Some(.TimestampNtz(_)) => .TimestampNtz,
+        .Some(.Array(_)) => .Array,
+        .Some(.Struct(_)) => .Struct,
+        .Some(.Map(_)) => .Map,
+        .Some(_) => .Unsupported,
+        .None => fail Failure.Decode("missing Spark type"),
+    }
+}
+
+priv fn schema_fields(reply: spark.connect.AnalyzePlanResponse) -> Vec<SchemaField> from {} fails { Failure } {
+    let .Some(.Schema(result)) = reply.result else { fail Failure.Decode("missing schema response") }
+    let .Some(schema) = result.schema else { fail Failure.Decode("missing Spark schema") }
+    let .Some(.Struct(record)) = schema.kind else { fail Failure.Decode("expected a Spark struct schema") }
+    let out: Vec<SchemaField> = Vec.new()
+    for field in record.fields {
+        let .Some(t) = field.data_type else { fail Failure.Decode("missing field type") }
+        out.push(SchemaField { name: field.name.clone(), data_type: sql_type(t)?, nullable: field.nullable })
+    }
+    out
+}
+
+priv fn schema_request(q: Query, move session: str, move server: Option<str>) -> spark.connect.AnalyzePlanRequest from {} {
+    spark.connect.AnalyzePlanRequest {
+        session_id: session,
+        client_observed_server_side_session_id: server,
+        user_context: .Some(spark.connect.UserContext { user_id: "blood-spark" }),
+        analyze: .Some(.Schema(spark.connect.AnalyzePlanRequest_Schema {
+            plan: .Some(spark.connect.Plan { op_type: .Some(.Root(q.relation.clone())) }),
+        })),
+    }
+}
+
+/// Ask Spark to analyze a plan without consuming it. Each call makes one RPC.
+/// A later collect can observe a different source or session configuration.
+pub fn Query.schema(q: Query, mut c: Client) -> Vec<SchemaField>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
+    provide { tls.Disabled } {
+        ensure_active(c)?
+        let request = schema_request(q, c.session_id.clone(), c.server_id.clone())
+        let reply = try {
+            spark.connect.SparkConnectServiceClient.analyze_plan(mut c.client, request)?
+        } catch { status => fail request_failure(mut c, status, q.sensitive) }
+        observe(mut c, reply.session_id, reply.server_side_session_id)?
+        schema_fields(reply)?
+    }
+}

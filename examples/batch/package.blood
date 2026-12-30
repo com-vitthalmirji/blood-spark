@@ -1,0 +1,7 @@
+Package {
+    name: "batch"
+    src: "."
+    entry: "batch.main"
+    caps: [.Clock, .Net, .Random, .Fs, .Process, .Scheduler, .Env, .Stdio]
+    deps: [Dep { name: "spark", caps: [.Clock, .Net, .Random, .Fs, .Process, .Scheduler] }, Dep { name: "http", source: .Blood, caps: [.Clock, .Fs, .Net, .Process, .Random, .Scheduler] }]
+}

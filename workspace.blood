@@ -1,8 +1,7 @@
 Workspace {
-    members: ["spark", "apps/bspark", "examples/word_count", "examples/reading_files", "examples/payout", "examples/job_counts"]
-    toolchain: "0.0.26"
+    members: ["spark", "apps/bspark", "examples/word_count", "examples/reading_files", "examples/payout", "examples/job_counts", "examples/batch"]
+    toolchain: "0.0.28"
     grants: [
-        Grant { via: ["grpc", "http", "tls"], caps: [.Fs] }
-        Grant { via: ["grpc", "http", "tls.io"], caps: [.Fs, .Net] }
+        Grant { via: ["grpc", "http", "tls.io"], source: .Blood, caps: [.Fs, .Net] }
     ]
 }

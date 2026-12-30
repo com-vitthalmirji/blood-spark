@@ -1,0 +1,95 @@
+namespace spark
+
+test "named table preserves identifier quoting and stays a batch read" {
+    let q = table("db.`a.b`")
+    let .Some(.Read(read)) = q.relation.rel_type else { assert false; return }
+    assert !read.is_streaming
+    let .Some(.NamedTable(t)) = read.read_type else { assert false; return }
+    assert t.unparsed_identifier == "db.`a.b`"
+}
+
+test "shared key joins encode one using column and no condition" {
+    for kind in [JoinKind.Inner, JoinKind.Left] {
+        let q = table("orders").join(table("accounts"), "account", kind)
+        let bytes = q.relation.encode()
+        let plan = spark.connect.Relation.decode(bytes.view_of(), proto.Options {})?
+        let .Some(.Join(j)) = plan.rel_type else { assert false; return }
+        assert j.view().left is .Some(_)
+        assert j.view().right is .Some(_)
+        assert j.view().join_condition is .None
+        assert j.view().using_columns.len() == 1
+        assert j.view().using_columns[0] == "account"
+        match kind {
+            .Inner => { assert j.view().join_type is .Inner },
+            .Left => { assert j.view().join_type is .LeftOuter },
+        }
+    }
+}
+
+test "union appends by position and distinct uses all output columns" {
+    let q = table("east").union(table("west")).distinct()
+    let .Some(.Deduplicate(d)) = q.relation.rel_type else { assert false; return }
+    assert d.view().all_columns_as_keys is .Some(true)
+    let .Some(input) = d.view().input else { assert false; return }
+    let .Some(.SetOp(op)) = input.view().rel_type else { assert false; return }
+    assert op.view().set_op_type is .Union
+    assert op.view().is_all is .Some(true)
+    assert op.view().by_name is .None
+}
+
+test "with_column keeps integer arithmetic in the expression tree" {
+    let total = column<i64>("qty").plus(lit(1i64)).multiply(column<i64>("unit")).minus(lit(2i64))
+    let q = table("sales").with_column("total", total.expression())
+    let .Some(.WithColumns(op)) = q.relation.rel_type else { assert false; return }
+    let named = op.view().aliases[0]
+    assert named.name[0] == "total"
+    let .Some(value) = named.expr else { assert false; return }
+    let .Some(.UnresolvedFunction(sub)) = value.view().expr_type else { assert false; return }
+    assert sub.function_name == "-"
+    let .Some(.UnresolvedFunction(mul)) = sub.arguments[0].expr_type else { assert false; return }
+    assert mul.function_name == "*"
+    let .Some(.UnresolvedFunction(add)) = mul.arguments[0].expr_type else { assert false; return }
+    assert add.function_name == "+"
+}
+
+test "typed totals encode the same plan as explicit literals and calls" {
+    let typed = table("sales")
+        .filter_expr(column<i64>("qty").gt_value(0i64))
+        .group_by(["shop"]).agg_expr([column<i64>("qty").sum().alias("units")])
+    let explicit = table("sales")
+        .filter_expr(col("qty").gt(lit_i64(0)))
+        .group_by(["shop"]).agg_expr([call("sum", [col("qty")]).alias("units")])
+    let a = typed.relation.encode()
+    let b = explicit.relation.encode()
+    assert a.len() == b.len()
+    for i in 0u64..a.len() { assert a[i] == b[i] }
+}
+
+test "typed null checks and named projections preserve SQL predicates" {
+    let missing = column<str>("label").is_null()
+    let present = column<i64>("qty").is_not_null()
+    let q = table("items").select_expr([
+        missing.or(present).alias("keep"),
+        column<str>("label").alias("name"),
+    ])
+    let .Some(.Project(project)) = q.relation.rel_type else { assert false; return }
+    let .Some(.Alias(a)) = project.view().expressions[0].expr_type else { assert false; return }
+    assert a.view().name[0] == "keep"
+    let .Some(expr) = a.view().expr else { assert false; return }
+    let .Some(.UnresolvedFunction(op)) = expr.view().expr_type else { assert false; return }
+    assert op.function_name == "or"
+    let .Some(.UnresolvedFunction(left)) = op.arguments[0].expr_type else { assert false; return }
+    let .Some(.UnresolvedFunction(right)) = op.arguments[1].expr_type else { assert false; return }
+    assert left.function_name == "isNull" && right.function_name == "isNotNull"
+}
+
+test "bound values on either side keep downstream diagnostics private" {
+    let orders = bound("SELECT ? AS id", [.Long(1)])?
+    let joined = table("customers").join(orders, "id", .Inner)
+    assert joined.sensitive
+    let combined = joined.union(table("archive")).distinct().with_column("active", lit_i64(1))
+    assert combined.sensitive
+    let history = bound("SELECT ? AS id", [.Long(2)])?
+    assert table("archive").union(history).join(table("customers"), "id", .Left).sensitive
+    assert !table("archive").union(table("orders")).sensitive
+}

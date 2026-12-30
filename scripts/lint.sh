@@ -9,4 +9,4 @@ cd "$ROOT"
 PATH="$HOME/.blood/bin:$PATH"
 export PATH
 
-blood lint spark apps/bspark examples/word_count examples/reading_files examples/payout examples/job_counts
+blood lint spark apps/bspark examples/word_count examples/reading_files examples/payout examples/job_counts examples/batch

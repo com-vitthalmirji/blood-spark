@@ -164,50 +164,126 @@ pub fn PipelineCommand.decode(data: [u8], opts: proto.Options) -> PipelineComman
 }
 
 pub fn PipelineCommand.merge_reader(move msg: PipelineCommand, mut r: proto.Reader, data: [u8]) -> PipelineCommand fails { proto.Error } {
-    let out: PipelineCommand = msg
+    let _m = PipelineCommand.Merger.new(move msg)
+    _m = PipelineCommand.Merger.merge_reader(move _m, mut r, data)?
+    PipelineCommand.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct PipelineCommand.Merger {
+    priv value: PipelineCommand,
+    priv s_1: buf<PipelineCommand_CreateDataflowGraph.Merger> = std.buf.new(),
+    priv s_2: buf<PipelineCommand_DefineOutput.Merger> = std.buf.new(),
+    priv s_3: buf<PipelineCommand_DefineFlow.Merger> = std.buf.new(),
+    priv s_8: buf<PipelineCommand_DefineFlowQueryFunctionResult.Merger> = std.buf.new(),
+    priv s_9: buf<PipelineCommand_ExecuteOutputFlows.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn PipelineCommand.Merger.new(move msg: PipelineCommand) -> PipelineCommand.Merger {
+    PipelineCommand.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn PipelineCommand.Merger.finish(move merger: PipelineCommand.Merger) -> PipelineCommand {
+    if merger.s_1.len() != 0 {
+        let _c = merger.s_1.pop()
+        let _v = PipelineCommand_CreateDataflowGraph.Merger.finish(move _c)
+        merger.value.command_type = .Some(.CreateDataflowGraph(move _v))
+    }
+    if merger.s_2.len() != 0 {
+        let _c = merger.s_2.pop()
+        let _v = PipelineCommand_DefineOutput.Merger.finish(move _c)
+        merger.value.command_type = .Some(.DefineOutput(move _v))
+    }
+    if merger.s_3.len() != 0 {
+        let _c = merger.s_3.pop()
+        let _v = PipelineCommand_DefineFlow.Merger.finish(move _c)
+        merger.value.command_type = .Some(.DefineFlow(move _v))
+    }
+    if merger.s_8.len() != 0 {
+        let _c = merger.s_8.pop()
+        let _v = PipelineCommand_DefineFlowQueryFunctionResult.Merger.finish(move _c)
+        merger.value.command_type = .Some(.DefineFlowQueryFunctionResult(move _v))
+    }
+    if merger.s_9.len() != 0 {
+        let _c = merger.s_9.pop()
+        let _v = PipelineCommand_ExecuteOutputFlows.Merger.finish(move _c)
+        merger.value.command_type = .Some(.ExecuteOutputFlows(move _v))
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn PipelineCommand.Merger.merge_reader(
+    move merger: PipelineCommand.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> PipelineCommand.Merger fails { proto.Error } {
+    let out: PipelineCommand = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.CreateDataflowGraph(base)) => {
-                        let merged = PipelineCommand_CreateDataflowGraph.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.CreateDataflowGraph(merged))
-                    },
-                    _ => {
-                        let fresh = PipelineCommand_CreateDataflowGraph {}
-                        let merged = PipelineCommand_CreateDataflowGraph.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.CreateDataflowGraph(merged))
-                    },
+                let _c = if merger.s_1.len() != 0 {
+                    merger.s_1.pop()
+                } else {
+                    merger.s_2 = std.buf.new()
+                    merger.s_3 = std.buf.new()
+                    merger.s_8 = std.buf.new()
+                    merger.s_9 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.CreateDataflowGraph(_p)) {
+                        _p
+                    } else { PipelineCommand_CreateDataflowGraph {} }
+                    PipelineCommand_CreateDataflowGraph.Merger.new(move _m)
                 }
+                let _m = PipelineCommand_CreateDataflowGraph.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_1.reserve(1)
+                merger.s_1.push(move _m)
             },
             2 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.DefineOutput(base)) => {
-                        let merged = PipelineCommand_DefineOutput.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.DefineOutput(merged))
-                    },
-                    _ => {
-                        let fresh = PipelineCommand_DefineOutput {}
-                        let merged = PipelineCommand_DefineOutput.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.DefineOutput(merged))
-                    },
+                let _c = if merger.s_2.len() != 0 {
+                    merger.s_2.pop()
+                } else {
+                    merger.s_1 = std.buf.new()
+                    merger.s_3 = std.buf.new()
+                    merger.s_8 = std.buf.new()
+                    merger.s_9 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.DefineOutput(_p)) {
+                        _p
+                    } else { PipelineCommand_DefineOutput {} }
+                    PipelineCommand_DefineOutput.Merger.new(move _m)
                 }
+                let _m = PipelineCommand_DefineOutput.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_2.reserve(1)
+                merger.s_2.push(move _m)
             },
             3 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.DefineFlow(base)) => {
-                        let merged = PipelineCommand_DefineFlow.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.DefineFlow(merged))
-                    },
-                    _ => {
-                        let fresh = PipelineCommand_DefineFlow {}
-                        let merged = PipelineCommand_DefineFlow.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.DefineFlow(merged))
-                    },
+                let _c = if merger.s_3.len() != 0 {
+                    merger.s_3.pop()
+                } else {
+                    merger.s_1 = std.buf.new()
+                    merger.s_2 = std.buf.new()
+                    merger.s_8 = std.buf.new()
+                    merger.s_9 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.DefineFlow(_p)) {
+                        _p
+                    } else { PipelineCommand_DefineFlow {} }
+                    PipelineCommand_DefineFlow.Merger.new(move _m)
                 }
+                let _m = PipelineCommand_DefineFlow.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_3.reserve(1)
+                merger.s_3.push(move _m)
             },
             4 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -222,6 +298,11 @@ pub fn PipelineCommand.merge_reader(move msg: PipelineCommand, mut r: proto.Read
                         out.command_type = .Some(.DropDataflowGraph(merged))
                     },
                 }
+                merger.s_1 = std.buf.new()
+                merger.s_2 = std.buf.new()
+                merger.s_3 = std.buf.new()
+                merger.s_8 = std.buf.new()
+                merger.s_9 = std.buf.new()
             },
             5 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -236,6 +317,11 @@ pub fn PipelineCommand.merge_reader(move msg: PipelineCommand, mut r: proto.Read
                         out.command_type = .Some(.StartRun(merged))
                     },
                 }
+                merger.s_1 = std.buf.new()
+                merger.s_2 = std.buf.new()
+                merger.s_3 = std.buf.new()
+                merger.s_8 = std.buf.new()
+                merger.s_9 = std.buf.new()
             },
             6 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -250,6 +336,11 @@ pub fn PipelineCommand.merge_reader(move msg: PipelineCommand, mut r: proto.Read
                         out.command_type = .Some(.DefineSqlGraphElements(merged))
                     },
                 }
+                merger.s_1 = std.buf.new()
+                merger.s_2 = std.buf.new()
+                merger.s_3 = std.buf.new()
+                merger.s_8 = std.buf.new()
+                merger.s_9 = std.buf.new()
             },
             7 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -264,34 +355,51 @@ pub fn PipelineCommand.merge_reader(move msg: PipelineCommand, mut r: proto.Read
                         out.command_type = .Some(.GetQueryFunctionExecutionSignalStream(merged))
                     },
                 }
+                merger.s_1 = std.buf.new()
+                merger.s_2 = std.buf.new()
+                merger.s_3 = std.buf.new()
+                merger.s_8 = std.buf.new()
+                merger.s_9 = std.buf.new()
             },
             8 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.DefineFlowQueryFunctionResult(base)) => {
-                        let merged = PipelineCommand_DefineFlowQueryFunctionResult.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.DefineFlowQueryFunctionResult(merged))
-                    },
-                    _ => {
-                        let fresh = PipelineCommand_DefineFlowQueryFunctionResult {}
-                        let merged = PipelineCommand_DefineFlowQueryFunctionResult.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.DefineFlowQueryFunctionResult(merged))
-                    },
+                let _c = if merger.s_8.len() != 0 {
+                    merger.s_8.pop()
+                } else {
+                    merger.s_1 = std.buf.new()
+                    merger.s_2 = std.buf.new()
+                    merger.s_3 = std.buf.new()
+                    merger.s_9 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.DefineFlowQueryFunctionResult(_p)) {
+                        _p
+                    } else { PipelineCommand_DefineFlowQueryFunctionResult {} }
+                    PipelineCommand_DefineFlowQueryFunctionResult.Merger.new(move _m)
                 }
+                let _m = PipelineCommand_DefineFlowQueryFunctionResult.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_8.reserve(1)
+                merger.s_8.push(move _m)
             },
             9 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.ExecuteOutputFlows(base)) => {
-                        let merged = PipelineCommand_ExecuteOutputFlows.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.ExecuteOutputFlows(merged))
-                    },
-                    _ => {
-                        let fresh = PipelineCommand_ExecuteOutputFlows {}
-                        let merged = PipelineCommand_ExecuteOutputFlows.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.ExecuteOutputFlows(merged))
-                    },
+                let _c = if merger.s_9.len() != 0 {
+                    merger.s_9.pop()
+                } else {
+                    merger.s_1 = std.buf.new()
+                    merger.s_2 = std.buf.new()
+                    merger.s_3 = std.buf.new()
+                    merger.s_8 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.ExecuteOutputFlows(_p)) {
+                        _p
+                    } else { PipelineCommand_ExecuteOutputFlows {} }
+                    PipelineCommand_ExecuteOutputFlows.Merger.new(move _m)
                 }
+                let _m = PipelineCommand_ExecuteOutputFlows.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_9.reserve(1)
+                merger.s_9.push(move _m)
             },
             999 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -306,11 +414,17 @@ pub fn PipelineCommand.merge_reader(move msg: PipelineCommand, mut r: proto.Read
                         out.command_type = .Some(.Extension(merged))
                     },
                 }
+                merger.s_1 = std.buf.new()
+                merger.s_2 = std.buf.new()
+                merger.s_3 = std.buf.new()
+                merger.s_8 = std.buf.new()
+                merger.s_9 = std.buf.new()
             },
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
 @derive(std.Eq, std.Show, std.Default)
@@ -406,7 +520,34 @@ pub fn PipelineCommand_CreateDataflowGraph.decode(data: [u8], opts: proto.Option
 }
 
 pub fn PipelineCommand_CreateDataflowGraph.merge_reader(move msg: PipelineCommand_CreateDataflowGraph, mut r: proto.Reader, data: [u8]) -> PipelineCommand_CreateDataflowGraph fails { proto.Error } {
-    let out: PipelineCommand_CreateDataflowGraph = msg
+    let _m = PipelineCommand_CreateDataflowGraph.Merger.new(move msg)
+    _m = PipelineCommand_CreateDataflowGraph.Merger.merge_reader(move _m, mut r, data)?
+    PipelineCommand_CreateDataflowGraph.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct PipelineCommand_CreateDataflowGraph.Merger {
+    priv value: PipelineCommand_CreateDataflowGraph,
+    priv m_5: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn PipelineCommand_CreateDataflowGraph.Merger.new(move msg: PipelineCommand_CreateDataflowGraph) -> PipelineCommand_CreateDataflowGraph.Merger {
+    PipelineCommand_CreateDataflowGraph.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+pub fn PipelineCommand_CreateDataflowGraph.Merger.finish(move merger: PipelineCommand_CreateDataflowGraph.Merger) -> PipelineCommand_CreateDataflowGraph {
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+pub fn PipelineCommand_CreateDataflowGraph.Merger.merge_reader(
+    move merger: PipelineCommand_CreateDataflowGraph.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> PipelineCommand_CreateDataflowGraph.Merger fails { proto.Error } {
+    let out: PipelineCommand_CreateDataflowGraph = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => out.default_catalog = .Some(r.string(data, f)?),
@@ -415,7 +556,9 @@ pub fn PipelineCommand_CreateDataflowGraph.merge_reader(move msg: PipelineComman
                 let sub = r.child(data, f)?
                 let entry = PipelineCommand_CreateDataflowGraph_SqlConfEntry {}
                 let incoming = PipelineCommand_CreateDataflowGraph_SqlConfEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_PipelineCommand_CreateDataflowGraph_SqlConfEntry(out.sql_conf, incoming.key)
+                let idx: std.Option<u64> = find_index_PipelineCommand_CreateDataflowGraph_SqlConfEntry(
+                    out.sql_conf, mut merger.m_5, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let PipelineCommand_CreateDataflowGraph_SqlConfEntry { key: _, value, unknown } = move incoming
@@ -436,14 +579,41 @@ pub fn PipelineCommand_CreateDataflowGraph.merge_reader(move msg: PipelineComman
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
-priv fn find_index_PipelineCommand_CreateDataflowGraph_SqlConfEntry(items: std.Vec<PipelineCommand_CreateDataflowGraph_SqlConfEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_PipelineCommand_CreateDataflowGraph_SqlConfEntry(
+    items: std.Vec<PipelineCommand_CreateDataflowGraph_SqlConfEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
 @derive(std.Eq, std.Show, std.Default)
@@ -555,7 +725,47 @@ pub fn PipelineCommand_DefineOutput.decode(data: [u8], opts: proto.Options) -> P
 }
 
 pub fn PipelineCommand_DefineOutput.merge_reader(move msg: PipelineCommand_DefineOutput, mut r: proto.Reader, data: [u8]) -> PipelineCommand_DefineOutput fails { proto.Error } {
-    let out: PipelineCommand_DefineOutput = msg
+    let _m = PipelineCommand_DefineOutput.Merger.new(move msg)
+    _m = PipelineCommand_DefineOutput.Merger.merge_reader(move _m, mut r, data)?
+    PipelineCommand_DefineOutput.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct PipelineCommand_DefineOutput.Merger {
+    priv value: PipelineCommand_DefineOutput,
+    priv s_6: buf<PipelineCommand_DefineOutput_TableDetails.Merger> = std.buf.new(),
+    priv s_7: buf<PipelineCommand_DefineOutput_SinkDetails.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn PipelineCommand_DefineOutput.Merger.new(move msg: PipelineCommand_DefineOutput) -> PipelineCommand_DefineOutput.Merger {
+    PipelineCommand_DefineOutput.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn PipelineCommand_DefineOutput.Merger.finish(move merger: PipelineCommand_DefineOutput.Merger) -> PipelineCommand_DefineOutput {
+    if merger.s_6.len() != 0 {
+        let _c = merger.s_6.pop()
+        let _v = PipelineCommand_DefineOutput_TableDetails.Merger.finish(move _c)
+        merger.value.details = .Some(.TableDetails(move _v))
+    }
+    if merger.s_7.len() != 0 {
+        let _c = merger.s_7.pop()
+        let _v = PipelineCommand_DefineOutput_SinkDetails.Merger.finish(move _c)
+        merger.value.details = .Some(.SinkDetails(move _v))
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn PipelineCommand_DefineOutput.Merger.merge_reader(
+    move merger: PipelineCommand_DefineOutput.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> PipelineCommand_DefineOutput.Merger fails { proto.Error } {
+    let out: PipelineCommand_DefineOutput = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => out.dataflow_graph_id = .Some(r.string(data, f)?),
@@ -579,31 +789,37 @@ pub fn PipelineCommand_DefineOutput.merge_reader(move msg: PipelineCommand_Defin
                 },
             6 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.details {
-                    .Some(.TableDetails(base)) => {
-                        let merged = PipelineCommand_DefineOutput_TableDetails.merge_reader(move base, mut sub, data)?
-                        out.details = .Some(.TableDetails(merged))
-                    },
-                    _ => {
-                        let fresh = PipelineCommand_DefineOutput_TableDetails {}
-                        let merged = PipelineCommand_DefineOutput_TableDetails.merge_reader(move fresh, mut sub, data)?
-                        out.details = .Some(.TableDetails(merged))
-                    },
+                let _c = if merger.s_6.len() != 0 {
+                    merger.s_6.pop()
+                } else {
+                    merger.s_7 = std.buf.new()
+                    let _m = if out.details.take() is .Some(.TableDetails(_p)) {
+                        _p
+                    } else { PipelineCommand_DefineOutput_TableDetails {} }
+                    PipelineCommand_DefineOutput_TableDetails.Merger.new(move _m)
                 }
+                let _m = PipelineCommand_DefineOutput_TableDetails.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_6.reserve(1)
+                merger.s_6.push(move _m)
             },
             7 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.details {
-                    .Some(.SinkDetails(base)) => {
-                        let merged = PipelineCommand_DefineOutput_SinkDetails.merge_reader(move base, mut sub, data)?
-                        out.details = .Some(.SinkDetails(merged))
-                    },
-                    _ => {
-                        let fresh = PipelineCommand_DefineOutput_SinkDetails {}
-                        let merged = PipelineCommand_DefineOutput_SinkDetails.merge_reader(move fresh, mut sub, data)?
-                        out.details = .Some(.SinkDetails(merged))
-                    },
+                let _c = if merger.s_7.len() != 0 {
+                    merger.s_7.pop()
+                } else {
+                    merger.s_6 = std.buf.new()
+                    let _m = if out.details.take() is .Some(.SinkDetails(_p)) {
+                        _p
+                    } else { PipelineCommand_DefineOutput_SinkDetails {} }
+                    PipelineCommand_DefineOutput_SinkDetails.Merger.new(move _m)
                 }
+                let _m = PipelineCommand_DefineOutput_SinkDetails.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_7.reserve(1)
+                merger.s_7.push(move _m)
             },
             999 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -618,11 +834,14 @@ pub fn PipelineCommand_DefineOutput.merge_reader(move msg: PipelineCommand_Defin
                         out.details = .Some(.Extension(merged))
                     },
                 }
+                merger.s_6 = std.buf.new()
+                merger.s_7 = std.buf.new()
             },
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
 @derive(std.Eq, std.Show, std.Default)
@@ -739,14 +958,43 @@ pub fn PipelineCommand_DefineOutput_TableDetails.decode(data: [u8], opts: proto.
 }
 
 pub fn PipelineCommand_DefineOutput_TableDetails.merge_reader(move msg: PipelineCommand_DefineOutput_TableDetails, mut r: proto.Reader, data: [u8]) -> PipelineCommand_DefineOutput_TableDetails fails { proto.Error } {
-    let out: PipelineCommand_DefineOutput_TableDetails = msg
+    let _m = PipelineCommand_DefineOutput_TableDetails.Merger.new(move msg)
+    _m = PipelineCommand_DefineOutput_TableDetails.Merger.merge_reader(move _m, mut r, data)?
+    PipelineCommand_DefineOutput_TableDetails.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct PipelineCommand_DefineOutput_TableDetails.Merger {
+    priv value: PipelineCommand_DefineOutput_TableDetails,
+    priv m_1: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn PipelineCommand_DefineOutput_TableDetails.Merger.new(move msg: PipelineCommand_DefineOutput_TableDetails) -> PipelineCommand_DefineOutput_TableDetails.Merger {
+    PipelineCommand_DefineOutput_TableDetails.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+pub fn PipelineCommand_DefineOutput_TableDetails.Merger.finish(move merger: PipelineCommand_DefineOutput_TableDetails.Merger) -> PipelineCommand_DefineOutput_TableDetails {
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+pub fn PipelineCommand_DefineOutput_TableDetails.Merger.merge_reader(
+    move merger: PipelineCommand_DefineOutput_TableDetails.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> PipelineCommand_DefineOutput_TableDetails.Merger fails { proto.Error } {
+    let out: PipelineCommand_DefineOutput_TableDetails = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
                 let entry = PipelineCommand_DefineOutput_TableDetails_TablePropertiesEntry {}
                 let incoming = PipelineCommand_DefineOutput_TableDetails_TablePropertiesEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_PipelineCommand_DefineOutput_TableDetails_TablePropertiesEntry(out.table_properties, incoming.key)
+                let idx: std.Option<u64> = find_index_PipelineCommand_DefineOutput_TableDetails_TablePropertiesEntry(
+                    out.table_properties, mut merger.m_1, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let PipelineCommand_DefineOutput_TableDetails_TablePropertiesEntry { key: _, value, unknown } = move incoming
@@ -785,14 +1033,41 @@ pub fn PipelineCommand_DefineOutput_TableDetails.merge_reader(move msg: Pipeline
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
-priv fn find_index_PipelineCommand_DefineOutput_TableDetails_TablePropertiesEntry(items: std.Vec<PipelineCommand_DefineOutput_TableDetails_TablePropertiesEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_PipelineCommand_DefineOutput_TableDetails_TablePropertiesEntry(
+    items: std.Vec<PipelineCommand_DefineOutput_TableDetails_TablePropertiesEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
 @derive(std.Eq, std.Show, std.Default)
@@ -885,14 +1160,43 @@ pub fn PipelineCommand_DefineOutput_SinkDetails.decode(data: [u8], opts: proto.O
 }
 
 pub fn PipelineCommand_DefineOutput_SinkDetails.merge_reader(move msg: PipelineCommand_DefineOutput_SinkDetails, mut r: proto.Reader, data: [u8]) -> PipelineCommand_DefineOutput_SinkDetails fails { proto.Error } {
-    let out: PipelineCommand_DefineOutput_SinkDetails = msg
+    let _m = PipelineCommand_DefineOutput_SinkDetails.Merger.new(move msg)
+    _m = PipelineCommand_DefineOutput_SinkDetails.Merger.merge_reader(move _m, mut r, data)?
+    PipelineCommand_DefineOutput_SinkDetails.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct PipelineCommand_DefineOutput_SinkDetails.Merger {
+    priv value: PipelineCommand_DefineOutput_SinkDetails,
+    priv m_1: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn PipelineCommand_DefineOutput_SinkDetails.Merger.new(move msg: PipelineCommand_DefineOutput_SinkDetails) -> PipelineCommand_DefineOutput_SinkDetails.Merger {
+    PipelineCommand_DefineOutput_SinkDetails.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+pub fn PipelineCommand_DefineOutput_SinkDetails.Merger.finish(move merger: PipelineCommand_DefineOutput_SinkDetails.Merger) -> PipelineCommand_DefineOutput_SinkDetails {
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+pub fn PipelineCommand_DefineOutput_SinkDetails.Merger.merge_reader(
+    move merger: PipelineCommand_DefineOutput_SinkDetails.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> PipelineCommand_DefineOutput_SinkDetails.Merger fails { proto.Error } {
+    let out: PipelineCommand_DefineOutput_SinkDetails = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
                 let entry = PipelineCommand_DefineOutput_SinkDetails_OptionsEntry {}
                 let incoming = PipelineCommand_DefineOutput_SinkDetails_OptionsEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_PipelineCommand_DefineOutput_SinkDetails_OptionsEntry(out.options, incoming.key)
+                let idx: std.Option<u64> = find_index_PipelineCommand_DefineOutput_SinkDetails_OptionsEntry(
+                    out.options, mut merger.m_1, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let PipelineCommand_DefineOutput_SinkDetails_OptionsEntry { key: _, value, unknown } = move incoming
@@ -914,14 +1218,41 @@ pub fn PipelineCommand_DefineOutput_SinkDetails.merge_reader(move msg: PipelineC
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
-priv fn find_index_PipelineCommand_DefineOutput_SinkDetails_OptionsEntry(items: std.Vec<PipelineCommand_DefineOutput_SinkDetails_OptionsEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_PipelineCommand_DefineOutput_SinkDetails_OptionsEntry(
+    items: std.Vec<PipelineCommand_DefineOutput_SinkDetails_OptionsEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
 @derive(std.Eq, std.Show, std.Default)
@@ -1056,7 +1387,42 @@ pub fn PipelineCommand_DefineFlow.decode(data: [u8], opts: proto.Options) -> Pip
 }
 
 pub fn PipelineCommand_DefineFlow.merge_reader(move msg: PipelineCommand_DefineFlow, mut r: proto.Reader, data: [u8]) -> PipelineCommand_DefineFlow fails { proto.Error } {
-    let out: PipelineCommand_DefineFlow = msg
+    let _m = PipelineCommand_DefineFlow.Merger.new(move msg)
+    _m = PipelineCommand_DefineFlow.Merger.merge_reader(move _m, mut r, data)?
+    PipelineCommand_DefineFlow.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct PipelineCommand_DefineFlow.Merger {
+    priv value: PipelineCommand_DefineFlow,
+    priv m_4: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+    priv s_7: buf<PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn PipelineCommand_DefineFlow.Merger.new(move msg: PipelineCommand_DefineFlow) -> PipelineCommand_DefineFlow.Merger {
+    PipelineCommand_DefineFlow.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn PipelineCommand_DefineFlow.Merger.finish(move merger: PipelineCommand_DefineFlow.Merger) -> PipelineCommand_DefineFlow {
+    if merger.s_7.len() != 0 {
+        let _c = merger.s_7.pop()
+        let _v = PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger.finish(move _c)
+        merger.value.details = .Some(.RelationFlowDetails(move _v))
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn PipelineCommand_DefineFlow.Merger.merge_reader(
+    move merger: PipelineCommand_DefineFlow.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> PipelineCommand_DefineFlow.Merger fails { proto.Error } {
+    let out: PipelineCommand_DefineFlow = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => out.dataflow_graph_id = .Some(r.string(data, f)?),
@@ -1066,7 +1432,9 @@ pub fn PipelineCommand_DefineFlow.merge_reader(move msg: PipelineCommand_DefineF
                 let sub = r.child(data, f)?
                 let entry = PipelineCommand_DefineFlow_SqlConfEntry {}
                 let incoming = PipelineCommand_DefineFlow_SqlConfEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_PipelineCommand_DefineFlow_SqlConfEntry(out.sql_conf, incoming.key)
+                let idx: std.Option<u64> = find_index_PipelineCommand_DefineFlow_SqlConfEntry(
+                    out.sql_conf, mut merger.m_4, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let PipelineCommand_DefineFlow_SqlConfEntry { key: _, value, unknown } = move incoming
@@ -1102,17 +1470,19 @@ pub fn PipelineCommand_DefineFlow.merge_reader(move msg: PipelineCommand_DefineF
                 },
             7 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.details {
-                    .Some(.RelationFlowDetails(base)) => {
-                        let merged = PipelineCommand_DefineFlow_WriteRelationFlowDetails.merge_reader(move base, mut sub, data)?
-                        out.details = .Some(.RelationFlowDetails(merged))
-                    },
-                    _ => {
-                        let fresh = PipelineCommand_DefineFlow_WriteRelationFlowDetails {}
-                        let merged = PipelineCommand_DefineFlow_WriteRelationFlowDetails.merge_reader(move fresh, mut sub, data)?
-                        out.details = .Some(.RelationFlowDetails(merged))
-                    },
+                let _c = if merger.s_7.len() != 0 {
+                    merger.s_7.pop()
+                } else {
+                    let _m = if out.details.take() is .Some(.RelationFlowDetails(_p)) {
+                        _p
+                    } else { PipelineCommand_DefineFlow_WriteRelationFlowDetails {} }
+                    PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger.new(move _m)
                 }
+                let _m = PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_7.reserve(1)
+                merger.s_7.push(move _m)
             },
             10 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -1127,6 +1497,7 @@ pub fn PipelineCommand_DefineFlow.merge_reader(move msg: PipelineCommand_DefineF
                         out.details = .Some(.AutoCdcFlowDetails(merged))
                     },
                 }
+                merger.s_7 = std.buf.new()
             },
             999 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -1141,19 +1512,47 @@ pub fn PipelineCommand_DefineFlow.merge_reader(move msg: PipelineCommand_DefineF
                         out.details = .Some(.Extension(merged))
                     },
                 }
+                merger.s_7 = std.buf.new()
             },
             8 if f.wire() is .Varint => out.once = .Some(r.bool(data, f)?),
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
-priv fn find_index_PipelineCommand_DefineFlow_SqlConfEntry(items: std.Vec<PipelineCommand_DefineFlow_SqlConfEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_PipelineCommand_DefineFlow_SqlConfEntry(
+    items: std.Vec<PipelineCommand_DefineFlow_SqlConfEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
 @derive(std.Default)
@@ -1186,28 +1585,64 @@ pub fn PipelineCommand_DefineFlow_WriteRelationFlowDetails.decode(data: [u8], op
 }
 
 pub fn PipelineCommand_DefineFlow_WriteRelationFlowDetails.merge_reader(move msg: PipelineCommand_DefineFlow_WriteRelationFlowDetails, mut r: proto.Reader, data: [u8]) -> PipelineCommand_DefineFlow_WriteRelationFlowDetails fails { proto.Error } {
-    let out: PipelineCommand_DefineFlow_WriteRelationFlowDetails = msg
+    let _m = PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger.new(move msg)
+    _m = PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger.merge_reader(move _m, mut r, data)?
+    PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger {
+    priv value: PipelineCommand_DefineFlow_WriteRelationFlowDetails,
+    priv s_1: buf<Relation.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger.new(move msg: PipelineCommand_DefineFlow_WriteRelationFlowDetails) -> PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger {
+    PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger.finish(move merger: PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger) -> PipelineCommand_DefineFlow_WriteRelationFlowDetails {
+    if merger.s_1.len() != 0 {
+        let _c = merger.s_1.pop()
+        let _v = Relation.Merger.finish(move _c)
+        merger.value.relation = .Some(move _v)
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger.merge_reader(
+    move merger: PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> PipelineCommand_DefineFlow_WriteRelationFlowDetails.Merger fails { proto.Error } {
+    let out: PipelineCommand_DefineFlow_WriteRelationFlowDetails = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
-            1 if f.wire() is .LengthDelimited =>
-                {
-                    let sub = r.child(data, f)?
-                    match out.relation {
-                        .Some(base) => {
-                            let merged = Relation.merge_reader(move base, mut sub, data)?
-                            out.relation = .Some(merged)
-                        },
-                        .None => {
-                            let fresh = Relation {}
-                            let merged = Relation.merge_reader(move fresh, mut sub, data)?
-                            out.relation = .Some(merged)
-                        },
-                    }
-                },
+            1 if f.wire() is .LengthDelimited => {
+                let sub = r.child(data, f)?
+                let _c = if merger.s_1.len() != 0 {
+                    merger.s_1.pop()
+                } else {
+                    let _m = if out.relation.take() is .Some(_p) {
+                        _p
+                    } else { Relation {} }
+                    Relation.Merger.new(move _m)
+                }
+                let _m = Relation.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_1.reserve(1)
+                merger.s_1.push(move _m)
+            },
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
 @derive(std.Default)
@@ -1453,24 +1888,59 @@ pub fn PipelineCommand_ExecuteOutputFlows.decode(data: [u8], opts: proto.Options
 }
 
 pub fn PipelineCommand_ExecuteOutputFlows.merge_reader(move msg: PipelineCommand_ExecuteOutputFlows, mut r: proto.Reader, data: [u8]) -> PipelineCommand_ExecuteOutputFlows fails { proto.Error } {
-    let out: PipelineCommand_ExecuteOutputFlows = msg
+    let _m = PipelineCommand_ExecuteOutputFlows.Merger.new(move msg)
+    _m = PipelineCommand_ExecuteOutputFlows.Merger.merge_reader(move _m, mut r, data)?
+    PipelineCommand_ExecuteOutputFlows.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct PipelineCommand_ExecuteOutputFlows.Merger {
+    priv value: PipelineCommand_ExecuteOutputFlows,
+    priv s_1: buf<PipelineCommand_DefineOutput.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn PipelineCommand_ExecuteOutputFlows.Merger.new(move msg: PipelineCommand_ExecuteOutputFlows) -> PipelineCommand_ExecuteOutputFlows.Merger {
+    PipelineCommand_ExecuteOutputFlows.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn PipelineCommand_ExecuteOutputFlows.Merger.finish(move merger: PipelineCommand_ExecuteOutputFlows.Merger) -> PipelineCommand_ExecuteOutputFlows {
+    if merger.s_1.len() != 0 {
+        let _c = merger.s_1.pop()
+        let _v = PipelineCommand_DefineOutput.Merger.finish(move _c)
+        merger.value.define_output = .Some(move _v)
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn PipelineCommand_ExecuteOutputFlows.Merger.merge_reader(
+    move merger: PipelineCommand_ExecuteOutputFlows.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> PipelineCommand_ExecuteOutputFlows.Merger fails { proto.Error } {
+    let out: PipelineCommand_ExecuteOutputFlows = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
-            1 if f.wire() is .LengthDelimited =>
-                {
-                    let sub = r.child(data, f)?
-                    match out.define_output {
-                        .Some(base) => {
-                            let merged = PipelineCommand_DefineOutput.merge_reader(move base, mut sub, data)?
-                            out.define_output = .Some(merged)
-                        },
-                        .None => {
-                            let fresh = PipelineCommand_DefineOutput {}
-                            let merged = PipelineCommand_DefineOutput.merge_reader(move fresh, mut sub, data)?
-                            out.define_output = .Some(merged)
-                        },
-                    }
-                },
+            1 if f.wire() is .LengthDelimited => {
+                let sub = r.child(data, f)?
+                let _c = if merger.s_1.len() != 0 {
+                    merger.s_1.pop()
+                } else {
+                    let _m = if out.define_output.take() is .Some(_p) {
+                        _p
+                    } else { PipelineCommand_DefineOutput {} }
+                    PipelineCommand_DefineOutput.Merger.new(move _m)
+                }
+                let _m = PipelineCommand_DefineOutput.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_1.reserve(1)
+                merger.s_1.push(move _m)
+            },
             2 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
                 let fresh = PipelineCommand_DefineFlow {}
@@ -1488,7 +1958,8 @@ pub fn PipelineCommand_ExecuteOutputFlows.merge_reader(move msg: PipelineCommand
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
 @derive(std.Eq, std.Show, std.Default)
@@ -1682,7 +2153,41 @@ pub fn PipelineCommand_DefineFlowQueryFunctionResult.decode(data: [u8], opts: pr
 }
 
 pub fn PipelineCommand_DefineFlowQueryFunctionResult.merge_reader(move msg: PipelineCommand_DefineFlowQueryFunctionResult, mut r: proto.Reader, data: [u8]) -> PipelineCommand_DefineFlowQueryFunctionResult fails { proto.Error } {
-    let out: PipelineCommand_DefineFlowQueryFunctionResult = msg
+    let _m = PipelineCommand_DefineFlowQueryFunctionResult.Merger.new(move msg)
+    _m = PipelineCommand_DefineFlowQueryFunctionResult.Merger.merge_reader(move _m, mut r, data)?
+    PipelineCommand_DefineFlowQueryFunctionResult.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct PipelineCommand_DefineFlowQueryFunctionResult.Merger {
+    priv value: PipelineCommand_DefineFlowQueryFunctionResult,
+    priv s_3: buf<Relation.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn PipelineCommand_DefineFlowQueryFunctionResult.Merger.new(move msg: PipelineCommand_DefineFlowQueryFunctionResult) -> PipelineCommand_DefineFlowQueryFunctionResult.Merger {
+    PipelineCommand_DefineFlowQueryFunctionResult.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn PipelineCommand_DefineFlowQueryFunctionResult.Merger.finish(move merger: PipelineCommand_DefineFlowQueryFunctionResult.Merger) -> PipelineCommand_DefineFlowQueryFunctionResult {
+    if merger.s_3.len() != 0 {
+        let _c = merger.s_3.pop()
+        let _v = Relation.Merger.finish(move _c)
+        merger.value.relation = .Some(move _v)
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn PipelineCommand_DefineFlowQueryFunctionResult.Merger.merge_reader(
+    move merger: PipelineCommand_DefineFlowQueryFunctionResult.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> PipelineCommand_DefineFlowQueryFunctionResult.Merger fails { proto.Error } {
+    let out: PipelineCommand_DefineFlowQueryFunctionResult = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => out.flow_name = .Some(r.string(data, f)?),
@@ -1702,25 +2207,27 @@ pub fn PipelineCommand_DefineFlowQueryFunctionResult.merge_reader(move msg: Pipe
                     }
                 },
             2 if f.wire() is .LengthDelimited => out.dataflow_graph_id = .Some(r.string(data, f)?),
-            3 if f.wire() is .LengthDelimited =>
-                {
-                    let sub = r.child(data, f)?
-                    match out.relation {
-                        .Some(base) => {
-                            let merged = Relation.merge_reader(move base, mut sub, data)?
-                            out.relation = .Some(merged)
-                        },
-                        .None => {
-                            let fresh = Relation {}
-                            let merged = Relation.merge_reader(move fresh, mut sub, data)?
-                            out.relation = .Some(merged)
-                        },
-                    }
-                },
+            3 if f.wire() is .LengthDelimited => {
+                let sub = r.child(data, f)?
+                let _c = if merger.s_3.len() != 0 {
+                    merger.s_3.pop()
+                } else {
+                    let _m = if out.relation.take() is .Some(_p) {
+                        _p
+                    } else { Relation {} }
+                    Relation.Merger.new(move _m)
+                }
+                let _m = Relation.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_3.reserve(1)
+                merger.s_3.push(move _m)
+            },
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
 @derive(std.Eq, std.Show)

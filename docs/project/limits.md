@@ -6,7 +6,7 @@ description: What blood-spark does not do yet, the result bounds it enforces, an
 # Limits
 
 ::: warning Pre-alpha
-blood-spark is written against Blood 0.0.26, with no compatibility promise before 1.0.0.
+blood-spark is written against Blood 0.0.28, with no compatibility promise before 1.0.0.
 This page lists the boundaries that matter when deciding whether to rely on it.
 :::
 
@@ -19,8 +19,10 @@ This page lists the boundaries that matter when deciding whether to rely on it.
 | Local data | Literals and `LocalRelation` through `values`, `values_str` and `values_csv`. |
 | File reads | `Relation.Read.DataSource` through `read`, `read_csv`, `read_parquet` and `read_text`. Spark opens the path. |
 | Expressions | Typed `Expr` for `col`, `explode`, `split`, `.alias`, `.desc`, `.asc`, plus typed comparisons that build a `Predicate`. |
+| Batch | [Tables, positional union, distinct, inner and left joins on one key, integer arithmetic, null checks and path writes](/guide/queries#save-a-batch-and-preview-two-rows). |
+| Contracts | Positional parameters, schema analysis and checked BIGINT and STRING rows. |
 
-Not wired yet: joins, window functions, the write path, catalogs, streaming, ML, pipelines
+Still pending are window functions, catalog administration, streaming, ML, pipelines
 and extensions. `spark/schema/` carries their protocol definitions so the generated types
 are ready, but carrying the schema is not the same as supporting the operation. Use
 `spark.call` for unresolved function calls; Spark checks the name and arguments during
@@ -28,7 +30,7 @@ analysis.
 
 ## Result bounds
 
-`collect`, `collect_as` and `collect_batches` share the same limits:
+`collect`, `collect_as`, `collect_checked`, `collect_into` and `collect_batches` share the same limits:
 
 | Bound | Limit |
 | --- | --- |
@@ -67,7 +69,7 @@ the schema and raw Arrow columns when you need more.
 ## Toolchain
 
 Blood 0.0.x is moving quickly and has no backward-compatibility promise before 1.0.0.
-This repository pins Blood `0.0.26` in `workspace.blood`; the CI setup action reads that
+This repository pins Blood `0.0.28` in `workspace.blood`; the CI setup action reads that
 pin, and `package.lock` pins the dependencies. A daily compatibility workflow checks the
 latest Blood release separately so a break is visible without making pull-request checks
 flaky.

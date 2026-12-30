@@ -13,7 +13,7 @@ closes (`Closes #123`).
 
 ## Setting up
 
-You need [Blood](https://blood-lang.org) 0.0.26 on your `PATH` or in `$HOME/.blood/bin`.
+You need [Blood](https://blood-lang.org) 0.0.28 on your `PATH` or in `$HOME/.blood/bin`.
 The full check also needs JDK 21, Maven and Python 3.
 
 ```sh
@@ -42,6 +42,7 @@ sh scripts/test.sh native                  # unit tests, native engine
 sh scripts/test.sh vm                      # unit tests, VM engine
 sh scripts/check-types.sh                  # compile-time type-rejection probes
 sh scripts/check-script-registry.sh        # script headers and reference table
+sh scripts/check-packaging.sh              # formula and installer behavior
 sh scripts/integration.sh                  # live Spark Connect suite
 sh scripts/check.sh                        # all of the above
 ```
@@ -93,17 +94,21 @@ For the pinned version the action verifies the installer and host archive agains
 sums in `.github/actions/setup/blood-toolchain.sha256` on Linux, macOS and Windows. The
 daily `latest` check does not use the committed checksums.
 
-- `ci.yml` checks the script registry on every run. For code changes it runs lint, both
-  test engines, type checks and the live-server suite on the pinned version. Changes
-  limited to `docs/`, Markdown or `.gitignore` skip those jobs. Changes under `tests/`
-  count because the live suite uses the fixtures and reference clients. A PR can reuse
-  its own passing result when tracked inputs outside those exclusions are unchanged.
+- `ci.yml` checks the script registry and packaging on every run. For code changes it
+  runs lint, both test engines, type checks and the live-server suite on the pinned
+  version. Changes limited to `docs/`, Markdown or `.gitignore` skip those jobs. Changes
+  under `tests/` count because the live suite uses the fixtures and reference clients.
+  A PR can reuse its own passing result when tracked inputs outside those exclusions are
+  unchanged.
 - PRs changing setup actions or `workspace.blood` also check the installation on Windows.
 - `blood-compat.yml` runs the same checks against Blood's latest release daily and flags
   a break in one tracking issue without blocking merges.
 - `docs.yml` builds the VitePress site and deploys it to GitHub Pages from `main`.
 - `auto-tag.yml` creates semantic version tags from Conventional Commits.
-- `release.yml` builds `bspark` and example binaries from source for a tag.
+- `release.yml` builds `bspark` packages and example binaries from source for a tag, then
+  pushes a `release/homebrew-<tag>` branch with the new formula checksums. Open the pull
+  request from the link in the run summary and merge it; Homebrew serves the previous
+  release until then.
 - Dependabot proposes grouped weekly updates for GitHub Actions and the docs npm
   dependencies.
 

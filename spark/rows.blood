@@ -1,0 +1,194 @@
+namespace spark
+
+/// Exact Spark SQL types supported by checked rows. No numeric widening.
+pub enum RowType { BigInt, Text }
+
+/// A nullable declaration accepts either nullable or required Arrow fields.
+pub struct RowField {
+    pub name: str,
+    pub kind: RowType,
+    pub nullable: bool = false,
+}
+
+/// Use a different literal Spark name for a Blood field.
+pub struct RowAttrs { pub column: str = "" }
+
+/// Derive a schema, a decoder and typed column references from a named struct.
+/// Use i64 for BIGINT, str for STRING and Option<T> for nullable fields.
+@deriver(spark.derive_row, attrs: spark.RowAttrs,
+    outputs: ["default", "struct {T}.Cols", "fn {T}.columns"],
+    uses: [spark.TypedExpr, spark.column, spark.RowField, spark.RowType,
+           spark.row_number_at, spark.row_text_at, spark.required_number_at, spark.required_text_at])
+pub trait Row {
+    fn fields() -> Vec<RowField> from {}
+    fn decode(row: Vec<Cell>) -> Self from {} fails { Failure }
+}
+
+/// Run once and check every returned schema before decoding. The query's
+/// projection is unchanged, so an extra column also fails this check.
+pub fn Query.collect_into<T: Row>(move q: Query, mut client: Client) -> Vec<T>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
+    let batches = q.collect_batches(mut client)?
+    checked_rows<T>(batches, T.fields()) { row => T.decode(row)? }?
+}
+
+
+/// Use an explicit contract with a positional decoder. A decoder error
+/// propagates unchanged. No partial result is returned on a later failure.
+pub fn Query.collect_checked<T>(move q: Query, mut client: Client, fields: Vec<RowField>, decode: Vec<Cell> -> T fails E) -> Vec<T>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure, E } {
+    let batches = q.collect_batches(mut client)?
+    checked_rows<T>(batches, fields, decode)?
+}
+
+@inline
+priv fn checked_rows<T>(batches: Vec<arrow.RecordBatch>, fields: Vec<RowField>, decode: Vec<Cell> -> T fails E) -> Vec<T>
+    fails { Failure, E } {
+    if batches.is_empty() { fail Failure.Decode("missing result schema") }
+    let names: Set<str> = Set.new()
+    for f in fields {
+        if std.text.trim(f.name) == "" || !names.insert(f.name.clone()) {
+            fail Failure.Input("blank or duplicate declared column: ${f.name}")
+        }
+    }
+    for batch in batches { check_fields(fields, batch.schema())? }
+    let result: Vec<T> = Vec.new()
+    for batch in batches {
+        for i in 0..batch.num_rows() {
+            let row: Vec<Cell> = Vec.new()
+            for j in 0..batch.num_columns() {
+                let value = decode_cell(batch.column(j), i)?
+                if value is .Null && !fields[j].nullable {
+                    fail Failure.Decode("unexpected null in ${fields[j].name}")
+                }
+                row.push(move value)
+            }
+            result.push(decode(row)?)
+        }
+    }
+    result
+}
+
+priv fn check_fields(fields: Vec<RowField>, schema: arrow.Schema) fails { Failure } {
+    let names: Set<str> = Set.new()
+    for f in schema.fields {
+        if !names.insert(f.name.clone()) { fail Failure.Decode("duplicate column: ${f.name}") }
+    }
+    for f in fields {
+        if !names.contains(f.name) { fail Failure.Decode("missing column: ${f.name}") }
+    }
+    for i in 0..fields.len() {
+        let want = fields[i]
+        let got = schema.fields[i]
+        if got.name != want.name { fail Failure.Decode("expected ${want.name} at position $i") }
+        let matches = match want.kind {
+            .BigInt => got.data_type is .Int64,
+            .Text => got.data_type is .Utf8,
+        }
+        if !matches { fail Failure.Decode("wrong type for ${want.name}") }
+        if got.nullable && !want.nullable { fail Failure.Decode("unexpectedly nullable column: ${want.name}") }
+    }
+    if schema.fields.len() != fields.len() {
+        fail Failure.Decode("extra column: ${schema.fields[fields.len()].name}")
+    }
+}
+
+priv fn row_number_at(row: Vec<Cell>, index: u64, width: u64, name: str) -> Option<i64> fails { Failure } {
+    if row.len() == width {
+        if row[index] is .I64(value) { return .Some(value) }
+        if row[index] is .Null { return .None }
+    }
+    fail Failure.Decode("expected BIGINT at $name")
+}
+
+priv fn row_text_at(row: Vec<Cell>, index: u64, width: u64, name: str) -> Option<str> fails { Failure } {
+    if row.len() == width {
+        if row[index] is .Str(value) { return .Some(value.clone()) }
+        if row[index] is .Null { return .None }
+    }
+    fail Failure.Decode("expected STRING at $name")
+}
+
+priv fn required_number_at(row: Vec<Cell>, index: u64, width: u64, name: str) -> i64 fails { Failure } {
+    if row_number_at(row, index, width, name)? is .Some(value) { return value }
+    fail Failure.Decode("unexpected null in $name")
+}
+
+priv fn required_text_at(row: Vec<Cell>, index: u64, width: u64, name: str) -> str fails { Failure } {
+    if row_text_at(row, index, width, name)? is .Some(value) { return value }
+    fail Failure.Decode("unexpected null in $name")
+}
+
+// Only the standard Option changes the nullability of a field.
+priv fn row_operand(s: std.meta.Schema, ty: std.meta.Ty) -> (std.meta.Ty, bool) {
+    if std.meta.ty_node(s, ty) is .Named { def, args } {
+        let info = std.meta.def_info(s, def)
+        let path = if info.generic_path == "" { info.path.clone() } else { info.generic_path.clone() }
+        if path == "std.Option" && args.len() == 1 { return (args[0], true) }
+    }
+    (ty, false)
+}
+
+/// Compiler entry point for the Row derive.
+@budget(max_steps: 500000)
+pub fn derive_row(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Refused } {
+    let info = std.meta.def_info(s, s.target)
+    let fields = match info.shape {
+        .Struct { linear: false, fields } => fields,
+        _ => fail std.meta.Refused { field: "", reason: "expected a non-linear struct" },
+    }
+    if fields.is_empty() || std.meta.is_positional(fields.view_of()) || !info.type_args.is_empty() {
+        fail std.meta.Refused { field: "", reason: "expected named fields on a concrete struct" }
+    }
+    let b = std.meta.builder(s)
+    let typed = std.meta.declared_use(s, "spark.TypedExpr")?
+    let column = std.meta.declared_use(s, "spark.column")?
+    let members: Vec<std.meta.StructField> = Vec.new()
+    let handles: Vec<std.meta.FieldInit> = Vec.new()
+    let contract: Vec<std.meta.Expr> = Vec.new()
+    let reads: Vec<std.meta.FieldInit> = Vec.new()
+    let row = std.meta.param(mut b, 0u32)
+    let width = std.meta.u64_lit(mut b, fields.len())
+    let seen: Set<str> = Set.new()
+    for f in move fields {
+        if f.refined is .Some(_) {
+            fail std.meta.Refused { field: f.name.clone(), reason: "use a checked decoder for refined fields" }
+        }
+        let name = std.meta.attr_str(f.attrs, "column", f.name)?
+        if std.text.trim(name) == "" || !seen.insert(name.clone()) {
+            fail std.meta.Refused { field: f.name.clone(), reason: "blank or duplicate Spark column name" }
+        }
+        let (operand, optional) = row_operand(s, f.ty)
+        let (kind, function) = match std.meta.ty_node(s, operand) {
+            .Scalar { kind: .I64 } => (quote { spark.RowType.BigInt }, if optional { "spark.row_number_at" } else { "spark.required_number_at" }),
+            .Str => (quote { spark.RowType.Text }, if optional { "spark.row_text_at" } else { "spark.required_text_at" }),
+            _ => fail std.meta.Refused { field: f.name.clone(), reason: "expected i64, str, Option<i64> or Option<str>" },
+        }
+        let nullable = std.meta.bool_lit(mut b, optional)
+        contract.push(quote { spark.RowField { name: $name, kind: $kind, nullable: $nullable } })
+        let reader = std.meta.declared_use(s, function)?
+        let slot = std.meta.u64_lit(mut b, reads.len())
+        let value: std.meta.Expr = quote { $reader($row, $slot, $width, $name) }
+        reads.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $value? } })
+        let quoted = "`".concat(std.text.replace(name, "`", "``")).concat("`")
+        let ty = std.meta.push_ty(mut b, std.meta.TyNode.Named { def: typed, args: [operand] })
+        members.push(std.meta.StructField { name: f.name.clone(), ty })
+        handles.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $column::<$operand>($quoted) } })
+    }
+    let out = std.meta.emitted_def(0u64)
+    let body: std.meta.Expr = quote { $out { ..$handles } }
+    let expected: std.meta.Expr = quote { [..$contract] }
+    let decoder = std.meta.quote_record(mut b, s.target, reads)
+    let ret = std.meta.push_ty(mut b, std.meta.TyNode.Emitted { item: 0u64 })
+    let self_ty = std.meta.push_ty(mut b, std.meta.TyNode.Named { def: s.target, args: [] })
+    let items: Vec<std.meta.Item> = [
+        std.meta.Item.Struct { name: info.name.concat(".Cols"), fields: members },
+        std.meta.Item.Fn { name: info.name.concat(".columns"), params: [], return_type: ret,
+            needs: [], overflow: .Default, body },
+        std.meta.Item.Impl { trait_def: s.trait_def, self_type: self_ty, fns: [
+            std.meta.ImplFn { name: "fields", overflow: .Default, body: expected },
+            std.meta.ImplFn { name: "decode", overflow: .Default, body: decoder },
+        ] },
+    ]
+    std.meta.DerivePlan.Items { types: b.types, pats: b.pats, exprs: b.exprs, items }
+}

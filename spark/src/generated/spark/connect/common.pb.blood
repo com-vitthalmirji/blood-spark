@@ -373,14 +373,44 @@ pub fn ResourceProfile.decode(data: [u8], opts: proto.Options) -> ResourceProfil
 }
 
 pub fn ResourceProfile.merge_reader(move msg: ResourceProfile, mut r: proto.Reader, data: [u8]) -> ResourceProfile fails { proto.Error } {
-    let out: ResourceProfile = msg
+    let _m = ResourceProfile.Merger.new(move msg)
+    _m = ResourceProfile.Merger.merge_reader(move _m, mut r, data)?
+    ResourceProfile.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct ResourceProfile.Merger {
+    priv value: ResourceProfile,
+    priv m_1: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+    priv m_2: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn ResourceProfile.Merger.new(move msg: ResourceProfile) -> ResourceProfile.Merger {
+    ResourceProfile.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+pub fn ResourceProfile.Merger.finish(move merger: ResourceProfile.Merger) -> ResourceProfile {
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+pub fn ResourceProfile.Merger.merge_reader(
+    move merger: ResourceProfile.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> ResourceProfile.Merger fails { proto.Error } {
+    let out: ResourceProfile = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
                 let entry = ResourceProfile_ExecutorResourcesEntry {}
                 let incoming = ResourceProfile_ExecutorResourcesEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_ResourceProfile_ExecutorResourcesEntry(out.executor_resources, incoming.key)
+                let idx: std.Option<u64> = find_index_ResourceProfile_ExecutorResourcesEntry(
+                    out.executor_resources, mut merger.m_1, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let ResourceProfile_ExecutorResourcesEntry { key: _, value, unknown } = move incoming
@@ -402,7 +432,9 @@ pub fn ResourceProfile.merge_reader(move msg: ResourceProfile, mut r: proto.Read
                 let sub = r.child(data, f)?
                 let entry = ResourceProfile_TaskResourcesEntry {}
                 let incoming = ResourceProfile_TaskResourcesEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_ResourceProfile_TaskResourcesEntry(out.task_resources, incoming.key)
+                let idx: std.Option<u64> = find_index_ResourceProfile_TaskResourcesEntry(
+                    out.task_resources, mut merger.m_2, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let ResourceProfile_TaskResourcesEntry { key: _, value, unknown } = move incoming
@@ -423,21 +455,74 @@ pub fn ResourceProfile.merge_reader(move msg: ResourceProfile, mut r: proto.Read
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
-priv fn find_index_ResourceProfile_ExecutorResourcesEntry(items: std.Vec<ResourceProfile_ExecutorResourcesEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_ResourceProfile_ExecutorResourcesEntry(
+    items: std.Vec<ResourceProfile_ExecutorResourcesEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
-priv fn find_index_ResourceProfile_TaskResourcesEntry(items: std.Vec<ResourceProfile_TaskResourcesEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_ResourceProfile_TaskResourcesEntry(
+    items: std.Vec<ResourceProfile_TaskResourcesEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
 @derive(std.Eq, std.Show)

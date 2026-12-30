@@ -30,13 +30,19 @@ its host and port in `spark.with_client`. See [configuration](./configuration) f
 connection limits.
 :::
 
-## 2. Build bspark
+## 2. Get bspark
 
-If `blood --version` already reports 0.0.26, skip the installer.
+::: tip Prefer a package?
+Homebrew and Linux release packages install `bspark` without a local build; see
+[Installation](./installation). This guide still uses the checkout in step 4 for the
+standalone Blood example.
+:::
+
+If `blood --version` already reports 0.0.28, skip the installer.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh -o install-blood.sh
-sh install-blood.sh --version 0.0.26
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.28/tools/install/install.sh -o install-blood.sh
+sh install-blood.sh --version 0.0.28
 export PATH="$HOME/.blood/bin:$PATH"
 ```
 
@@ -97,7 +103,7 @@ decodes the Arrow result. The loop checks that both cells are 64-bit integers be
 printing them.
 
 ::: details How the starter gets its dependencies
-The manifest pins the Spark library to the v0.1.0 source tag. It lists the capabilities
+The manifest pins the Spark library to the v0.3.0 source tag and Blood to 0.0.28. It lists the capabilities
 required by the client and its dependencies, including the network access needed for Spark
 Connect. Review them before using the starter in another project. Keep the generated
 `package.lock` with your program to reuse the resolved versions.

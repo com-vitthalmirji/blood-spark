@@ -20,6 +20,7 @@ export default withMermaid(defineConfig({
   description: 'A pure Blood client for Apache Spark Connect: no subprocess, no other language in the path.',
   cleanUrls: true,
   lastUpdated: true,
+  srcExclude: ['project/roadmap-issues.md'],
   head: [
     ['link', { rel: 'icon', type: 'image/svg+xml', media: '(prefers-color-scheme: light)', href: '/favicon.svg' }],
     ['link', { rel: 'icon', type: 'image/svg+xml', media: '(prefers-color-scheme: dark)', href: '/favicon-dark.svg' }],
@@ -73,6 +74,7 @@ export default withMermaid(defineConfig({
         {
           text: 'Guide',
           items: [
+            { text: 'Installation', link: '/guide/installation' },
             { text: 'Try it in 5 minutes', link: '/guide/getting-started' },
             { text: 'Running queries', link: '/guide/queries' },
             { text: 'Examples', link: '/guide/examples' },
