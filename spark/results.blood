@@ -1,0 +1,93 @@
+namespace spark
+
+pub enum Cell {
+    I64(i64),
+    F64(f64),
+    Str(str),
+    Bool(bool),
+    Null,
+}
+
+priv fn decode_cell(column: arrow.Array, i: u64) -> Cell fails { Failure } {
+    match column {
+        .Primitive(p) => {
+            if !p.is_valid(i) { return .Null }
+            match p.data_type() {
+                .Int64 => .I64(p.i64_at(i)),
+                .Int32 => .I64(p.i32_at(i).to_i64()),
+                .Int16 => .I64(p.i16_at(i).to_i64()),
+                .Int8 => .I64(p.i8_at(i).to_i64()),
+                .Float64 => .F64(p.f64_at(i)),
+                .Float32 => .F64(p.f32_at(i).to_f64()),
+                _ => fail Failure.Decode("unsupported numeric column type"),
+            }
+        },
+        .Boolean(b) => if b.is_valid(i) { .Bool(b.value(i)) } else { .Null },
+        .Binary(s) => {
+            let text = try { s.get_str(i)? } catch { _ => fail Failure.Decode("invalid utf8 in string column") }
+            match text { .Some(t) => .Str(t), .None => .Null }
+        },
+        _ => fail Failure.Decode("unsupported column type"),
+    }
+}
+
+/// Run the composed query in one session and return a bounded typed grid, column-ordered
+/// as selected. At most 100 rows; any excess fails the whole call. No partial results.
+pub fn Query.collect(move q: Query, mut client: Client) -> Vec<Vec<Cell>>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
+    fails { Failure } {
+    let batches = q.collect_batches(mut client)?
+    decode_batches(batches)?
+}
+
+priv fn decode_batches(batches: Vec<arrow.RecordBatch>) -> Vec<Vec<Cell>> from {} fails { Failure } {
+    let rows: Vec<Vec<Cell>> = Vec.new()
+    for b in batches {
+        for r in 0..b.num_rows() {
+            let row: Vec<Cell> = Vec.new()
+            for c in 0..b.num_columns() { row.push(decode_cell(b.column(c), r)?) }
+            rows.push(row)
+        }
+    }
+    rows
+}
+
+/// Collect with the same limits as collect, then decode each row in column order.
+/// The decoder borrows each row. Its failure type propagates unchanged and
+/// no partial vector is returned. Keep side effects outside the decoder because
+/// an error in a later row cannot undo them. Empty results skip the decoder.
+pub fn Query.collect_as<T>(move q: Query, mut client: Client, decode: Vec<Cell> -> T fails E) -> Vec<T>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
+    fails { Failure, E } {
+    let rows = q.collect(mut client)?
+    decode_rows<T>(rows, decode)?
+}
+
+priv fn decode_rows<T>(rows: Vec<Vec<Cell>>, decode: Vec<Cell> -> T fails E) -> Vec<T> fails E {
+    let values: Vec<T> = Vec.new()
+    for row in rows { values.push(decode(row)?) }
+    values
+}
+
+/// Run one trusted SELECT expected to return exactly one row and one integer or
+/// null column.
+pub fn scalar(move sql: str, mut c: Client) -> Option<i64>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
+    fails { Failure } {
+    query(sql)?.scalar(mut c)?
+}
+
+/// Execute a composed plan and require exactly one integer or null cell.
+pub fn Query.scalar(move q: Query, mut c: Client) -> Option<i64>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
+    fails { Failure } {
+    let rows = q.collect(mut c)?
+    if rows.len() != 1u64 || rows[0].len() != 1u64 {
+        fail Failure.Decode("expected exactly one row and one column")
+    }
+    match rows[0][0] {
+        .I64(n) => .Some(n),
+        .Null => .None,
+        _ => fail Failure.Decode("expected an integer"),
+    }
+}

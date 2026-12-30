@@ -10,8 +10,8 @@ import { fileURLToPath } from 'node:url'
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const out = join(root, 'docs/api/index.md')
 
-const raw = execFileSync('blood', ['map', 'spark/relation.blood', 'spark/analysis.blood',
-  'spark/transform.blood', 'spark/rows.blood', 'spark/write.blood', 'apps/bspark/main.blood', '--docs'], {
+const raw = execFileSync('blood', ['map', 'spark', 'apps/bspark', '--docs'], {
+  maxBuffer: 8 * 1024 * 1024,
   cwd: root,
   encoding: 'utf8',
 })
@@ -35,7 +35,7 @@ function parseSections(text) {
     const doc = commentAt === -1 ? null : text.slice(commentAt + 5)
     current.items.push({ signature, doc })
   }
-  return sections
+  return sections.filter(({ file }) => !file.startsWith('spark/src/generated/'))
 }
 
 function renderPage(sections) {
