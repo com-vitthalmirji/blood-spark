@@ -34,14 +34,34 @@ async function fetchOpenIssues() {
     issues.push(...batch.filter((issue) => !issue.pull_request))
     if (batch.length < 100) break
   }
-  return issues
+  return [...new Map(issues.map((issue) => [issue.number, issue])).values()]
 }
 
 const groups = [
-  { key: 'trust', title: 'Correctness and trust' },
-  { key: 'client', title: 'Spark client and query surface' },
-  { key: 'engine', title: 'Local engine and accelerator' },
-  { key: 'delivery', title: 'Build and maintenance' },
+  {
+    key: 'trust',
+    title: 'Correctness and trust',
+    badge: 'danger',
+    description: 'Bugs, correctness gaps and high-priority fixes.',
+  },
+  {
+    key: 'client',
+    title: 'Spark client and query surface',
+    badge: 'tip',
+    description: 'The Blood API, query builder, reads, writes and bspark CLI.',
+  },
+  {
+    key: 'engine',
+    title: 'Local engine and accelerator',
+    badge: 'info',
+    description: 'Running queries locally in Blood and speeding up Spark with Blood operators.',
+  },
+  {
+    key: 'delivery',
+    title: 'Build and maintenance',
+    badge: 'info',
+    description: 'Build tooling, CI, documentation and project housekeeping.',
+  },
 ]
 
 function groupOf(issue) {
@@ -59,8 +79,7 @@ function groupOf(issue) {
     labels.has('spark') ||
     labels.has('bspark') ||
     labels.has('architecture') ||
-    labels.has('api-contract') ||
-    labels.has('docs')
+    labels.has('api-contract')
   ) {
     return 'client'
   }
@@ -84,7 +103,17 @@ function renderGrid(issues) {
 
   return groups
     .filter((group) => byGroup.get(group.key).length > 0)
-    .map((group) => `### ${group.title}\n\n${renderTable(byGroup.get(group.key))}`)
+    .map((group) => {
+      const items = byGroup.get(group.key)
+      const count = `${items.length} ${items.length === 1 ? 'issue' : 'issues'}`
+      return [
+        `### ${group.title} <Badge type="${group.badge}" text="${count}" />`,
+        '',
+        group.description,
+        '',
+        renderTable(items),
+      ].join('\n')
+    })
     .join('\n\n')
 }
 
