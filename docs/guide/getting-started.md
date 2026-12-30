@@ -133,9 +133,12 @@ Run `blood run` again. Spark filters the rows before returning them.
 
 ## Finish or keep exploring
 
+Return to the checkout with `cd ../blood-spark`. Try
+[ranking failed jobs from a CSV](./examples#which-two-jobs-failed-most-often).
+Change one argument to rank successful runs instead.
+
+You can also explore [grouping rows](./queries#grouping-aggregating-and-ordering),
+[reading files](./examples#reading-csv-and-parquet) or [reusing a session](./sessions).
+
 Stop the demo with `docker stop bspark-demo` when you finish. The container is removed and
 your files remain. Run step 1 again to restart it.
-
-Return to the checkout with `cd ../blood-spark`. Try
-[grouping rows](./queries#grouping-aggregating-and-ordering),
-[reading files](./examples) or [reusing a session](./sessions).

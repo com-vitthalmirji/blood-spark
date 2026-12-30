@@ -1,0 +1,9 @@
+job,status
+alpha,failed
+beta,failed
+alpha,failed
+gamma,failed
+beta,ok
+gamma,ok
+gamma,ok
+delta,
