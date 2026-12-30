@@ -1,22 +1,17 @@
 #!/usr/bin/env node
-// Regenerates the roadmap tables in docs/project/roadmap.md from the repository's open
-// GitHub issues. The page keeps its hand-written intro and notes; only the region between
-// the roadmap markers is replaced. Run by .github/workflows/roadmap-sync.yml twice a day.
-import { execFileSync } from 'node:child_process'
-import { readFileSync, writeFileSync } from 'node:fs'
+// Writes the open-work tables of the Roadmap page from the repository's open GitHub
+// issues into project/roadmap-issues.md, which project/roadmap.md includes. The file is
+// generated on every site build and is not checked in.
+import { writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const root = fileURLToPath(new URL('../..', import.meta.url))
 const repo = 'com-vitthalmirji/blood-spark'
-const roadmapPath = join(root, 'docs/project/roadmap.md')
-const startMarker = '<!-- roadmap:start -->'
-const endMarker = '<!-- roadmap:end -->'
+const outputPath = join(root, 'docs/project/roadmap-issues.md')
 
-const token =
-  process.env.GITHUB_TOKEN ||
-  process.env.GH_TOKEN ||
-  execFileSync('gh', ['auth', 'token'], { encoding: 'utf8' }).trim()
+// Public issues need no token. One raises GitHub's low anonymous rate limit.
+const token = process.env.GITHUB_TOKEN || process.env.GH_TOKEN
 
 async function fetchOpenIssues() {
   const issues = []
@@ -25,7 +20,7 @@ async function fetchOpenIssues() {
     const res = await fetch(url, {
       headers: {
         Accept: 'application/vnd.github+json',
-        Authorization: `Bearer ${token}`,
+        ...(token && { Authorization: `Bearer ${token}` }),
         'X-GitHub-Api-Version': '2022-11-28',
       },
     })
@@ -120,15 +115,5 @@ function renderGrid(issues) {
 const issues = await fetchOpenIssues()
 const generated = renderGrid(issues)
 
-const page = readFileSync(roadmapPath, 'utf8')
-const start = page.indexOf(startMarker)
-const end = page.indexOf(endMarker)
-if (start === -1 || end === -1 || end < start) {
-  throw new Error(`missing ${startMarker} / ${endMarker} markers in docs/project/roadmap.md`)
-}
-
-const next =
-  page.slice(0, start + startMarker.length) + '\n' + generated + '\n' + page.slice(end)
-
-writeFileSync(roadmapPath, next)
+writeFileSync(outputPath, generated + '\n')
 console.log(`roadmap: ${issues.length} open issues across ${groups.length} groups`)

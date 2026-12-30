@@ -41,8 +41,9 @@ Because the API reference is generated, editing a public doc comment is enough t
 change the published API reference; nothing is hand-maintained there.
 
 The open-work tables on the [Roadmap](/project/roadmap) page are generated from GitHub
-issues by `docs/scripts/sync-roadmap.mjs`. The `roadmap-sync` workflow runs twice a day
-and commits the refreshed page directly to `main` when the issue list changes.
+issues by `docs/scripts/sync-roadmap.mjs` during `npm run dev` and `npm run build`, and
+are not checked in. The Docs workflow also rebuilds the site twice a day, so the page
+follows the issue list without anything being committed.
 
 The [Sponsor](/sponsor) page uses the site's warm palette and a single call to action.
 The home page links to it with a small sponsor band, and `.github/FUNDING.yml` points
