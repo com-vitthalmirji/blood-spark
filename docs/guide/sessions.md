@@ -50,6 +50,13 @@ Blood closes the stream and asks Spark to release the operation on success or
 failure. This costs one extra request per read. A lost connection can prevent
 Spark from receiving the release. The original read error takes precedence.
 
+Each Arrow reply must match its declared row count and any supplied starting
+offset. Fragmented batches are unsupported. The client checks the operation and
+session IDs and remembers the first nonempty server session ID. If the session
+changes or a known server ID disappears, the client closes the channel and skips
+remote cleanup to avoid touching a different session. Open a fresh client and
+restore any session settings before continuing.
+
 ## Handling failures
 
 Each `spark.Failure` variant carries a message. Use `e.message()` for a readable stage and

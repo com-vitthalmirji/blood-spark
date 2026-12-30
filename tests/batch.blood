@@ -1,0 +1,79 @@
+namespace bspark
+
+@derive(spark.Row)
+priv struct Entry { name: str, id: i64 }
+
+@derive(spark.Row)
+priv struct Pair { sent: i64, received: i64 }
+
+@derive(spark.Row)
+priv struct Note { note: Option<str> }
+
+priv fn verify(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let q = spark.bound("SELECT ? AS name, ? AS id", [.Text("O'Brien"), .Long(2147483648i64)])?
+    let fields = q.schema(mut c)?
+    if fields.len() != 2 || fields[0].name != "name" || !(fields[0].data_type is .Text) ||
+        fields[1].nullable || !(fields[1].data_type is .Long) {
+        fail spark.Failure.Decode("unexpected analyzed schema")
+    }
+    let entries = q.collect_into<Entry>(mut c)?
+    if entries.len() != 1 || entries[0].name != "O'Brien" || entries[0].id != 2147483648i64 {
+        fail spark.Failure.Decode("unexpected positional arguments")
+    }
+    let delta = spark.query("SELECT 10L AS sent, 7L AS received")?
+        .collect_checked<i64>(mut c, Pair.fields()) { row =>
+            let pair = Pair.decode(row)?
+            pair.sent - pair.received
+        }?
+    if delta.len() != 1 || delta[0] != 3 { fail spark.Failure.Decode("unexpected delta") }
+    let notes = spark.query("SELECT CAST(NULL AS STRING) AS note")?.collect_into<Note>(mut c)?
+    if notes.len() != 1 || !(notes[0].note is .None) { fail spark.Failure.Decode("expected a null note") }
+    let empty = spark.query("SELECT 1L AS sent, 2L AS received WHERE false")?.collect_into<Pair>(mut c)?
+    if !empty.is_empty() { fail spark.Failure.Decode("expected no pairs") }
+    for sql in [
+        "SELECT 7L AS received, 10L AS sent",
+        "SELECT 7L AS received, 10L AS sent WHERE false",
+        "SELECT 7L AS sent, 10L AS sent",
+        "SELECT 7 AS sent, 10L AS received",
+        "SELECT 7L AS sent, CAST(NULL AS BIGINT) AS received",
+        "SELECT 7L AS sent",
+        "SELECT 7L AS sent, 10L AS received, 1L AS extra",
+    ] {
+        let rejected = try {
+            let _ = spark.query(sql.clone())?.collect_into<Pair>(mut c)?
+            false
+        } catch { spark.Failure.Decode(_) => true, _ => ? }
+        if !rejected { fail spark.Failure.Decode("accepted wrong result schema: $sql") }
+    }
+    let source = "SELECT * FROM VALUES (1L),(1L),(2L),(CAST(NULL AS BIGINT)) AS t(id)"
+    for kind in [spark.JoinKind.Inner, spark.JoinKind.Left] {
+        let right = spark.query("SELECT * FROM VALUES (1L),(1L),(CAST(NULL AS BIGINT)) AS t(id)")?
+        let rows = spark.query(source.clone())?.join(right, "id", kind).collect(mut c)?
+        let expected = if kind is .Inner { 4u64 } else { 6u64 }
+        if rows.len() != expected || rows[0].len() != 1 { fail spark.Failure.Decode("wrong join multiplicity") }
+    }
+    let id = spark.column<i64>("id")
+    let rows = spark.query(source)?.filter_expr(id.clone().is_null())
+        .select_expr([id.gt_value(0i64).alias("positive")]).collect(mut c)?
+    if rows.len() != 1 || !(rows[0][0] is .Null) { fail spark.Failure.Decode("expected unknown") }
+    let rejected = try {
+        let _ = spark.bound("SELECT ? AS id, missing", [.Text("private")])?.schema(mut c)?
+        false
+    } catch { spark.Failure.Query(message) => message == "Spark request failed", _ => ? }
+    if !rejected { fail spark.Failure.Decode("expected a redacted analysis error") }
+    let answer = spark.query("SELECT 1L")?.limit(2147483647u32).scalar(mut c)?
+    if !(answer is .Some(1)) { fail spark.Failure.Decode("session recovery failed") }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, http.DnsLookup } {
+        try {
+            let port = std.num.parse_u16(std.sys.Env.arg(0) ?? "") catch { _ => fail spark.Failure.Input("invalid port") }
+            spark.with_client<u8>("127.0.0.1", port) { c =>
+                verify(mut c)?
+                0u8
+            }?
+        } catch { e => { std.sys.Stdio.eprintln(e.message()); 1u8 } }
+    }
+}

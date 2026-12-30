@@ -33,6 +33,7 @@ pub enum Cell {
 }
 
 pub struct Query {
+    priv sensitive: bool = false,
     priv relation: spark.connect.Relation,
 }
 
@@ -42,6 +43,8 @@ pub struct Query {
 linear struct Client {
     priv client: spark.connect.SparkConnectServiceClient,
     priv session_id: str,
+    priv server_id: Option<str> = .None,
+    priv active: bool = true,
     priv next_operation: std.Uuid,
 }
 
@@ -63,22 +66,7 @@ priv fn string_expr(move expr: str) -> spark.connect.Expression {
 /// SELECT-only check is a mistake check, not a security boundary; enforce permissions
 /// at the server.
 pub fn query(move sql: str) -> Query fails { Failure } {
-    let words = sql.split_whitespace()
-    if words.len() == 0 || !words[0].eq_ignore_ascii_case("select") {
-        fail Failure.Input("expected a trusted SELECT")
-    }
-    Query { relation: spark.connect.Relation {
-        common: .None,
-        rel_type: .Some(.Sql(spark.connect.SQL {
-            query: sql,
-            args: Vec.new(),
-            pos_args: Vec.new(),
-            named_arguments: Vec.new(),
-            pos_arguments: Vec.new(),
-            unknown: proto.UnknownFields.empty(),
-        })),
-        unknown: proto.UnknownFields.empty(),
-    } }
+    bound(move sql, [])?
 }
 
 /// Infers one column's Arrow type and Spark DDL type name from the first non-`Null` `Cell`
@@ -257,7 +245,7 @@ pub fn values_csv(move path: str) -> Query
 pub fn Query.select(move q: Query, move exprs: Vec<str>) -> Query {
     let expressions: Vec<spark.connect.Expression> = Vec.new()
     for expr in exprs { expressions.push(string_expr(expr.clone())) }
-    Query { relation: spark.connect.Relation {
+    Query { sensitive: q.sensitive, relation: spark.connect.Relation {
         common: .None,
         rel_type: .Some(.Project(std.Box.new(spark.connect.Project {
             input: .Some(std.Box.new(q.relation)),
@@ -279,7 +267,7 @@ pub fn Query.filter_expr(move q: Query, move predicate: Predicate) -> Query {
 }
 
 priv fn filter_plan(move q: Query, move condition: spark.connect.Expression) -> Query {
-    Query { relation: spark.connect.Relation {
+    Query { sensitive: q.sensitive, relation: spark.connect.Relation {
         common: .None,
         rel_type: .Some(.Filter(std.Box.new(spark.connect.Filter {
             input: .Some(std.Box.new(q.relation)),
@@ -290,9 +278,18 @@ priv fn filter_plan(move q: Query, move condition: spark.connect.Expression) -> 
     } }
 }
 
+/// Spark Connect encodes limits as signed 32-bit integers.
+pub type RowLimit = u32 where self <= 2147483647u32
+
+/// Validate a runtime value before building the plan.
+pub fn Query.try_limit(move q: Query, n: u32) -> Query fails { Failure } {
+    if RowLimit.check(n) is .Some(valid) { return q.limit(valid) }
+    fail Failure.Input("limit must be at most 2147483647")
+}
+
 /// Cap the row count. collect bounds the result at 100 rows regardless of this value.
-pub fn Query.limit(move q: Query, n: u32) -> Query {
-    Query { relation: spark.connect.Relation {
+pub fn Query.limit(move q: Query, n: RowLimit) -> Query {
+    Query { sensitive: q.sensitive, relation: spark.connect.Relation {
         common: .None,
         rel_type: .Some(.Limit(std.Box.new(spark.connect.Limit {
             input: .Some(std.Box.new(q.relation)),
@@ -357,6 +354,7 @@ pub fn read_text(move paths: Vec<str>) -> Query {
 
 // #region groupby
 pub struct GroupedQuery {
+    priv sensitive: bool,
     priv relation: spark.connect.Relation,
     priv keys: Vec<spark.connect.Expression>,
 }
@@ -366,7 +364,7 @@ pub struct GroupedQuery {
 pub fn Query.group_by(move q: Query, move keys: Vec<str>) -> GroupedQuery {
     let exprs: Vec<spark.connect.Expression> = Vec.new()
     for k in keys { exprs.push(string_expr(k.clone())) }
-    GroupedQuery { relation: q.relation, keys: exprs }
+    GroupedQuery { sensitive: q.sensitive, relation: q.relation, keys: exprs }
 }
 
 /// Finish a group_by with one or more aggregate expressions, such as "count(*) AS n".
@@ -375,7 +373,7 @@ pub fn Query.group_by(move q: Query, move keys: Vec<str>) -> GroupedQuery {
 pub fn GroupedQuery.agg(move g: GroupedQuery, move aggs: Vec<str>) -> Query {
     let agg_exprs: Vec<spark.connect.Expression> = Vec.new()
     for a in aggs { agg_exprs.push(string_expr(a.clone())) }
-    Query { relation: spark.connect.Relation {
+    Query { sensitive: g.sensitive, relation: spark.connect.Relation {
         common: .None,
         rel_type: .Some(.Aggregate(std.Box.new(spark.connect.Aggregate {
             input: .Some(std.Box.new(g.relation)),
@@ -594,7 +592,7 @@ pub fn Expr.asc(move e: Expr) -> Expr { sort_order(move e, .Ascending) }
 pub fn Query.select_expr(move q: Query, move exprs: Vec<Expr>) -> Query {
     let expressions: Vec<spark.connect.Expression> = Vec.new()
     for e in move exprs { expressions.push(e.inner) }
-    Query { relation: spark.connect.Relation {
+    Query { sensitive: q.sensitive, relation: spark.connect.Relation {
         common: .None,
         rel_type: .Some(.Project(std.Box.new(spark.connect.Project {
             input: .Some(std.Box.new(q.relation)),
@@ -614,7 +612,7 @@ pub fn Query.order_by(move q: Query, move exprs: Vec<Expr>) -> Query {
             _ => order.push(sort_key(move e, .Ascending)),
         }
     }
-    Query { relation: spark.connect.Relation {
+    Query { sensitive: q.sensitive, relation: spark.connect.Relation {
         common: .None,
         rel_type: .Some(.Sort(std.Box.new(spark.connect.Sort {
             input: .Some(std.Box.new(q.relation)),
@@ -630,7 +628,7 @@ pub fn Query.order_by(move q: Query, move exprs: Vec<Expr>) -> Query {
 /// the `Expr` counterpart to `agg`, named `agg_expr` for the same reason `select_expr`
 /// isn't an overload of `select`.
 pub fn GroupedQuery.agg_expr(move g: GroupedQuery, move aggs: Vec<Expr>) -> Query {
-    Query { relation: spark.connect.Relation {
+    Query { sensitive: g.sensitive, relation: spark.connect.Relation {
         common: .None,
         rel_type: .Some(.Aggregate(std.Box.new(spark.connect.Aggregate {
             input: .Some(std.Box.new(g.relation)),
@@ -727,9 +725,13 @@ pub fn connect(host: str, port: u16) -> Client
 /// reported, but the channel still closes either way, so the connection never leaks.
 pub fn Client.close(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
     provide { tls.Disabled } {
-        let Client { client, session_id, .. } = c
+        let Client { client, session_id, active, server_id, .. } = c
+        if !active {
+            spark.connect.SparkConnectServiceClient.close(move client)
+            return
+        }
         let request = spark.connect.ReleaseSessionRequest {
-            session_id: session_id,
+            session_id: session_id.clone(),
             user_context: .Some(spark.connect.UserContext {
                 user_id: "blood-spark",
                 user_name: "",
@@ -741,8 +743,10 @@ pub fn Client.close(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.C
             unknown: proto.UnknownFields.empty(),
         }
         let result: Result<(), Failure> = try {
-            let _ = spark.connect.SparkConnectServiceClient.release_session(mut client, request)?
-            .Ok(())
+            let reply = spark.connect.SparkConnectServiceClient.release_session(mut client, request)?
+            if reply.session_id != session_id || (server_id is .Some(known) && known != reply.server_side_session_id) {
+                .Err(Failure.Release("unexpected session release response"))
+            } else { .Ok(()) }
         } catch { status => .Err(Failure.Release(status.message)) }
         spark.connect.SparkConnectServiceClient.close(move client)
         match result { .Err(reason) => fail reason, .Ok(_) => {} }
@@ -832,18 +836,24 @@ priv fn remaining_bytes(remaining: u64, size: u64) -> u64 fails { Failure } {
 }
 
 // Release all retained replies even when the caller abandons a partial result.
-priv fn release_operation(mut c: Client, move id: str)
+priv fn release_operation(mut c: Client, move id: str, sensitive: bool)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
     provide { tls.Disabled } {
+        if !c.active { return }
         let request = spark.connect.ReleaseExecuteRequest {
+            client_observed_server_side_session_id: c.server_id.clone(),
             session_id: c.session_id.clone(),
             user_context: .Some(spark.connect.UserContext { user_id: "blood-spark" }),
-            operation_id: id,
+            operation_id: id.clone(),
             release: .Some(.ReleaseAll(spark.connect.ReleaseExecuteRequest_ReleaseAll {})),
         }
-        try {
-            let _ = spark.connect.SparkConnectServiceClient.release_execute(mut c.client, request)?
-        } catch { status => fail Failure.Release(status.message) }
+        let reply = try {
+            spark.connect.SparkConnectServiceClient.release_execute(mut c.client, request)?
+        } catch { status => fail Failure.Release(request_failure(mut c, status, sensitive).message()) }
+        observe(mut c, reply.session_id, reply.server_side_session_id)?
+        if reply.operation_id is .Some(actual) && actual != id {
+            fail Failure.Release("unexpected operation release response")
+        }
     }
 }
 
@@ -852,14 +862,23 @@ priv fn release_operation(mut c: Client, move id: str)
 pub fn Query.collect_batches(move q: Query, mut client: Client) -> Vec<arrow.RecordBatch>
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
     fails { Failure } {
+    // One extra row distinguishes a complete answer from an oversized one.
+    let Query { relation, sensitive } = q.limit(101u32)
+    execute(mut client, .Root(relation), sensitive)?
+}
+
+// Only reads add a limit. Writes share completion and cleanup, never collection.
+priv fn execute(mut client: Client, move plan: spark.connect.Plan_OpType, sensitive: bool) -> Vec<arrow.RecordBatch>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
     provide { tls.Disabled } {
-        // One extra row distinguishes a complete answer from an oversized one.
-        let Query { relation } = q.limit(101u32)
+        ensure_active(client)?
+        let writing = plan is .Command(_)
+
         let id = client.next_operation.text()
         client.next_operation = client.next_operation.after()
         let request = spark.connect.ExecutePlanRequest {
             session_id: client.session_id.clone(),
-            client_observed_server_side_session_id: .None,
+            client_observed_server_side_session_id: client.server_id.clone(),
             user_context: .Some(spark.connect.UserContext {
                 user_id: "blood-spark",
                 user_name: "",
@@ -868,7 +887,7 @@ pub fn Query.collect_batches(move q: Query, mut client: Client) -> Vec<arrow.Rec
             }),
             operation_id: .Some(id.clone()),
             plan: .Some(spark.connect.Plan {
-                op_type: .Some(.Root(relation)),
+                op_type: .Some(plan),
                 unknown: proto.UnknownFields.empty(),
             }),
             client_type: .None,
@@ -878,10 +897,10 @@ pub fn Query.collect_batches(move q: Query, mut client: Client) -> Vec<arrow.Rec
             tags: Vec.new(),
             unknown: proto.UnknownFields.empty(),
         }
-        defer release_operation(mut client, move id)?
+        defer release_operation(mut client, id.clone(), sensitive)?
         let stream = try {
             spark.connect.SparkConnectServiceClient.execute_plan(mut client.client, request)?
-        } catch { status => fail Failure.Query(status.message) }
+        } catch { status => fail request_failure(mut client, status, sensitive) }
         defer spark.connect.SparkConnectServiceExecutePlanStream.close(mut stream, mut client.client)
         let complete = false
         let result: Vec<arrow.RecordBatch> = Vec.new()
@@ -890,23 +909,36 @@ pub fn Query.collect_batches(move q: Query, mut client: Client) -> Vec<arrow.Rec
         loop {
             let next = try {
                 spark.connect.SparkConnectServiceExecutePlanStream.recv(mut stream, mut client.client)?
-            } catch { status => fail Failure.Query(status.message) }
+            } catch { status => fail request_failure(mut client, status, sensitive) }
             let resp = match next { .Some(r) => r, .None => break }
+            observe(mut client, resp.session_id, resp.server_side_session_id)?
+            if resp.operation_id != id { fail Failure.Query("unexpected Spark operation") }
             if complete { fail Failure.Query("unexpected response after ResultComplete") }
             match resp.response_type {
                 .Some(.ArrowBatch(batch)) => {
+                    if writing { fail Failure.Query("unexpected rows in a write response") }
+                    check_offset(batch, row_count)?
+                    let before = row_count
                     remaining = remaining_bytes(remaining, batch.data.len())?
                     let options = arrow.IpcReadOptions {
                         max_message_bytes: IPC_BYTES,
                         max_decompressed_bytes: IPC_BYTES,
                     }
-                    let (_, batches) = try {
+                    let (schema, batches) = try {
                         arrow.read_stream_with(batch.data.view_of(), options)?
                     } catch { _ => fail Failure.Decode("invalid or oversized Arrow batch") }
+                    if batches.is_empty() {
+                        let empty = try { arrow.RecordBatch.new_empty(move schema)? }
+                            catch { _ => fail Failure.Decode("invalid empty Arrow batch") }
+                        result.push(move empty)
+                    }
                     for b in move batches {
                         if b.num_rows() > ROWS - row_count { fail Failure.Limit("more than 100 rows") }
                         row_count += b.num_rows()
                         result.push(b)
+                    }
+                    if batch.row_count != (row_count - before).to_i64() {
+                        fail Failure.Decode("unexpected Arrow batch row count")
                     }
                 },
                 // The final gRPC status can still fail after Spark marks the result complete.
@@ -932,11 +964,12 @@ pub fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigRespons
 pub fn Client.config_get(mut c: Client, key: str) -> spark.connect.ConfigResponse
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
     provide { tls.Disabled } {
+        ensure_active(c)?
         let keys: Vec<str> = Vec.new()
         keys.push(key.clone())
         let request = spark.connect.ConfigRequest {
             session_id: c.session_id.clone(),
-            client_observed_server_side_session_id: .None,
+            client_observed_server_side_session_id: c.server_id.clone(),
             user_context: .Some(spark.connect.UserContext {
                 user_id: "blood-spark",
                 user_name: "",
@@ -950,9 +983,11 @@ pub fn Client.config_get(mut c: Client, key: str) -> spark.connect.ConfigRespons
             client_type: .None,
             unknown: proto.UnknownFields.empty(),
         }
-        try {
+        let reply = try {
             spark.connect.SparkConnectServiceClient.config(mut c.client, request)?
-        } catch { status => fail Failure.Query(status.message) }
+        } catch { status => fail request_failure(mut c, status, false) }
+        observe(mut c, reply.session_id, reply.server_side_session_id)?
+        reply
     }
 }
 

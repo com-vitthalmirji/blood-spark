@@ -1,0 +1,60 @@
+namespace spark
+
+test "dynamic limits never wrap into a negative protocol value" {
+    for n in [0u32, 1u32, 2147483647u32] {
+        let plan = table("t").try_limit(n)?
+        let .Some(.Limit(l)) = plan.relation.rel_type else { assert false; return }
+        assert l.view().limit == n.to_i32()
+    }
+    for n in [2147483648u32, 4294967295u32] {
+        let rejected = try {
+            let _ = table("t").try_limit(n)?
+            false
+        } catch { Failure.Input(_) => true, _ => ? }
+        assert rejected
+    }
+}
+
+test "writes keep the full input relation and default to error if the path exists" {
+    let .Command(cmd) = write_plan(table("events").write("parquet"), "output")? else { assert false; return }
+    let .Some(.WriteOperation(op)) = cmd.command_type else { assert false; return }
+    assert op.mode is .ErrorIfExists
+    assert op.source is .Some("parquet")
+    assert op.save_type is .Some(.Path("output"))
+    let .Some(input) = op.input else { assert false; return }
+    assert input.rel_type is .Some(.Read(_))
+    let rejected = try {
+        let _ = write_plan(table("events").write("parquet"), " ")?
+        false
+    } catch { WriteFailure.Invalid(_) => true, _ => ? }
+    assert rejected
+}
+
+test "SQL positional arguments keep their type and order without changing the text" {
+    let sql = "SELECT ? AS name, ? AS id, '?' AS marker"
+    let q = bound(sql.clone(), [.Text("O'Brien"), .Long(2147483648i64)])?
+    let .Some(.Sql(plan)) = q.relation.rel_type else { assert false; return }
+    assert plan.query == sql
+    assert plan.args.is_empty() && plan.pos_args.is_empty() && plan.named_arguments.is_empty()
+    assert plan.pos_arguments.len() == 2
+    let .Some(.Literal(name)) = plan.pos_arguments[0].expr_type else { assert false; return }
+    let .Some(.Literal(id)) = plan.pos_arguments[1].expr_type else { assert false; return }
+    assert name.literal_type is .Some(.String("O'Brien"))
+    assert id.literal_type is .Some(.Long(2147483648i64))
+}
+
+test "write modes require explicit intent and blank formats fail locally" {
+    let append = table("t").write("parquet").mode(.Append)
+    let .Command(a) = write_plan(append, "path")? else { assert false; return }
+    let .Some(.WriteOperation(op)) = a.command_type else { assert false; return }
+    assert op.mode is .Append
+    let replace = table("t").write("parquet").mode(.Overwrite)
+    let .Command(b) = write_plan(replace, "path")? else { assert false; return }
+    let .Some(.WriteOperation(other)) = b.command_type else { assert false; return }
+    assert other.mode is .Overwrite
+    let rejected = try {
+        let _ = write_plan(table("t").write(" "), "path")?
+        false
+    } catch { WriteFailure.Invalid(_) => true, _ => ? }
+    assert rejected
+}

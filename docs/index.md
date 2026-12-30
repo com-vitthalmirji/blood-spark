@@ -28,7 +28,7 @@ features:
     link: /guide/getting-started
     linkText: Run your first query
   - title: Queries you build, not paste
-    details: Chain select, filter, limit and typed expressions locally. Send the plan to Spark only when you call collect or collect_batches.
+    details: Join tables, filter rows and build typed expressions locally. Ask Spark for the schema, collect a preview or save the full result.
     link: /guide/queries
     linkText: Build a query
   - title: Typed results and Arrow native

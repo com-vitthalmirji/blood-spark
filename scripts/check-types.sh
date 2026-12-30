@@ -36,3 +36,25 @@ EOF
   fi
   grep -q 'type_mismatch.*bspark.invalid_filter' log || { cat log; exit 1; }
 done
+
+for expression in \
+  'Item.columns().quanity' \
+  'Item.columns().quantity.gt_value("2")' \
+  'Item.columns().name.sum()' \
+  'spark.table("items").limit(2147483648u32)' \
+  'spark.bound("SELECT ?", [spark.col("name")])?'
+do
+  cat >apps/bspark/invalid.blood <<EOF2
+namespace bspark
+@derive(spark.Row)
+priv struct Item { name: str, quantity: i64 }
+pub fn invalid_batch() fails { spark.Failure } {
+    let _ = $expression
+}
+EOF2
+  if blood check apps/bspark/invalid.blood >log 2>&1; then
+    echo "Unexpectedly accepted $expression" >&2
+    exit 1
+  fi
+  grep -q 'bspark.invalid_batch' log || { cat log; exit 1; }
+done

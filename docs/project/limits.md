@@ -19,8 +19,10 @@ This page lists the boundaries that matter when deciding whether to rely on it.
 | Local data | Literals and `LocalRelation` through `values`, `values_str` and `values_csv`. |
 | File reads | `Relation.Read.DataSource` through `read`, `read_csv`, `read_parquet` and `read_text`. Spark opens the path. |
 | Expressions | Typed `Expr` for `col`, `explode`, `split`, `.alias`, `.desc`, `.asc`, plus typed comparisons that build a `Predicate`. |
+| Batch | [Tables, positional union, distinct, inner and left joins on one key, integer arithmetic, null checks and path writes](/guide/queries#save-a-batch-and-preview-two-rows). |
+| Contracts | Positional parameters, schema analysis and checked BIGINT and STRING rows. |
 
-Not wired yet: joins, window functions, the write path, catalogs, streaming, ML, pipelines
+Still pending are window functions, catalog administration, streaming, ML, pipelines
 and extensions. `spark/schema/` carries their protocol definitions so the generated types
 are ready, but carrying the schema is not the same as supporting the operation. Use
 `spark.call` for unresolved function calls; Spark checks the name and arguments during
@@ -28,7 +30,7 @@ analysis.
 
 ## Result bounds
 
-`collect`, `collect_as` and `collect_batches` share the same limits:
+`collect`, `collect_as`, `collect_checked`, `collect_into` and `collect_batches` share the same limits:
 
 | Bound | Limit |
 | --- | --- |

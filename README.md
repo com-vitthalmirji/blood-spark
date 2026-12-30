@@ -187,7 +187,7 @@ Connect's real schema, and `pkg/arrow` for decoding the Arrow batches Spark send
 |---|---|
 | `spark/` | The `spark` library: `relation.blood`, generated protocol code under `src/generated/`, Spark Connect's `.proto` schema and colocated `*_tests.blood` tests |
 | `apps/bspark/` | The `bspark` command line over the `spark` library |
-| `examples/` | Standalone Blood programs: `first_query`, `payout`, `reading_files`, `word_count` |
+| `examples/` | Standalone Blood programs including [batch](examples/batch/main.blood), `first_query`, `job_counts`, `payout`, `reading_files` and `word_count` |
 | `fixtures/` | SQL, CSV and text inputs for the integration suite |
 | `tests/` | Integration harness assets: Scala and Python reference clients, the session helper and Maven poms |
 | `scripts/` | Focused checks: lint, unit tests on both engines, type-rejection probes and the live-server suite |

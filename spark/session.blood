@@ -1,0 +1,35 @@
+namespace spark
+
+// A changed session cannot safely receive even ReleaseSession, which carries
+// no observed server ID. Closing the local channel still consumes the client.
+priv fn ensure_active(c: Client) fails { Failure } {
+    if !c.active { fail Failure.Query("Spark session changed") }
+}
+
+priv fn observe(mut c: Client, session: str, server: str) fails { Failure } {
+    ensure_active(c)?
+    if session != c.session_id || (c.server_id is .Some(known) && known != server) {
+        c.active = false
+        fail Failure.Query("Spark session changed")
+    }
+    if server != "" && c.server_id is .None { c.server_id = .Some(server.clone()) }
+}
+
+priv fn request_failure(mut c: Client, status: grpc.Status, sensitive: bool) -> Failure {
+    if status.message.contains("INVALID_HANDLE.SESSION_CHANGED") {
+        c.active = false
+        return Failure.Query("Spark session changed")
+    }
+    if sensitive { return Failure.Query("Spark request failed") }
+    Failure.Query(status.message.clone())
+}
+
+// The client does not request chunking. Reject fragments before decoding IPC.
+priv fn check_offset(batch: spark.connect.ExecutePlanResponse_ArrowBatch, accepted: u64) fails { Failure } {
+    if batch.start_offset is .Some(offset) && offset != accepted.to_i64() {
+        fail Failure.Decode("unexpected Arrow batch offset")
+    }
+    if batch.chunk_index is .Some(_) || batch.num_chunks_in_batch is .Some(_) {
+        fail Failure.Decode("chunked Arrow replies are unsupported")
+    }
+}
