@@ -29,19 +29,7 @@ echo "$platform" > "$dest/PLATFORM"
 
 cp "$root/LICENSE" "$root/packaging/install.sh" "$dest/"
 blood_path=$(command -v blood)
-if [ -L "$blood_path" ]; then
-    link=$(readlink "$blood_path")
-    case "$link" in
-        /*) blood_path=$link ;;
-        *) blood_path=$(dirname "$blood_path")/$link ;;
-    esac
-fi
-blood_dir=${BLOOD_DIST:-$(cd "$(dirname "$blood_path")" && pwd -P)}
-for f in LICENSE THIRD-PARTY-NOTICES.md UNICODE-LICENSE.txt; do
-    if [ -f "$blood_dir/$f" ]; then
-        cp "$blood_dir/$f" "$dest/BLOOD-$f"
-    fi
-done
+sh "$root/packaging/copy-blood-notices.sh" "$blood_path" "$dest"
 
 chmod 755 "$dest/bspark" "$dest/install.sh"
 (cd "$dest" && checksum * > SHA256SUMS)

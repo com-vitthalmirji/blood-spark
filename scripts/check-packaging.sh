@@ -7,7 +7,10 @@ set -eu
 ROOT=$(CDPATH='' cd -- "$(dirname -- "$0")/.." && pwd -P)
 cd "$ROOT"
 
-sh -n packaging/install.sh packaging/pack.sh packaging/update-formula.sh
+# sh -n reads only its first operand, so check one file at a time.
+for f in packaging/*.sh; do
+    sh -n "$f"
+done
 ruby -c Formula/bspark.rb >/dev/null
 
 tmp=$(mktemp -d)
@@ -76,3 +79,23 @@ if PREFIX="$other" "$package/install.sh" >/dev/null 2>&1; then
     exit 1
 fi
 grep -q 'keep' "$other/bin/bspark"
+
+# Blood notices are found beside the binary, through a symlink or in BLOOD_DIST.
+notices="$tmp/notices"
+mkdir -p "$notices/toolchain" "$notices/bin" "$notices/override"
+printf 'toolchain\n' > "$notices/toolchain/LICENSE"
+printf 'override\n' > "$notices/override/UNICODE-LICENSE.txt"
+: > "$notices/toolchain/blood"
+ln -s "$notices/toolchain/blood" "$notices/bin/absolute"
+ln -s ../toolchain/blood "$notices/bin/relative"
+for blood in toolchain/blood bin/absolute bin/relative; do
+    rm -rf "$notices/out"
+    mkdir "$notices/out"
+    BLOOD_DIST='' sh packaging/copy-blood-notices.sh "$notices/$blood" "$notices/out"
+    grep -q toolchain "$notices/out/BLOOD-LICENSE"
+    test "$(ls "$notices/out")" = BLOOD-LICENSE
+done
+rm -rf "$notices/out"
+mkdir "$notices/out"
+BLOOD_DIST="$notices/override" sh packaging/copy-blood-notices.sh "$notices/toolchain/blood" "$notices/out"
+test "$(ls "$notices/out")" = BLOOD-UNICODE-LICENSE.txt
