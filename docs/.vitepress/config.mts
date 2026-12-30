@@ -1,6 +1,7 @@
 import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitepress'
+import { withMermaid } from 'vitepress-plugin-mermaid'
 
 const site = 'https://blood-spark.dev/'
 const preview = `${site}social-preview.png`
@@ -14,7 +15,7 @@ const bloodGrammar = {
   name: 'blood',
 }
 
-export default defineConfig({
+export default withMermaid(defineConfig({
   title: 'blood-spark',
   description: 'A pure Blood client for Apache Spark Connect: no subprocess, no other language in the path.',
   cleanUrls: true,
@@ -106,4 +107,4 @@ export default defineConfig({
       copyright: 'Built with ❤️ by <a href="https://vitthalmirji.com/" target="_blank" rel="noopener">Vitthal Mirji</a>',
     },
   },
-})
+}))
