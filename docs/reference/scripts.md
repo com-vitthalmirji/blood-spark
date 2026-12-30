@@ -43,8 +43,8 @@ with `BLOOD_TOOLCHAIN=local`. The `latest` path skips the committed checksums.
 sh scripts/lint.sh
 ```
 
-Runs `blood lint spark apps/bspark examples/word_count examples/reading_files
-examples/payout`. To suppress advice on generated protobuf types, `blood-lint.json` disables
+Lints the Spark library, the CLI and the checkout examples listed in `scripts/lint.sh`.
+To suppress advice on generated protobuf types, `blood-lint.json` disables
 `unmarked_copy` across the workspace. Other advice is informational. Warnings fail the check. No network access.
 
 ## `test.sh` {#test}
@@ -66,10 +66,12 @@ sh scripts/check-types.sh
 ```
 
 Works in a `mktemp -d` copy of `workspace.blood`, `package.lock`, `apps`, `examples` and
-`spark` so the checkout is never modified. For each invalid condition it writes a small
-`apps/bspark/invalid.blood`, runs `blood check`, and requires a `type_mismatch` naming
-`bspark.invalid_filter`. The script exits non-zero on the first condition that compiles
-or fails for the wrong reason. The temporary directory is removed on exit.
+`spark`. Each probe writes an invalid caller in `apps/bspark/invalid.blood` and runs
+`blood check`. The script checks the diagnostic for each case, including mixed
+operand types, missing network access and invalid decimal declarations.
+For example, comparing an instant with a local timestamp must produce
+`type_mismatch` in `bspark.invalid_time`. A failure about argument ownership
+would leave the type check untested. The temporary directory is removed on exit.
 
 ## `integration.sh` {#integration}
 
@@ -92,7 +94,10 @@ sh scripts/check.sh
 
 Runs `lint.sh`, `test.sh`, `check-types.sh`, `check-script-registry.sh`,
 `check-packaging.sh` and `integration.sh` in that order and stops at the first failure.
-CI splits the same checks across jobs on the pinned version.
+CI splits the same checks across jobs on the pinned version. Both engine
+jobs report unchanged inputs on a documentation-only change or a cache hit.
+Run `sh scripts/check.sh` locally to force a fresh run of the full suite.
+See [CI](../project/contributing#ci) for the cache rules.
 The daily compatibility job runs the full command against Blood's latest release.
 
 ## `check-packaging.sh` {#check-packaging}
