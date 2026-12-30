@@ -38,6 +38,11 @@ without a server, and failures stay concentrated in a small surface.
 | Path | What it owns |
 |---|---|
 | `spark/relation.blood` | The query builder, typed expressions and predicates, session handling, `ExecutePlan`, and Arrow result decoding |
+| `spark/transform.blood` | Table reads, joins, set operations and typed column transformations |
+| `spark/analysis.blood` | Positional SQL values and schema inspection |
+| `spark/rows.blood` | Derived columns and checked result contracts |
+| `spark/session.blood` | Session identity, error handling and batch offsets |
+| `spark/write.blood` | Write plans, save modes and outcome reporting |
 | `spark/effects_tests.blood` | Host-layer tests for local CSV errors and virtual-time dial failure |
 | `spark/relation_tests.blood` | Tests for validation, decoding, bounds, typed predicates and session helpers |
 | `spark/src/generated/` | Protobuf and gRPC types generated from `spark/schema/`. Generated, not hand-edited |
