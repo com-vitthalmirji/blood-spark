@@ -65,3 +65,86 @@
   border-radius: 9999px;
   font-weight: 500;
 }
+
+/* Sponsor band on the home page: one quiet, deliberate invitation. */
+.sponsor-band {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 1.5rem;
+  margin: 3rem 0 1rem;
+  padding: 1.5rem 1.75rem;
+  border: 1px solid var(--vp-c-divider);
+  border-left: 4px solid var(--vp-c-brand-1);
+  border-radius: 12px;
+  background: linear-gradient(135deg, var(--vp-c-bg-soft), var(--vp-c-bg-alt));
+}
+
+.sponsor-band__copy {
+  max-width: 40rem;
+}
+
+.sponsor-band__eyebrow {
+  margin: 0 0 0.35rem;
+  color: var(--vp-c-brand-1);
+  font-size: 0.78rem;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+
+.sponsor-band h2 {
+  margin: 0 0 0.5rem;
+  padding: 0;
+  border: 0;
+  font-size: 1.35rem;
+  line-height: 1.3;
+}
+
+.sponsor-band p:last-child {
+  margin: 0;
+  color: var(--vp-c-text-2);
+  line-height: 1.6;
+}
+
+.sponsor-band__actions {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.65rem;
+  flex-shrink: 0;
+}
+
+.sponsor-band__button {
+  display: inline-block;
+  padding: 0.55rem 1rem;
+  border-radius: 9999px;
+  background: var(--vp-c-brand-1);
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 600;
+  text-decoration: none;
+  transition: background-color 0.2s;
+}
+
+.sponsor-band__button:hover {
+  background: var(--vp-c-brand-2);
+}
+
+.sponsor-band__link {
+  color: var(--vp-c-text-2);
+  font-size: 0.85rem;
+  text-decoration: none;
+}
+
+.sponsor-band__link:hover {
+  color: var(--vp-c-brand-1);
+}
+
+@media (max-width: 640px) {
+  .sponsor-band {
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 1.25rem;
+  }
+}

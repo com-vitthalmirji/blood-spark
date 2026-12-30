@@ -22,7 +22,8 @@ subprocess in the path. `bspark` is its command line.
 [![Listed on blood.so](https://blood.so/badges/com-vitthalmirji--blood-spark.svg)](https://blood.so/project/com-vitthalmirji--blood-spark/?utm_source=github&utm_medium=badge)
 
 **[Getting started](https://blood-spark.dev/guide/getting-started) |
-[API reference](https://blood-spark.dev/api/)**
+[API reference](https://blood-spark.dev/api/) |
+[Sponsor](https://blood-spark.dev/sponsor)**
 
 </div>
 
@@ -161,8 +162,17 @@ blood map spark/relation.blood apps/bspark/main.blood --docs
 blood show --docs spark.Query.collect
 ```
 
-The [Guide](GUIDE.md) walks you through your first query, from the command
-line to a standalone Blood program.
+The [Guide](https://blood-spark.dev/guide/getting-started) walks you through your first
+query, from the command line to a standalone Blood program.
+
+## Sponsor blood-spark
+
+blood-spark is an independent, MIT-licensed project. Sponsorship funds real Spark Connect
+CI, Blood and Spark compatibility checks, documentation and the open work on the
+[roadmap](https://blood-spark.dev/project/roadmap).
+
+See [Sponsor blood-spark](https://blood-spark.dev/sponsor), or email
+hello@blood-spark.dev with the subject `Sponsoring blood-spark`.
 
 ## Run the checks
 

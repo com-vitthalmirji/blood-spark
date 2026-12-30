@@ -10,35 +10,36 @@ hero:
     light: /logo.svg
     dark: /logo-dark.svg
     alt: blood-spark
-  tagline: A pure-Blood client for Spark Connect, and the first written for the Blood language. Run SQL with bspark or build DataFrame queries with the spark library.
+  tagline: A pure-Blood Spark Connect client. Build typed Spark queries in Blood or run SQL with bspark, with no JVM gateway or subprocess in the path.
   actions:
     - theme: brand
       text: Get started
       link: /guide/getting-started
     - theme: alt
+      text: Sponsor
+      link: /sponsor
+    - theme: alt
       text: API reference
       link: /api/
-    - theme: alt
-      text: Source
-      link: https://github.com/com-vitthalmirji/blood-spark
 
 features:
-  - title: No JVM gateway, no subprocess to babysit
-    details: One binary, one client process. The spark library speaks Spark Connect directly over gRPC from Blood. Point bspark at a running Spark Connect server and run SQL.
+  - title: Direct from Blood
+    details: One client process, one gRPC connection. The spark library speaks Spark Connect itself; point bspark at a server and run SQL.
     link: /guide/getting-started
     linkText: Run your first query
-  - title: A query plan you build in Blood
-    details: Chain select, filter and limit without stitching SQL strings together. Each step builds the plan locally. Call collect or collect_batches to send it to Spark.
+  - title: Queries you build, not paste
+    details: Chain select, filter, limit and typed expressions locally. Send the plan to Spark only when you call collect or collect_batches.
     link: /guide/queries
     linkText: Build a query
-  - title: Use Spark results directly in Blood
-    details: Spark sends rows back as Apache Arrow batches. Read typed values in your Blood program or process the batches one column at a time. No terminal output to parse.
+  - title: Typed results and Arrow native
+    details: Decode Spark's Arrow batches into typed Blood values or keep the batches and read columns directly. No terminal output to parse.
     link: /guide/queries#keep-arrow-batches-or-read-cells
     linkText: Read rows and Arrow batches
 ---
 
-> [!WARNING]
-> Pre-alpha, written against Blood 0.0.26, with no compatibility promise until 1.0.0. See the [roadmap](/project/roadmap).
+::: warning Pre-alpha
+Written against Blood 0.0.26, with no compatibility promise before 1.0.0. See the [roadmap](/project/roadmap) for what is covered and what comes next.
+:::
 
 ## Try it in 5 minutes
 
@@ -69,7 +70,7 @@ Build the same two columns in Blood.
 
 ## Word count, the same server, three clients
 
-The same word count, against the same Spark Connect server, from Python, Scala and Blood:
+One query, one Spark Connect server, built in Blood, Python and Scala:
 
 ::: code-group
 
@@ -133,6 +134,17 @@ fox    2
 lazy   2
 ```
 
-[Run the full word count example](/guide/examples). The integration suite
-runs the Blood, Python and Scala programs against one server and compares
-every row.
+The integration suite runs all three programs against one server and compares every row.
+[Run the full word count example](/guide/examples).
+
+<div class="sponsor-band">
+  <div class="sponsor-band__copy">
+    <p class="sponsor-band__eyebrow">Sponsor the work</p>
+    <h2>Help make Spark Connect first-class in Blood.</h2>
+    <p>Sponsorship funds real-server CI, Blood and Spark compatibility tracking, documentation and the local engine research on the roadmap.</p>
+  </div>
+  <div class="sponsor-band__actions">
+    <a class="sponsor-band__button" href="mailto:hello@blood-spark.dev?subject=Sponsoring%20blood-spark">Become a sponsor</a>
+    <a class="sponsor-band__link" href="/sponsor">See what sponsorship supports</a>
+  </div>
+</div>

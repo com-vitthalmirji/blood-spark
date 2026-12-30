@@ -1,15 +1,21 @@
 ---
 title: Configuration
-description: What connect assumes about the Spark Connect server it reaches, and what isn't supported yet.
+description: What connect assumes about the Spark Connect server it reaches, and what is not supported yet.
 ---
 
 # Configuration
 
-`connect` assumes a plaintext connection to a local or cluster-internal Spark Connect
-server (not a public endpoint on the open internet), with a 30-second deadline on calls
-that don't set their own. Every example in this guide runs over that configuration, and
-`scripts/integration.sh` exercises it against a real server on every change.
+`connect` is deliberately narrow today. Every example in the guide runs with this
+configuration, and `scripts/integration.sh` exercises it against a real server.
 
-Not supported yet: a TLS-terminated endpoint, a different timeout, or message-size limits.
-Reaching a TLS-terminated Spark Connect server, or tuning these, isn't available through
-`connect` today.
+| Setting | Current behavior |
+| --- | --- |
+| Endpoint | Plaintext connection to a local or cluster-internal Spark Connect server. |
+| Deadline | 30 seconds on calls that do not set their own. |
+| TLS | Not exposed through `connect` yet. |
+| Timeout and message size | Not configurable through `connect` yet. |
+
+::: warning Keep Spark Connect private
+Do not point `connect` at a public endpoint without a protected transport in front of it.
+See [Limits](/project/limits#transport-and-security) for the security boundary.
+:::
