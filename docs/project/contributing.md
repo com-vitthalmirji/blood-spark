@@ -106,7 +106,9 @@ daily `latest` check does not use the committed checksums.
 - `docs.yml` builds the VitePress site and deploys it to GitHub Pages from `main`.
 - `auto-tag.yml` creates semantic version tags from Conventional Commits.
 - `release.yml` builds `bspark` packages and example binaries from source for a tag, then
-  updates the Homebrew formula with the package checksums.
+  pushes a `release/homebrew-<tag>` branch with the new formula checksums. Open the pull
+  request from the link in the run summary and merge it; Homebrew serves the previous
+  release until then.
 - Dependabot proposes grouped weekly updates for GitHub Actions and the docs npm
   dependencies.
 

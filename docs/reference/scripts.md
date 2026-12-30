@@ -18,7 +18,7 @@ CI checks this table even on documentation-only changes.
 <!-- generated-table:start -->
 | Script | What it does | Needs |
 |---|---|---|
-| `scripts/check-packaging.sh` | Checks packaging script syntax, installer behavior and Homebrew formula updates. | shell, tar, gzip, awk and Ruby. |
+| `scripts/check-packaging.sh` | Checks packaging script syntax, installer behavior and Homebrew formula publishing. | shell, git, tar, gzip, awk and Ruby. |
 | `scripts/check-script-registry.sh` | Checks script headers and the generated table against each other. | shell. |
 | `scripts/check-types.sh` | Checks that the typed expression API rejects mismatched operands at compile time. | Blood on PATH or in $HOME/.blood/bin. |
 | `scripts/check.sh` | Runs lint, both test engines, type checks, the script registry, packaging and the live Spark Connect suite. | Blood on PATH or in $HOME/.blood/bin, JDK 21, Maven and Python 3. |
@@ -104,7 +104,8 @@ sh scripts/check-packaging.sh
 Checks the packaging shell scripts and the Homebrew formula syntax. It updates a temporary
 formula twice from dummy archives to confirm that release checksums replace the previous
 ones, then runs the installer and remover against a fake package for this host and checks
-that an unrelated `bspark` is not overwritten.
+that an unrelated `bspark` is not overwritten. It also checks where Blood license notices
+are copied from, and publishes the formula to a local origin that refuses pushes to `main`.
 
 ## `check-script-registry.sh` {#check-script-registry}
 

@@ -189,17 +189,5 @@ jobs:
           allowUpdates: true
           updateOnlyUnreleased: false
 
-      - name: Update the Homebrew formula
-        env:
-          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
-        run: |
-          sh packaging/update-formula.sh "$RELEASE_TAG" dist
-          if git diff --quiet -- Formula/bspark.rb; then
-            exit 0
-          fi
-          git config user.name "github-actions[bot]"
-          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add Formula/bspark.rb
-          git commit -m "docs: update the Homebrew formula for $RELEASE_TAG [skip release]"
-          git pull --rebase origin main
-          git push origin HEAD:main
+      - name: Push the Homebrew formula branch
+        run: sh packaging/publish-formula.sh "$RELEASE_TAG" dist

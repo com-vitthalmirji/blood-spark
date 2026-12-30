@@ -1,6 +1,6 @@
 #!/bin/sh
-# Purpose: Checks packaging script syntax, installer behavior and Homebrew formula updates.
-# Needs: shell, tar, gzip, awk and Ruby.
+# Purpose: Checks packaging script syntax, installer behavior and Homebrew formula publishing.
+# Needs: shell, git, tar, gzip, awk and Ruby.
 # Run: sh scripts/check-packaging.sh
 set -eu
 
@@ -99,3 +99,41 @@ rm -rf "$notices/out"
 mkdir "$notices/out"
 BLOOD_DIST="$notices/override" sh packaging/copy-blood-notices.sh "$notices/toolchain/blood" "$notices/out"
 test "$(ls "$notices/out")" = BLOOD-UNICODE-LICENSE.txt
+
+# Publishing must leave main alone and put the formula on a release branch.
+export GIT_CONFIG_GLOBAL=/dev/null GIT_CONFIG_NOSYSTEM=1
+repo="$tmp/publish/work"
+origin="$tmp/publish/origin.git"
+git init -q --bare "$origin"
+printf '#!/bin/sh\nwhile read -r _ _ ref; do [ "$ref" != refs/heads/main ] || exit 1; done\n' > "$tmp/publish/pre-receive"
+git init -q "$repo"
+git -C "$repo" symbolic-ref HEAD refs/heads/main
+mkdir "$repo/packaging" "$repo/Formula" "$repo/dist"
+cp packaging/publish-formula.sh packaging/update-formula.sh "$repo/packaging/"
+cp Formula/bspark.rb "$repo/Formula/"
+git -C "$repo" add packaging Formula
+git -C "$repo" -c user.name=test -c user.email=test@example.invalid commit -qm base
+git -C "$repo" remote add origin "$origin"
+git -C "$repo" push -q origin main
+cp "$tmp/publish/pre-receive" "$origin/hooks/pre-receive"
+chmod 755 "$origin/hooks/pre-receive"
+base=$(git -C "$origin" rev-parse refs/heads/main)
+printf 'mac' > "$repo/dist/bspark-macos-arm64.tar.gz"
+printf 'linux' > "$repo/dist/bspark-linux-x86_64.tar.gz"
+
+publish() {
+    git -C "$repo" reset -q --hard "$base"
+    GITHUB_STEP_SUMMARY="$tmp/publish/summary" sh "$repo/packaging/publish-formula.sh" v0.3.0 "$repo/dist" >/dev/null 2>&1
+}
+publish
+publish # a rerun of the same release replaces the branch
+test "$(git -C "$origin" rev-parse refs/heads/main)" = "$base"
+test "$(git -C "$origin" rev-parse refs/heads/release/homebrew-v0.3.0^)" = "$base"
+git -C "$origin" show release/homebrew-v0.3.0:Formula/bspark.rb | grep -q 'version "0.3.0"'
+grep -q 'compare/main...release/homebrew-v0.3.0' "$tmp/publish/summary"
+
+# Nothing is pushed when main already carries the release.
+base=$(git -C "$repo" rev-parse HEAD)
+git -C "$origin" update-ref -d refs/heads/release/homebrew-v0.3.0
+publish
+test -z "$(git -C "$origin" for-each-ref refs/heads/release)"
