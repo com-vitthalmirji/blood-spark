@@ -48,15 +48,14 @@ pub fn query(move sql: str) -> Query fails { Failure } {
     bound(move sql, [])?
 }
 
-/// Infers one column's Arrow type and Spark DDL type name from the first non-`Null` `Cell`
-/// in `cells` - the same four `Cell` variants `decode_cell` already decodes, so encode and
-/// decode never need separately maintained type lists. Fails when every cell is `Null`
-/// (nothing to infer from) since Arrow has no "unknown" scalar type to fall back to.
+/// Infer the local Arrow and Spark types from the first non-null value.
+/// All-null input has no inferred type. Decimal values are read-only.
 priv fn column_schema(cells: Vec<Cell>) -> (arrow.DataType, str) fails { Failure } {
     for cell in cells {
         match cell {
             .I64(_) => return (.Int64, "bigint"),
             .F64(_) => return (.Float64, "double"),
+            .Decimal(_) => fail Failure.Input("local DECIMAL input is unsupported"),
             .Bool(_) => return (.Boolean, "boolean"),
             .Str(_) => return (.Utf8, "string"),
             .Null => continue,
@@ -130,8 +129,7 @@ priv fn build_column(cells: Vec<Cell>) -> (arrow.Array, arrow.DataType, str) fai
 ///
 /// Each column's Arrow type is inferred from its own `Cell` values (`column_schema`), so a
 /// `str` column and an `i64` column in the same call each get their own builder and schema
-/// field - the same `Cell` variants `decode_cell` already decodes on the way back, not a
-/// second type list to keep in sync by hand.
+/// field. Decimal cells are supported only in results.
 ///
 /// Column-major (`Vec<(str, Vec<Cell>)>`), not row-major (`Vec<Vec<Cell>>` plus a separate
 /// `Vec<str>` of names): row-major would need every row to carry the same length and column

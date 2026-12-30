@@ -1,0 +1,47 @@
+namespace spark
+
+test "signed Decimal128 crosses the 96-bit and scale 28 boundaries exactly" {
+    let edge = decimal_value(18446744073709551615u64, 4294967295i64, 29, 28)?
+    assert edge.to_str() == "7.9228162514264337593543950335"
+    let wide = decimal_value(0, 4294967296i64, 29, 29)?
+    assert wide.to_str() == "0.79228162514264337593543950336"
+    let negative = decimal_value(0, -4294967296i64, 29, 29)?
+    assert negative.to_str() == "-0.79228162514264337593543950336"
+    assert decimal_value(18446744073709551615u64, -1, 38, 38)?.to_str() == "-0.00000000000000000000000000000000000001"
+    assert decimal_value(0, 0, 3, 3)?.to_str() == "0.000"
+    assert decimal_value(1200, 0, 4, 2)?.to_str() == "12.00"
+}
+
+test "invalid decimal declarations and oversized values fail closed" {
+    for spec in [(0u8, 0i8), (39u8, 1i8), (3u8, -1i8), (3u8, 4i8), (2u8, 0i8)] {
+        let rejected = try {
+            let _ = decimal_value(100, 0, spec.0, spec.1)?
+            false
+        } catch { Failure.Decode(_) => true, _ => ? }
+        assert rejected
+    }
+    let schema = arrow.Schema.new([arrow.Field.new("amount", .Decimal128 { precision: 3, scale: -1 }, true)])
+    let empty = arrow.RecordBatch.new_empty(schema)?
+    let rejected = try {
+        let _ = decode_batches([empty])?
+        false
+    } catch { Failure.Decode(_) => true, _ => ? }
+    assert rejected
+}
+
+test "manual decimal contracts reject invalid metadata before projection" {
+    let source = table("prices")
+    for kind in [
+        RowType.Decimal { precision: 0, scale: 0 },
+        RowType.Decimal { precision: 39, scale: 2 },
+        RowType.Decimal { precision: 2, scale: 3 },
+    ] {
+        let rejected = try {
+            let _ = project_fields(source.clone(), [RowField { name: "amount", kind: kind.clone() }])?
+            false
+        } catch { Failure.Input(_) => true, _ => ? }
+        assert rejected
+    }
+    let valid = RowField { name: "amount", kind: .Decimal { precision: 38, scale: 38 } }
+    let _ = project_fields(source, [valid])?
+}

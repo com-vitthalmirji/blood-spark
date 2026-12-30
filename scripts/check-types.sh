@@ -86,3 +86,17 @@ if blood check apps/bspark/invalid.blood >log 2>&1; then
   exit 1
 fi
 grep -q 'duplicate_definition.*bspark.Item.columns' log || { cat log; exit 1; }
+
+# A decimal contract needs exact metadata before any session can open.
+for fields in 'amount: spark.Decimal' '@spark.Row(precision: 39, scale: 2) amount: spark.Decimal' '@spark.Row(precision: 2, scale: 3) amount: Option<spark.Decimal>'; do
+  cat >apps/bspark/invalid.blood <<EOF2
+namespace bspark
+@derive(spark.Row)
+priv struct Price { $fields }
+EOF2
+  if blood check apps/bspark/invalid.blood >log 2>&1; then
+    echo "Unexpectedly accepted $fields" >&2
+    exit 1
+  fi
+  grep -q 'derive_attr.*amount: declare precision' log || { cat log; exit 1; }
+done

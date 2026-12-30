@@ -1,0 +1,48 @@
+namespace spark
+
+/// Exact Spark DECIMAL. The value is unscaled times ten to the negative scale.
+pub struct Decimal {
+    pub unscaled: std.bigint.BigInt,
+    pub precision: u8,
+    pub scale: u8,
+}
+
+/// Fixed-point text retaining every fractional digit, including trailing zeros.
+pub fn Decimal.to_str(value: Decimal) -> str from {} {
+    let n = value.scale.to_u64()
+    if n == 0 { return value.unscaled.to_str() }
+    let sign = if value.unscaled.is_neg() { "-" } else { "" }
+    let digits = value.unscaled.abs().to_str()
+    if digits.len() <= n {
+        return sign.concat("0.").concat(std.text.repeat("0", n - digits.len())).concat(digits)
+    }
+    let at = digits.len() - n
+    // BigInt produces ASCII digits, so every byte boundary is a character boundary.
+    sign.concat(std.text.from_utf8_lossy(digits[..at])).concat(".").concat(std.text.from_utf8_lossy(digits[at..]))
+}
+
+priv fn valid_decimal(precision: u8, scale: u8) -> bool from {} {
+    precision >= 1 && precision <= 38 && scale <= precision
+}
+
+priv fn check_decimal_schema(schema: arrow.Schema) from {} fails { Failure } {
+    for field in schema.fields {
+        if field.data_type is .Decimal128 { precision, scale } {
+            if scale < 0 || !valid_decimal(precision, scale.to_u8()) {
+                fail Failure.Decode("unsupported DECIMAL precision or scale")
+            }
+        }
+    }
+}
+
+priv fn decimal_value(lo: u64, hi: i64, precision: u8, scale: i8) -> Decimal from {} fails { Failure } {
+    if scale < 0 || !valid_decimal(precision, scale.to_u8()) {
+        fail Failure.Decode("unsupported DECIMAL precision or scale")
+    }
+    // Sign extension belongs to the high word only. Keep all 64 low bits.
+    let unscaled = std.bigint.BigInt.from_i64(hi).shl(64).add(std.bigint.BigInt.from_u64(lo))
+    if unscaled.abs().to_str().len() > precision.to_u64() {
+        fail Failure.Decode("DECIMAL exceeds declared precision")
+    }
+    Decimal { unscaled, precision, scale: scale.to_u8() }
+}

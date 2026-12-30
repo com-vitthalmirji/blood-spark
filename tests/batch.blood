@@ -23,6 +23,45 @@ priv struct Reading { active: bool, score: f64 }
 @derive(spark.Row)
 priv struct Sample { active: Option<bool>, score: Option<f64> }
 
+@derive(spark.Row)
+priv struct Price {
+    @spark.Row(precision: 20, scale: 2)
+    amount: spark.Decimal,
+}
+
+@derive(spark.Row)
+priv struct OptionalPrice {
+    @spark.Row(precision: 20, scale: 2)
+    amount: Option<spark.Decimal>,
+}
+
+priv fn verify_prices(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let prices = spark.query("SELECT CAST(-123.45BD AS DECIMAL(20,2)) AS amount")?
+        .filter_expr(Price.columns().amount.is_not_null()).collect_into<Price>(mut c)?
+    if prices.len() != 1 || prices[0].amount.unscaled.to_str() != "-12345" ||
+        prices[0].amount.precision != 20 || prices[0].amount.scale != 2 {
+        fail spark.Failure.Decode("unexpected decimal metadata or coefficient")
+    }
+    let samples = spark.query("SELECT id, CAST(v AS DECIMAL(20,2)) AS amount FROM VALUES (1,'0.10'),(2,NULL) AS t(id,v)")?
+        .order_by([spark.col("id")]).collect_projected<OptionalPrice>(mut c)?
+    if samples.len() != 2 || !(samples[1].amount is .None) { fail spark.Failure.Decode("expected null decimal") }
+    if samples[0].amount is .Some(value) && value.to_str() == "0.10" {} else {
+        fail spark.Failure.Decode("expected a fractional decimal")
+    }
+    for sql in [
+        "SELECT CAST(1 AS DECIMAL(20,3)) AS amount WHERE false",
+        "SELECT CAST(1 AS DECIMAL(19,2)) AS amount WHERE false",
+        "SELECT CAST(NULL AS DECIMAL(20,2)) AS amount",
+    ] {
+        let rejected = try {
+            let _ = spark.query(sql.clone())?.collect_into<Price>(mut c)?
+            false
+        } catch { spark.Failure.Decode(_) => true, _ => ? }
+        if !rejected { fail spark.Failure.Decode("accepted incompatible decimal schema") }
+    }
+}
+
 priv fn verify_readings(mut c: spark.Client)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
     let source = "SELECT * FROM VALUES (1, 0D, false), (2, NULL, NULL), (3, 1.5D, true) AS t(id, score, active)"
@@ -91,6 +130,7 @@ priv fn verify(mut c: spark.Client)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
     verify_projection(mut c)?
     verify_readings(mut c)?
+    verify_prices(mut c)?
     let q = spark.bound("SELECT ? AS name, ? AS id", [.Text("O'Brien"), .Long(2147483648i64)])?
     let fields = q.schema(mut c)?
     if fields.len() != 2 || fields[0].name != "name" || !(fields[0].data_type is .Text) ||
