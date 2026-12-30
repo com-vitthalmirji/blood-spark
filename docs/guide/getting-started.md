@@ -1,19 +1,18 @@
 ---
-title: Getting started
-description: Run Spark SQL with bspark and build the same query in a standalone Blood program.
+title: Try it in 5 minutes
+description: Start Spark Connect, run SQL with bspark and build the same query in Blood.
 ---
 
-# Your first Spark query
+# Try it in 5 minutes
 
-This five-minute guide runs a real Spark Connect query with `bspark`, then builds the same
-query in a standalone Blood program. Spark generates all the data. If you already have a
-running server, keep it open and [start writing Blood](#first-query).
+Go from a clean checkout to a real Spark Connect query, then build the same query in a
+standalone Blood program. Spark generates all the data. You need Docker, Git, curl and a
+working C toolchain. The first run downloads Spark and the Blood packages.
 
-## 1. Start a local server
+## 1. Start Spark
 
-Use macOS on Apple silicon or Linux on x86-64 or ARM64. You'll need Git,
-curl, a C toolchain and a running Docker engine. Keep one terminal open
-throughout. The first run downloads Spark and the Blood packages.
+Use macOS on Apple silicon or Linux on x86-64 or ARM64. Keep one terminal open through
+the walkthrough.
 
 ```sh
 docker run -d --rm --name bspark-demo -p 127.0.0.1:15002:15002 \
@@ -21,14 +20,14 @@ docker run -d --rm --name bspark-demo -p 127.0.0.1:15002:15002 \
   /opt/spark/sbin/start-connect-server.sh
 ```
 
-A container ID means Docker started the process. Run `docker logs bspark-demo`
-and look for **Spark Connect server started** before sending a query.
+A container ID means Docker started the process. Run `docker logs bspark-demo` and look
+for **Spark Connect server started** before sending a query.
 
 ::: tip Already running Spark Connect?
-Skip Docker if your server listens on `127.0.0.1:15002`. For another trusted
-endpoint, put `--host HOST --port PORT` before the CLI subcommand. The
-starter program below takes its host and port in `spark.with_client`.
-See [configuration](./configuration) for connection limits.
+Skip Docker if your server listens on `127.0.0.1:15002`. For another trusted endpoint,
+put `--host HOST --port PORT` before the CLI subcommand. The starter program below takes
+its host and port in `spark.with_client`. See [configuration](./configuration) for
+connection limits.
 :::
 
 ## 2. Build bspark
@@ -41,8 +40,8 @@ sh install-blood.sh --version 0.0.26
 export PATH="$HOME/.blood/bin:$PATH"
 ```
 
-Build the CLI in a fresh checkout. If you have the repository already,
-start at `blood pkg fetch` from its root.
+Build the CLI in a fresh checkout. If you already have the repository, start at
+`blood pkg fetch` from its root.
 
 ```sh
 git clone --depth 1 https://github.com/com-vitthalmirji/blood-spark.git
@@ -70,14 +69,13 @@ Use `sql` to see several rows and columns.
 2   20
 ```
 
-The first column is the ID from `range(3)`. The second is the expression
-`id * 10`, named `v`. The CLI separates columns with tabs.
+The first column is the ID from `range(3)`. The second is the expression `id * 10`, named
+`v`. The CLI separates columns with tabs.
 
 ## 4. Run the same query in Blood {#first-query}
 
-From the root of the checkout, copy the two starter files into a new
-directory beside the repository. This gives your program its own package
-and lock file.
+From the root of the checkout, copy the two starter files into a new directory beside the
+repository. This gives your program its own package and lock file.
 
 ```sh
 mkdir ../first_query &&
@@ -93,25 +91,24 @@ Here is the complete `main.blood` you just ran.
 
 <<< @/../examples/first_query/main.blood{blood}
 
-`with_client` opens a session and attempts to close it even on failure.
-`select` defines the columns and `order_by` sorts the rows by ID.
-`collect` sends the plan to Spark and decodes the Arrow result. The loop
-checks that both cells are 64-bit integers before printing them.
+`with_client` opens a session and attempts to close it even on failure. `select` defines
+the columns and `order_by` sorts the rows by ID. `collect` sends the plan to Spark and
+decodes the Arrow result. The loop checks that both cells are 64-bit integers before
+printing them.
 
 ::: details How the starter gets its dependencies
-The manifest pins the Spark library to the v0.1.0 source tag. It lists
-the capabilities required by the client and its dependencies, including
-the network access needed for Spark Connect. Review them before using
-the starter in another project. Keep the generated `package.lock` with
-your program to reuse the resolved versions.
+The manifest pins the Spark library to the v0.1.0 source tag. It lists the capabilities
+required by the client and its dependencies, including the network access needed for Spark
+Connect. Review them before using the starter in another project. Keep the generated
+`package.lock` with your program to reuse the resolved versions.
 
 <<< @/../examples/first_query/package.blood{blood}
 :::
 
 ## 5. Keep only the even IDs
 
-In your copy of `main.blood`, add this line between `spark.query(...)?`
-and `.select(...)`.
+In your copy of `main.blood`, add this line between `spark.query(...)?` and
+`.select(...)`.
 
 ```blood
 .filter("id % 2 = 0")
@@ -136,8 +133,9 @@ Run `blood run` again. Spark filters the rows before returning them.
 
 ## Finish or keep exploring
 
-Stop the demo with `docker stop bspark-demo` when you finish. The container
-is removed and your files remain. Run step 1 again to restart it.
+Stop the demo with `docker stop bspark-demo` when you finish. The container is removed and
+your files remain. Run step 1 again to restart it.
 
-Return to the checkout with `cd ../blood-spark`. Try [grouping rows](./queries#grouping-aggregating-and-ordering),
+Return to the checkout with `cd ../blood-spark`. Try
+[grouping rows](./queries#grouping-aggregating-and-ordering),
 [reading files](./examples) or [reusing a session](./sessions).
