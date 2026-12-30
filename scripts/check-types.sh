@@ -58,3 +58,16 @@ EOF2
   fi
   grep -q 'bspark.invalid_batch' log || { cat log; exit 1; }
 done
+
+cat >apps/bspark/invalid.blood <<'EOF2'
+namespace bspark
+pub fn missing_network(mut client: spark.Client) -> Vec<Vec<spark.Cell>>
+    needs { std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    spark.table("items").collect(mut client)?
+}
+EOF2
+if blood check apps/bspark/invalid.blood >log 2>&1; then
+  echo "Collection unexpectedly compiled without Net" >&2
+  exit 1
+fi
+grep -q 'service_wiring.*std.sys.Net.*bspark.missing_network' log || { cat log; exit 1; }

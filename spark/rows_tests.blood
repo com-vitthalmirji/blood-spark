@@ -13,3 +13,18 @@ test "a later schema change fails before the first decoder runs" {
     } catch { Failure.Decode(msg) => msg == "wrong type for id", _ => ? }
     assert rejected
 }
+
+test "cell decoding preserves row order and nulls across empty batches without a session" {
+    let (a, kind, _) = build_column([.I64(4), .Null])?
+    let (b, _, _) = build_column([.I64(9)])?
+    let schema = arrow.Schema.new([arrow.Field.new("id", kind, true)])
+    let rows = decode_batches([
+        arrow.RecordBatch.new(schema.clone(), [a])?,
+        arrow.RecordBatch.new_empty(schema.clone())?,
+        arrow.RecordBatch.new(schema, [b])?,
+    ])?
+    assert rows.len() == 3
+    assert rows[0][0] is .I64(4)
+    assert rows[1][0] is .Null
+    assert rows[2][0] is .I64(9)
+}
