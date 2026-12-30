@@ -20,7 +20,7 @@ priv fn report_line(row: Vec<spark.Cell>) -> str fails { spark.Failure } {
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, http.DnsLookup } {
+    provide { std.sys.Host, http.DnsLookup, tls.Unaudited } {
         try {
             let status = std.sys.Env.arg(0) ?? "failed"
             let path = std.sys.Env.arg(1) ?? "fixtures/jobs.csv"

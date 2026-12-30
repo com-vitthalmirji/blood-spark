@@ -139,14 +139,43 @@ pub fn MlParams.decode(data: [u8], opts: proto.Options) -> MlParams fails { prot
 }
 
 pub fn MlParams.merge_reader(move msg: MlParams, mut r: proto.Reader, data: [u8]) -> MlParams fails { proto.Error } {
-    let out: MlParams = msg
+    let _m = MlParams.Merger.new(move msg)
+    _m = MlParams.Merger.merge_reader(move _m, mut r, data)?
+    MlParams.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct MlParams.Merger {
+    priv value: MlParams,
+    priv m_1: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn MlParams.Merger.new(move msg: MlParams) -> MlParams.Merger {
+    MlParams.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+pub fn MlParams.Merger.finish(move merger: MlParams.Merger) -> MlParams {
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+pub fn MlParams.Merger.merge_reader(
+    move merger: MlParams.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> MlParams.Merger fails { proto.Error } {
+    let out: MlParams = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
                 let entry = MlParams_ParamsEntry {}
                 let incoming = MlParams_ParamsEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_MlParams_ParamsEntry(out.params, incoming.key)
+                let idx: std.Option<u64> = find_index_MlParams_ParamsEntry(
+                    out.params, mut merger.m_1, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let MlParams_ParamsEntry { key: _, value, unknown } = move incoming
@@ -167,14 +196,41 @@ pub fn MlParams.merge_reader(move msg: MlParams, mut r: proto.Reader, data: [u8]
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
-priv fn find_index_MlParams_ParamsEntry(items: std.Vec<MlParams_ParamsEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_MlParams_ParamsEntry(
+    items: std.Vec<MlParams_ParamsEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
 @derive(std.Eq, std.Show, std.Default)

@@ -667,7 +667,7 @@ priv fn should_retry_connect(status: grpc.Status) -> bool {
 }
 
 priv fn open_channel_once(host: str, port: u16) -> Result<grpc.Channel, grpc.Status>
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup } {
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup, tls.Tls } {
     try {
         let cfg = grpc.ChannelConfig.cleartext(host, port)?.with_private_ips().with_default_timeout_ms(30_000)
         .Ok(grpc.Channel.open(move cfg)?)
@@ -687,7 +687,7 @@ priv fn new_ids() -> (str, std.Uuid) needs { std.sys.Random, std.sys.Clock } fai
 /// Transient dial failures (the server not listening yet) are retried with backoff and
 /// jitter inside this call - see [[should_retry_connect]] - rather than left to every caller.
 pub fn connect(host: str, port: u16) -> Client
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup, tls.Tls }
     fails { Failure } {
     let (session_id, next_operation) = new_ids()?
     let sched = try {
@@ -720,7 +720,7 @@ pub fn connect(host: str, port: u16) -> Client
 
 /// Release the session server-side, then close the channel. A release failure is
 /// reported, but the channel still closes either way, so the connection never leaks.
-pub fn Client.close(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
+pub fn Client.close(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { Failure } {
     let Client { client, session_id, .. } = c
     let request = spark.connect.ReleaseSessionRequest {
         session_id: session_id,
@@ -743,7 +743,7 @@ pub fn Client.close(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.C
 }
 
 /// Best-effort release for callers that explicitly accept losing a cleanup error.
-pub fn Client.close_quiet(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn Client.close_quiet(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     let _ = try Client.close(move c)
 }
 
@@ -752,7 +752,7 @@ pub fn Client.close_quiet(move c: Client) needs { std.sys.Net, std.sys.Poll, std
 /// but never masks an earlier query or decoder error. No request is replayed.
 @inline
 pub fn with_client<T>(host: str, port: u16, body: (mut Client) -> T from { body } fails E) -> T
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup, tls.Tls }
     fails { Failure, E } {
     let c: Client = connect(host, port)?
     defer Client.close(move c)?
@@ -786,7 +786,7 @@ priv fn decode_cell(column: arrow.Array, i: u64) -> Cell fails { Failure } {
 /// Run the composed query in one session and return a bounded typed grid, column-ordered
 /// as selected. At most 100 rows; any excess fails the whole call. No partial results.
 pub fn Query.collect(move q: Query, mut client: Client) -> Vec<Vec<Cell>>
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls }
     fails { Failure } {
     let batches = q.collect_batches(mut client)?
     let rows: Vec<Vec<Cell>> = Vec.new()
@@ -805,7 +805,7 @@ pub fn Query.collect(move q: Query, mut client: Client) -> Vec<Vec<Cell>>
 /// no partial vector is returned. Keep side effects outside the decoder because
 /// an error in a later row cannot undo them. Empty results skip the decoder.
 pub fn Query.collect_as<T>(move q: Query, mut client: Client, decode: Vec<Cell> -> T fails E) -> Vec<T>
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls }
     fails { Failure, E } {
     let rows = q.collect(mut client)?
     decode_rows<T>(rows, decode)?
@@ -826,7 +826,7 @@ priv fn remaining_bytes(remaining: u64, size: u64) -> u64 fails { Failure } {
 
 // Release all retained replies even when the caller abandons a partial result.
 priv fn release_operation(mut c: Client, move id: str)
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { Failure } {
     let request = spark.connect.ReleaseExecuteRequest {
         session_id: c.session_id.clone(),
         user_context: .Some(spark.connect.UserContext { user_id: "blood-spark" }),
@@ -841,7 +841,7 @@ priv fn release_operation(mut c: Client, move id: str)
 /// Return owned Arrow batches in response order, including their column schemas.
 /// The whole call fails above 100 rows or 1 MiB of cumulative IPC payloads.
 pub fn Query.collect_batches(move q: Query, mut client: Client) -> Vec<arrow.RecordBatch>
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls }
     fails { Failure } {
     // One extra row distinguishes a complete answer from an oversized one.
     let Query { relation } = q.limit(101u32)
@@ -910,7 +910,7 @@ pub fn Query.collect_batches(move q: Query, mut client: Client) -> Vec<arrow.Rec
 
 /// Read one setting in a fresh session. Use Client.config_get to reuse an open one.
 pub fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigResponse
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup, tls.Tls }
     fails { Failure } {
     with_client<spark.connect.ConfigResponse>(host, port) { c =>
         c.config_get(key)?
@@ -919,7 +919,7 @@ pub fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigRespons
 
 /// Read a setting without opening or closing a connection.
 pub fn Client.config_get(mut c: Client, key: str) -> spark.connect.ConfigResponse
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { Failure } {
     let keys: Vec<str> = Vec.new()
     keys.push(key.clone())
     let request = spark.connect.ConfigRequest {
@@ -946,14 +946,14 @@ pub fn Client.config_get(mut c: Client, key: str) -> spark.connect.ConfigRespons
 /// Run one trusted SELECT expected to return exactly one row and one integer or
 /// null column.
 pub fn scalar(move sql: str, mut c: Client) -> Option<i64>
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls }
     fails { Failure } {
     query(sql)?.scalar(mut c)?
 }
 
 /// Execute a composed plan and require exactly one integer or null cell.
 pub fn Query.scalar(move q: Query, mut c: Client) -> Option<i64>
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock }
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls }
     fails { Failure } {
     let rows = q.collect(mut c)?
     if rows.len() != 1u64 || rows[0].len() != 1u64 {

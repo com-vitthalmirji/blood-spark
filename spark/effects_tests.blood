@@ -14,7 +14,7 @@ test "local CSV preserves the filename and record line on a width error" {
 
 @tag("native")
 test "dial failure advances virtual time and leaves no open socket" {
-    provide { std.sim.SimTapeStore, std.sim.SimClockStore, std.sim.SimNetStore, std.sim.NetEnv, std.sys.Random.Fixed, http.LiteralLookup } {
+    provide { std.sim.SimTapeStore, std.sim.SimClockStore, std.sim.SimNetStore, std.sim.NetEnv, std.sys.Random.Fixed, http.LiteralLookup, tls.Unaudited } {
         std.sim.Env.seed(1)
         let before = std.sim.Env.now_ns()
         let refused = try {
