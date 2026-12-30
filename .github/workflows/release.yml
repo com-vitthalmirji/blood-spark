@@ -112,10 +112,10 @@ jobs:
           ref: refs/tags/${{ needs.prepare.outputs.tag }}
       - uses: ./.github/actions/setup-blood
       - run: blood pkg fetch
-      - name: Build binaries
+      - name: Build binaries and package bspark
         run: |
           mkdir -p dist
-          blood build bspark.main -o "dist/bspark-${{ matrix.host }}"
+          sh packaging/pack.sh dist
           blood build word_count.main -o "dist/word_count-${{ matrix.host }}"
           blood build reading_files.main -o "dist/reading_files-${{ matrix.host }}"
       - uses: actions/upload-artifact@v7
@@ -133,6 +133,9 @@ jobs:
     env:
       RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
     steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
       - uses: actions/download-artifact@v8
         with:
           pattern: dist-*
@@ -152,22 +155,51 @@ jobs:
           body: |
             ## blood-spark ${{ env.RELEASE_TAG }}
 
-            Pre-built binaries for macOS (arm64) and Linux (x86_64), built from source on
-            the Blood version pinned in workspace.blood.
+            Pre-built packages for macOS (Apple silicon) and Linux (x86_64), built from
+            source on the Blood version pinned in workspace.blood.
+
+            Homebrew:
 
             ```sh
-            host=$(uname -sm | tr ' ' '-' | tr '[:upper:]' '[:lower:]' | sed 's/darwin/macos/;s/x86_64\|amd64/x86_64/')
-            curl -fsSL "https://github.com/${{ github.repository }}/releases/download/${{ env.RELEASE_TAG }}/bspark-$host" -o bspark
-            chmod +x bspark
-            ./bspark scalar "SELECT sum(id) FROM range(10)"
+            brew tap com-vitthalmirji/blood-spark https://github.com/com-vitthalmirji/blood-spark.git
+            brew install com-vitthalmirji/blood-spark/bspark
+            bspark scalar "SELECT sum(id) FROM range(10)"
             ```
 
-            See the [Guide](https://blood-spark.dev/) and
-            [roadmap](https://blood-spark.dev/project/roadmap) for
-            what's covered and what's next. Pre-alpha: no compatibility promise until 1.0.0.
+            Linux without Homebrew:
+
+            ```sh
+            base=https://github.com/${{ github.repository }}/releases/download/${{ env.RELEASE_TAG }}
+            file=bspark-linux-x86_64.tar.gz
+            curl -fLO "$base/$file"
+            curl -fLO "$base/$file.sha256"
+            sha256sum -c "$file.sha256" &&
+              tar -xzf "$file" &&
+              ./bspark-linux-x86_64/install.sh
+            export PATH="$HOME/.local/bin:$PATH"
+            ```
+
+            See the [Installation guide](https://blood-spark.dev/guide/installation) and
+            [roadmap](https://blood-spark.dev/project/roadmap) for what's covered and
+            what's next. Pre-alpha: no compatibility promise until 1.0.0.
           artifacts: "dist/*"
           draft: false
           prerelease: false
           makeLatest: true
           allowUpdates: true
           updateOnlyUnreleased: false
+
+      - name: Update the Homebrew formula
+        env:
+          RELEASE_TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          sh packaging/update-formula.sh "$RELEASE_TAG" dist
+          if git diff --quiet -- Formula/bspark.rb; then
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Formula/bspark.rb
+          git commit -m "docs: update the Homebrew formula for $RELEASE_TAG [skip release]"
+          git pull --rebase origin main
+          git push origin HEAD:main
