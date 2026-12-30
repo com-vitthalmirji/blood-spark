@@ -96,10 +96,13 @@ daily `latest` check does not use the committed checksums.
 
 - `ci.yml` checks the script registry and packaging on every run. For code changes it
   runs lint, both test engines, type checks and the live-server suite on the pinned
-  version. Changes limited to `docs/`, Markdown or `.gitignore` skip those jobs. Changes
-  under `tests/` count because the live suite uses the fixtures and reference clients.
-  A PR can reuse its own passing result when tracked inputs outside those exclusions are
-  unchanged.
+  version. Changes under `tests/` count because the live suite uses the fixtures
+  and reference clients.
+- Changes limited to `docs/`, Markdown or `.gitignore` skip the expensive steps.
+  A PR can also reuse its own passing result for identical code inputs. Both
+  required test names still appear. Open either job to see whether it ran
+  Blood or reported unchanged inputs. Only a successful live run can save
+  a new cache marker.
 - PRs changing setup actions or `workspace.blood` also check the installation on Windows.
 - `blood-compat.yml` runs the same checks against Blood's latest release daily and flags
   a break in one tracking issue without blocking merges.

@@ -85,20 +85,27 @@ jobs:
   lint-and-test:
     name: Lint and test (${{ matrix.engine }})
     needs: changes
-    if: needs.changes.outputs.run_checks == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 15
     strategy:
       matrix:
         engine: [native, vm]
+    # Expand the matrix even on a cache hit so both required names exist.
     steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-      - uses: ./.github/actions/setup-blood
-      - run: blood pkg fetch
+      - name: Report unchanged inputs
+        if: needs.changes.outputs.run_checks != 'true'
+        run: echo "No code changes or the same inputs already passed"
+      - if: needs.changes.outputs.run_checks == 'true'
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - if: needs.changes.outputs.run_checks == 'true'
+        uses: ./.github/actions/setup-blood
+      - if: needs.changes.outputs.run_checks == 'true'
+        run: blood pkg fetch
       - name: blood lint
-        if: matrix.engine == 'native'
+        if: needs.changes.outputs.run_checks == 'true' && matrix.engine == 'native'
         run: sh scripts/lint.sh
       - name: blood test
+        if: needs.changes.outputs.run_checks == 'true'
         run: sh scripts/test.sh ${{ matrix.engine }}
 
   real-server-check:
@@ -106,7 +113,7 @@ jobs:
     needs: [changes, lint-and-test, windows-setup]
     if: >-
       !cancelled() && needs.changes.result == 'success' &&
-      needs.lint-and-test.result == 'success' &&
+      needs.changes.outputs.run_checks == 'true' && needs.lint-and-test.result == 'success' &&
       (needs.changes.outputs.windows != 'true' || needs.windows-setup.result == 'success')
     runs-on: ubuntu-latest
     timeout-minutes: 30
