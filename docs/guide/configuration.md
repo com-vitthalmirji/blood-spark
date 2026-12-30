@@ -12,7 +12,7 @@ configuration, and `scripts/integration.sh` exercises it against a real server.
 | --- | --- |
 | Endpoint | Plaintext connection to a local or cluster-internal Spark Connect server. |
 | Deadline | 30 seconds on calls that do not set their own. |
-| TLS | Not exposed through `connect` yet. Blood still requires a `tls.Tls` layer at the root, even for cleartext: provide `tls.Unaudited`. |
+| TLS | Not exposed through `connect` yet. |
 | Timeout and message size | Not configurable through `connect` yet. |
 
 ::: warning Keep Spark Connect private

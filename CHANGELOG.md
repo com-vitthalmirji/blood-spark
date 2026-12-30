@@ -11,9 +11,8 @@ covered and what's next.
 
 ### Changed
 
-- **Breaking:** Blood 0.0.28 is required. Every operation that talks to Spark now needs
-  the `tls.Tls` service, including over cleartext: add `Dep { name: "tls", source: .Blood,
-  caps: [.Fs] }` and provide `tls.Unaudited` at the root. Connections stay cleartext.
+- Blood 0.0.28 is required. Client signatures are unchanged: connections are cleartext,
+  so `spark` supplies Blood's fail-closed `tls.Disabled` layer itself.
 
 ### Added
 

@@ -2,7 +2,7 @@ namespace bspark
 
 // Keep the capabilities of actions on an open session checked by the compiler.
 priv fn read(mut client: spark.Client) -> bool
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { spark.Failure } {
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
     let reply = client.config_get("spark.app.name")?
     if reply.pairs.len() != 1 || !(reply.pairs[0].value is .Some("blood-spark-test")) { return false }
     let id = spark.column<i64>("id")
@@ -13,7 +13,7 @@ priv fn read(mut client: spark.Client) -> bool
 }
 
 priv fn sorted_ids(mut client: spark.Client) -> bool
-    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { spark.Failure } {
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
     let source = "SELECT * FROM VALUES (1L,NULL),(2L,1L),(3L,2L),(4L,1L) AS t(id,qty)"
     let expected = spark.query("$source ORDER BY qty ASC, id DESC")?.select(["id"]).collect(mut client)?
     let actual = spark.query(source.clone())?
@@ -32,7 +32,7 @@ priv fn sorted_ids(mut client: spark.Client) -> bool
 }
 
 pub fn main() -> u8 {
-    provide { std.sys.Host, http.DnsLookup, tls.Unaudited } {
+    provide { std.sys.Host, http.DnsLookup } {
         let interrupt = std.sys.Env.arg(1) is .Some("interrupt")
         let sort = std.sys.Env.arg(1) is .Some("sort")
         try {
