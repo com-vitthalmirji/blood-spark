@@ -53,8 +53,10 @@ class Peer(rpc.SparkConnectServiceServicer):
             chunk.chunk_index = 0
             chunk.num_chunks_in_batch = 2
         yield pb.ExecutePlanResponse(**ids, response_id="1", arrow_batch=chunk)
-        if self.mode in ("gap", "contiguous"):
+        if self.mode in ("gap", "contiguous", "late_count"):
             chunk.start_offset = 2 if self.mode == "gap" else 1
+            if self.mode == "late_count":
+                chunk.row_count = -1
             yield pb.ExecutePlanResponse(**ids, response_id="1b", arrow_batch=chunk)
         if self.mode == "changed":
             ids["server_side_session_id"] = "other"
@@ -145,6 +147,7 @@ check("release", b"release refused")
 check("empty")
 check("twice")
 check("count", b"row count")
+check("late_count", b"row count")
 check("offset", b"offset")
 check("gap", b"offset")
 check("contiguous")
