@@ -39,6 +39,17 @@ Inside `with_client`, use `client.config_get("spark.app.name")?` to read a setti
 the same session as your query. The standalone
 `spark.config_get(host, port, key)?` opens and releases its own session.
 
+## When a read succeeds
+
+Each read asks Spark for a reattachable operation. Blood waits for both
+`ResultComplete` and a successful end to the gRPC stream before returning rows.
+An early end, a missing marker or a late error fails the whole read. The client
+does not resume interrupted streams. Servers must support reattachable execution.
+
+Blood closes the stream and asks Spark to release the operation on success or
+failure. This costs one extra request per read. A lost connection can prevent
+Spark from receiving the release. The original read error takes precedence.
+
 ## Handling failures
 
 Each `spark.Failure` variant carries a message. Use `e.message()` for a readable stage and
@@ -51,7 +62,7 @@ description, or match the variant to decide what to do.
 | `Query` | A Spark request or response stream failed, including a rejected plan or a lost connection. |
 | `Decode` | Arrow decoding failed or the result had the wrong shape or type. |
 | `Limit` | The result exceeded 100 rows or 1 MiB of cumulative Arrow IPC data. |
-| `Release` | The body succeeded but Spark did not confirm session release. |
+| `Release` | Spark did not confirm operation or session release after success. |
 
 `with_client` attempts release once and closes the channel even if release fails. If both
 the body and release fail, the original error wins, including decoder errors from
