@@ -20,6 +20,7 @@ subprocess in the path. `bspark` is its command line.
 [![License: MIT](https://img.shields.io/badge/license-MIT-ed1525)](LICENSE)
 [![Blood 0.0.26](https://img.shields.io/badge/Blood-0.0.26-ed1525)](https://github.com/anomalyco/blood)
 [![Listed on blood.so](https://blood.so/badges/com-vitthalmirji--blood-spark.svg)](https://blood.so/project/com-vitthalmirji--blood-spark/?utm_source=github&utm_medium=badge)
+[![BloodPkg](https://bloodpkg.org/badge/com-vitthalmirji/blood-spark.svg)](https://bloodpkg.org/pkg/com-vitthalmirji/blood-spark/)
 
 **[Try it in 5 minutes](https://blood-spark.dev/guide/getting-started) |
 [API reference](https://blood-spark.dev/api/) |
