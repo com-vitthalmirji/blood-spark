@@ -13,7 +13,7 @@ hero:
   tagline: A pure-Blood Spark Connect client. Build typed Spark queries in Blood or run SQL with bspark, with no JVM gateway or subprocess in the path.
   actions:
     - theme: brand
-      text: Get started
+      text: Try it in 5 minutes
       link: /guide/getting-started
     - theme: alt
       text: Sponsor
@@ -43,7 +43,30 @@ Written against Blood 0.0.26, with no compatibility promise before 1.0.0. See th
 
 ## Try it in 5 minutes
 
-[Start Spark and build bspark](/guide/getting-started), then run two queries.
+### 1. Start Spark
+
+```sh
+docker run -d --rm --name bspark-demo -p 127.0.0.1:15002:15002 \
+  -e SPARK_NO_DAEMONIZE=true apache/spark:4.1.3-java21-python3 \
+  /opt/spark/sbin/start-connect-server.sh
+```
+
+Wait for `Spark Connect server started` in `docker logs bspark-demo`.
+
+### 2. Install Blood and build bspark
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh -o install-blood.sh
+sh install-blood.sh --version 0.0.26
+export PATH="$HOME/.blood/bin:$PATH"
+
+git clone --depth 1 https://github.com/com-vitthalmirji/blood-spark.git
+cd blood-spark
+blood pkg fetch
+blood build bspark.main -o ./bspark
+```
+
+### 3. Run a query
 
 ```sh
 ./bspark scalar "SELECT sum(id) FROM range(10)"
