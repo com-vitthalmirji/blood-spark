@@ -91,7 +91,8 @@ Running `plan.collect(mut client)?` returns IDs 3, 4 and 6. Comparisons produce 
 
 ### Check comparison operands
 
-Use `column<i64>` for integers and `column<str>` for text. The type of `lit` comes from
+Use `column<i64>` for integers, `column<str>` for text, `column<bool>` for flags
+and `column<f64>` for doubles. The type of `lit` comes from
 its value. Both operands of `gt`, `equal_to` and `eq_null_safe` must have the same type.
 Replacing `2i64` above with `"2"` produces a compile error. Text values stay literal,
 including quotes.
@@ -232,10 +233,36 @@ a decoder. A misspelling like `Order.columns().quanity` or a text argument to
 still resolves names and applies its own coercion and overflow rules.
 
 `collect_into<T>` checks every Arrow schema before decoding, including an empty
-result. It rejects missing, extra, repeated or reordered fields. Use `i64` for
-BIGINT and `str` for STRING. Use `Option<T>` whenever Spark can return null,
+result. It rejects missing, extra, repeated or reordered fields. Use `Option<T>` whenever Spark can return null,
 even if today's values are all present. For a custom decoder pass the contract
 and decoder to `collect_checked`. Both reads share the usual collection limits.
+
+| Spark SQL | Required | Nullable |
+| --- | --- | --- |
+| BIGINT | `i64` | `Option<i64>` |
+| STRING | `str` | `Option<str>` |
+| BOOLEAN | `bool` | `Option<bool>` |
+| DOUBLE | `f64` | `Option<f64>` |
+
+For example, declare a flag and a measurement once, then use their types
+in a filter and a checked read. This example requires a checkout of
+`main` newer than v0.3.0.
+
+```blood
+@derive(spark.Row)
+priv struct Reading { active: bool, score: f64 }
+
+// Inside a client session
+let columns = Reading.columns()
+let readings = spark.query("SELECT false AS active, 1.5D AS score")?
+    .filter_expr(columns.active.equal_to(spark.lit(false)).and(columns.score.gt_value(1.25f64)))
+    .collect_into<Reading>(mut client)?
+```
+
+This returns one reading with `active = false` and `score = 1.5`.
+An optional field preserves `false` and zero as present values. Only SQL
+null becomes `.None`. A checked `f64` field rejects Spark FLOAT even for
+zero rows. Use `CAST(score AS DOUBLE) AS score` to widen it explicitly.
 
 ## Bind values and inspect a plan
 

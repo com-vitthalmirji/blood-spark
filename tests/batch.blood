@@ -17,6 +17,42 @@ priv struct Quoted {
     units: i64,
 }
 
+@derive(spark.Row)
+priv struct Reading { active: bool, score: f64 }
+
+@derive(spark.Row)
+priv struct Sample { active: Option<bool>, score: Option<f64> }
+
+priv fn verify_readings(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let source = "SELECT * FROM VALUES (1, 0D, false), (2, NULL, NULL), (3, 1.5D, true) AS t(id, score, active)"
+    let samples = spark.query(source)?.order_by([spark.col("id")]).collect_projected<Sample>(mut c)?
+    if samples.len() != 3 || !(samples[0].active is .Some(false)) || (samples[0].score ?? 1.0f64) != 0.0f64 ||
+        !(samples[1].active is .None) || !(samples[1].score is .None) ||
+        !(samples[2].active is .Some(true)) || (samples[2].score ?? 0.0f64) != 1.5f64 {
+        fail spark.Failure.Decode("unexpected projected samples")
+    }
+    let columns = Reading.columns()
+    let readings = spark.query("SELECT false AS active, 1.5D AS score")?
+        .filter_expr(columns.active.equal_to(spark.lit(false)).and(columns.score.gt_value(1.25f64)))
+        .collect_into<Reading>(mut c)?
+    if readings.len() != 1 || readings[0].active || readings[0].score != 1.5f64 {
+        fail spark.Failure.Decode("unexpected filtered reading")
+    }
+    for sql in [
+        "SELECT true AS active, 1.5F AS score WHERE false",
+        "SELECT 1L AS active, 1.5D AS score",
+        "SELECT CAST(NULL AS BOOLEAN) AS active, 0D AS score",
+        "SELECT true AS active, CAST(NULL AS DOUBLE) AS score WHERE false",
+    ] {
+        let rejected = try {
+            let _ = spark.query(sql.clone())?.collect_into<Reading>(mut c)?
+            false
+        } catch { spark.Failure.Decode(_) => true, _ => ? }
+        if !rejected { fail spark.Failure.Decode("accepted incompatible reading") }
+    }
+}
+
 priv fn verify_projection(mut c: spark.Client)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
     let source = "SELECT named_struct('b', -7L) AS a, 11L AS `a``b`, 7L AS `a.b`"
@@ -54,6 +90,7 @@ priv fn verify_projection(mut c: spark.Client)
 priv fn verify(mut c: spark.Client)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
     verify_projection(mut c)?
+    verify_readings(mut c)?
     let q = spark.bound("SELECT ? AS name, ? AS id", [.Text("O'Brien"), .Long(2147483648i64)])?
     let fields = q.schema(mut c)?
     if fields.len() != 2 || fields[0].name != "name" || !(fields[0].data_type is .Text) ||

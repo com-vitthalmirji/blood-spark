@@ -376,33 +376,17 @@ pub struct Expr {
     priv inner: spark.connect.Expression,
 }
 
-/// A string literal, for an argument position that isn't itself a column - split's
-/// delimiter, for example.
-pub fn lit_str(move s: str) -> Expr {
+priv fn literal_expr(move value: spark.connect.Expression_Literal_LiteralType) -> Expr from {} {
     Expr { inner: spark.connect.Expression {
-        common: .None,
-        expr_type: .Some(.Literal(spark.connect.Expression_Literal {
-            literal_type: .Some(.String(s)),
-            data_type: .None,
-            unknown: proto.UnknownFields.empty(),
-        })),
-        unknown: proto.UnknownFields.empty(),
+        expr_type: .Some(.Literal(spark.connect.Expression_Literal { literal_type: .Some(value) })),
     } }
 }
 
-/// An i64 literal - count(lit_i64(1)) is how GroupedQuery.count builds "count(*)" without
-/// SQL text, the same way Spark's own DataFrame.groupBy(...).count() does it.
-pub fn lit_i64(n: i64) -> Expr {
-    Expr { inner: spark.connect.Expression {
-        common: .None,
-        expr_type: .Some(.Literal(spark.connect.Expression_Literal {
-            literal_type: .Some(.Long(n)),
-            data_type: .None,
-            unknown: proto.UnknownFields.empty(),
-        })),
-        unknown: proto.UnknownFields.empty(),
-    } }
-}
+/// A string literal, such as a split pattern.
+pub fn lit_str(move s: str) -> Expr { literal_expr(.String(s)) }
+
+/// An integer literal, as in count(lit_i64(1)).
+pub fn lit_i64(n: i64) -> Expr { literal_expr(.Long(n)) }
 
 priv fn inner_of(move exprs: Vec<Expr>) -> Vec<spark.connect.Expression> {
     let args: Vec<spark.connect.Expression> = Vec.new()
@@ -451,6 +435,14 @@ pub trait Operand {
 
 impl Operand for i64 {
     fn literal(move value: i64) -> Expr { lit_i64(value) }
+}
+
+impl Operand for bool {
+    fn literal(move value: bool) -> Expr { literal_expr(.Boolean(value)) }
+}
+
+impl Operand for f64 {
+    fn literal(move value: f64) -> Expr { literal_expr(.Double(value)) }
 }
 
 impl Operand for str {

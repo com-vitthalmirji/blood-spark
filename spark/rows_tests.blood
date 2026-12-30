@@ -60,3 +60,34 @@ test "empty, blank and duplicate projections fail before execution" {
         assert refused
     }
 }
+
+test "a later empty FLOAT batch fails a DOUBLE contract before decoding" {
+    let (values, kind, _) = build_column([.F64(0.0f64)])?
+    let first = arrow.RecordBatch.new(arrow.Schema.new([arrow.Field.new("score", kind, false)]), [values])?
+    let last = arrow.RecordBatch.new_empty(arrow.Schema.new([arrow.Field.new("score", .Float32, false)]))?
+    let contract: Vec<RowField> = [RowField { name: "score", kind: .Double }]
+    let rejected = try {
+        let _ = checked_rows<f64>([first, last], contract) { _ =>
+            fail Failure.Input("decoder ran too soon")
+        }?
+        false
+    } catch { Failure.Decode(msg) => msg == "wrong type for score", _ => ? }
+    assert rejected
+}
+
+test "checked Boolean and double cells preserve false, zero and null" {
+    let (flags, _, _) = build_column([.Bool(false), .Null])?
+    let (scores, _, _) = build_column([.F64(0.0f64), .Null])?
+    let schema = arrow.Schema.new([arrow.Field.new("active", .Boolean, true), arrow.Field.new("score", .Float64, true)])
+    let batch = arrow.RecordBatch.new(schema, [flags, scores])?
+    let fields: Vec<RowField> = [RowField { name: "active", kind: .Boolean, nullable: true },
+                  RowField { name: "score", kind: .Double, nullable: true }]
+    let rows = checked_rows<(Option<bool>, Option<f64>)>([batch], fields) { row =>
+        (row_bool_at(row, 0, 2, "active")?, row_double_at(row, 1, 2, "score")?)
+    }?
+    assert rows.len() == 2
+    let (active, score) = rows[0]
+    assert active is .Some(false) && (score ?? 1.0f64) == 0.0f64
+    let (missing_flag, missing_score) = rows[1]
+    assert missing_flag is .None && missing_score is .None
+}
