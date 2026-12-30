@@ -28,3 +28,20 @@ test "invalid decimal declarations and oversized values fail closed" {
     } catch { Failure.Decode(_) => true, _ => ? }
     assert rejected
 }
+
+test "manual decimal contracts reject invalid metadata before projection" {
+    let source = table("prices")
+    for kind in [
+        RowType.Decimal { precision: 0, scale: 0 },
+        RowType.Decimal { precision: 39, scale: 2 },
+        RowType.Decimal { precision: 2, scale: 3 },
+    ] {
+        let rejected = try {
+            let _ = project_fields(source.clone(), [RowField { name: "amount", kind: kind.clone() }])?
+            false
+        } catch { Failure.Input(_) => true, _ => ? }
+        assert rejected
+    }
+    let valid = RowField { name: "amount", kind: .Decimal { precision: 38, scale: 38 } }
+    let _ = project_fields(source, [valid])?
+}
