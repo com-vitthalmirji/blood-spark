@@ -71,3 +71,16 @@ if blood check apps/bspark/invalid.blood >log 2>&1; then
   exit 1
 fi
 grep -q 'service_wiring.*std.sys.Net.*bspark.missing_network' log || { cat log; exit 1; }
+
+# A caller's existing method must never be silently replaced by the derive.
+cat >apps/bspark/invalid.blood <<'EOF2'
+namespace bspark
+@derive(spark.Row)
+priv struct Item { id: i64 }
+pub fn Item.columns() -> i64 { 1i64 }
+EOF2
+if blood check apps/bspark/invalid.blood >log 2>&1; then
+  echo "Unexpectedly replaced Item.columns" >&2
+  exit 1
+fi
+grep -q 'duplicate_definition.*bspark.Item.columns' log || { cat log; exit 1; }

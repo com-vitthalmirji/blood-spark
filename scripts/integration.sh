@@ -36,6 +36,7 @@ cp -R workspace.blood package.lock apps examples spark "$work/probe/"
   cp "$ROOT/tests/batch.blood" apps/bspark/main.blood
   blood build bspark.main -o "$work/verify-batch"
 )
+blood build orders.main -o "$work/orders"
 blood build batch.main -o "$work/batch"
 blood build payout.main -o "$work/payout"
 blood build bspark.main -o "$work/bspark"
@@ -57,7 +58,7 @@ python3 -m venv "$work/venv"
   tail -20 "$work/pip.log"
   exit 1
 }
-"$work/venv/bin/python" "$ROOT/tests/completion.py" "$work/bspark" "$work/batch"
+"$work/venv/bin/python" "$ROOT/tests/completion.py" "$work/bspark" "$work/batch" "$work/orders"
 cd "$work"
 export SPARK_LOCAL_IP=127.0.0.1
 java -cp 'jars/*' scala.tools.nsc.Main -usejavacp Reference.scala
@@ -247,6 +248,9 @@ wordcount_expected >expected
 cmp expected actual
 echo 'The same word count from the Scala Spark Connect client passed'
 
+./orders "$port" >actual
+printf 'Order 2: 200 cents\nOrder 3: 300 cents\n' >expected
+cmp expected actual
 ./verify-batch "$port"
 "$work/venv/bin/python" "$ROOT/tests/batch.py" "$port" "$work/batch"
 echo 'Verified typed queries and all 150 saved totals'

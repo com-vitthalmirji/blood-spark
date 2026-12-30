@@ -11,6 +11,10 @@ from pyspark.sql.connect.proto import base_pb2 as pb, base_pb2_grpc as rpc
 
 def batch(size):
     table = pa.table({"id": pa.array(range(size), type=pa.int64())})
+    return encode(table)
+
+
+def encode(table):
     sink = pa.BufferOutputStream()
     with pa.ipc.new_stream(sink, table.schema) as writer:
         writer.write_table(table)
@@ -25,11 +29,24 @@ class Peer(rpc.SparkConnectServiceServicer):
         self.mode = mode
         self.events = []
 
+    def AnalyzePlan(self, request, context):
+        self.events.append(request)
+        context.abort(grpc.StatusCode.UNIMPLEMENTED, "unexpected analysis")
+
     def ExecutePlan(self, request, context):
         self.events.append(request)
         if self.mode == "declined":
             context.abort(grpc.StatusCode.UNIMPLEMENTED, "reattachment disabled")
         ids = dict(session_id=request.session_id, operation_id=request.operation_id)
+        if self.mode == "projected":
+            for i, name in enumerate(("cents", "other")):
+                schema = pa.schema([pa.field(n, pa.int64(), nullable=False) for n in ("id", name)])
+                data = encode(pa.Table.from_arrays([[2], [200]], schema=schema))
+                chunk = pb.ExecutePlanResponse.ArrowBatch(row_count=1, start_offset=i, data=data)
+                yield pb.ExecutePlanResponse(**ids, response_id=str(i), arrow_batch=chunk)
+            yield pb.ExecutePlanResponse(**ids, response_id="2",
+                                         result_complete=pb.ExecutePlanResponse.ResultComplete())
+            return
         if self.mode in WRITE_CASES:
             if self.mode == "denied_write":
                 context.abort(grpc.StatusCode.PERMISSION_DENIED, "private destination")
@@ -103,6 +120,8 @@ def check(mode, error=None):
             args = [sys.argv[1], "--port", str(port), command, "SELECT 0L"]
             if mode in WRITE_CASES:
                 args = [sys.argv[2], "ignored", str(port)]
+            if mode == "projected":
+                args = [sys.argv[3], str(port)]
             result = subprocess.run(args,
                                     capture_output=True, close_fds=False, timeout=30)
         finally:
@@ -120,6 +139,10 @@ def check(mode, error=None):
     if mode in WRITE_CASES:
         assert b"private" not in result.stderr
         assert peer.events[0].plan.command.write_operation.input.HasField("aggregate")
+    if mode == "projected":
+        project = peer.events[0].plan.root.limit.input.project
+        assert [e.unresolved_attribute.unparsed_identifier for e in project.expressions] == ["`id`", "`cents`"]
+        assert project.input.HasField("sort")
     session = peer.events.pop()
     assert isinstance(session, pb.ReleaseSessionRequest)
     assert len(peer.events) == (4 if mode == "twice" else 2), mode
@@ -160,3 +183,4 @@ check("lost_write", b"write outcome unknown")
 check("denied_write", b"write outcome unknown")
 check("invalid_write", b"write outcome unknown")
 check("cleanup_write", b"write completed but operation cleanup failed")
+check("projected", b"missing column: cents")

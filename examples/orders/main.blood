@@ -1,0 +1,31 @@
+namespace orders
+
+// #region order
+@derive(spark.Row)
+priv struct Order { id: i64, cents: i64 }
+
+priv fn large_orders(move orders: spark.Query, minimum: i64) -> spark.Query from {} {
+    let order = Order.columns()
+    orders.filter_expr(order.cents.gt_value(minimum))
+        .order_by([order.id.expression().asc()])
+}
+// #endregion order
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, http.DnsLookup } {
+        try {
+            let port = std.num.parse_u16(std.sys.Env.arg(0) ?? "15002") catch { _ => fail spark.Failure.Input("invalid port") }
+            // #region read
+            let orders = spark.query("SELECT repeat('x', 1048577) AS payload, id * 100L AS cents, id FROM range(4)")?
+            let rows = spark.with_client<Vec<Order>>("127.0.0.1", port) { client =>
+                large_orders(orders, 100i64).collect_projected<Order>(mut client)?
+            }?
+            // #endregion read
+            for row in rows { std.sys.Stdio.write_out("Order ${row.id}: ${row.cents} cents\n")? }
+            0u8
+        } catch {
+            std.sys.IoError { .. } => 1u8,
+            e => { std.sys.Stdio.eprintln(e.message()); 1u8 },
+        }
+    }
+}
