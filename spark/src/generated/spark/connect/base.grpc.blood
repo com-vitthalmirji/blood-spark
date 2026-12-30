@@ -1143,7 +1143,7 @@ pub fn SparkConnectServiceClient.new(move channel: grpc.Channel) -> SparkConnect
     SparkConnectServiceClient { channel }
 }
 
-pub fn SparkConnectServiceClient.close(move c: SparkConnectServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn SparkConnectServiceClient.close(move c: SparkConnectServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.close(move c.channel)
 }
 
@@ -1155,18 +1155,18 @@ pub struct SparkConnectServiceExecutePlanStream {
     priv rx: grpc.CallReceiver
 }
 
-pub fn SparkConnectServiceClient.execute_plan(mut c: SparkConnectServiceClient, req: ExecutePlanRequest) -> SparkConnectServiceExecutePlanStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.execute_plan(mut c: SparkConnectServiceClient, req: ExecutePlanRequest) -> SparkConnectServiceExecutePlanStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.execute_plan_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.execute_plan_with(mut c: SparkConnectServiceClient, req: ExecutePlanRequest, move opts: grpc.CallOptions) -> SparkConnectServiceExecutePlanStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.execute_plan_with(mut c: SparkConnectServiceClient, req: ExecutePlanRequest, move opts: grpc.CallOptions) -> SparkConnectServiceExecutePlanStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = ExecutePlanRequest.encode(req)
     let rx: grpc.CallReceiver = grpc.Channel.server_stream(mut c.channel, SPARK_CONNECT_SERVICE_EXECUTE_PLAN.path, wire.view_of(), move opts)?
     SparkConnectServiceExecutePlanStream { rx }
 }
 
-pub fn SparkConnectServiceExecutePlanStream.recv(mut s: SparkConnectServiceExecutePlanStream, mut c: SparkConnectServiceClient) -> std.Option<ExecutePlanResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceExecutePlanStream.recv(mut s: SparkConnectServiceExecutePlanStream, mut c: SparkConnectServiceClient) -> std.Option<ExecutePlanResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     grpc.internal.typed_recv(mut c.channel, s.rx,
         |data: [u8], max_bytes: u64| -> std.Result<ExecutePlanResponse, grpc.Status> {
             try {
@@ -1185,11 +1185,11 @@ pub fn SparkConnectServiceExecutePlanStream.trailers(s: SparkConnectServiceExecu
     grpc.Channel.trailers(c.channel, s.rx)
 }
 
-pub fn SparkConnectServiceExecutePlanStream.cancel(mut s: SparkConnectServiceExecutePlanStream, mut c: SparkConnectServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn SparkConnectServiceExecutePlanStream.cancel(mut s: SparkConnectServiceExecutePlanStream, mut c: SparkConnectServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.cancel(mut c.channel, s.rx)
 }
 
-pub fn SparkConnectServiceExecutePlanStream.close(mut s: SparkConnectServiceExecutePlanStream, mut c: SparkConnectServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn SparkConnectServiceExecutePlanStream.close(mut s: SparkConnectServiceExecutePlanStream, mut c: SparkConnectServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.release(mut c.channel, s.rx)
 }
 
@@ -1201,22 +1201,22 @@ pub fn SparkConnectServiceExecutePlanStream.receiver_with<D: grpc.Decoder<Execut
     grpc.Receiver.new<ExecutePlanResponse, D>(s.rx, move decoder)
 }
 
-pub fn SparkConnectServiceClient.analyze_plan(mut c: SparkConnectServiceClient, req: AnalyzePlanRequest) -> AnalyzePlanResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.analyze_plan(mut c: SparkConnectServiceClient, req: AnalyzePlanRequest) -> AnalyzePlanResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.analyze_plan_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.analyze_plan_with(mut c: SparkConnectServiceClient, req: AnalyzePlanRequest, move opts: grpc.CallOptions) -> AnalyzePlanResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.analyze_plan_with(mut c: SparkConnectServiceClient, req: AnalyzePlanRequest, move opts: grpc.CallOptions) -> AnalyzePlanResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<AnalyzePlanResponse> = SparkConnectServiceClient.analyze_plan_reply_with(mut c, req, move opts)?
     reply.value
 }
 
-pub fn SparkConnectServiceClient.analyze_plan_reply(mut c: SparkConnectServiceClient, req: AnalyzePlanRequest) -> grpc.TypedUnary<AnalyzePlanResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.analyze_plan_reply(mut c: SparkConnectServiceClient, req: AnalyzePlanRequest) -> grpc.TypedUnary<AnalyzePlanResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.analyze_plan_reply_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.analyze_plan_reply_with(mut c: SparkConnectServiceClient, req: AnalyzePlanRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<AnalyzePlanResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.analyze_plan_reply_with(mut c: SparkConnectServiceClient, req: AnalyzePlanRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<AnalyzePlanResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = AnalyzePlanRequest.encode(req)
     grpc.internal.typed_unary(mut c.channel, SPARK_CONNECT_SERVICE_ANALYZE_PLAN.path, wire.view_of(), move opts,
         |data: [u8], max_bytes: u64| -> std.Result<AnalyzePlanResponse, grpc.Status> {
@@ -1228,22 +1228,22 @@ pub fn SparkConnectServiceClient.analyze_plan_reply_with(mut c: SparkConnectServ
     )?
 }
 
-pub fn SparkConnectServiceClient.config(mut c: SparkConnectServiceClient, req: ConfigRequest) -> ConfigResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.config(mut c: SparkConnectServiceClient, req: ConfigRequest) -> ConfigResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.config_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.config_with(mut c: SparkConnectServiceClient, req: ConfigRequest, move opts: grpc.CallOptions) -> ConfigResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.config_with(mut c: SparkConnectServiceClient, req: ConfigRequest, move opts: grpc.CallOptions) -> ConfigResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<ConfigResponse> = SparkConnectServiceClient.config_reply_with(mut c, req, move opts)?
     reply.value
 }
 
-pub fn SparkConnectServiceClient.config_reply(mut c: SparkConnectServiceClient, req: ConfigRequest) -> grpc.TypedUnary<ConfigResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.config_reply(mut c: SparkConnectServiceClient, req: ConfigRequest) -> grpc.TypedUnary<ConfigResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.config_reply_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.config_reply_with(mut c: SparkConnectServiceClient, req: ConfigRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<ConfigResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.config_reply_with(mut c: SparkConnectServiceClient, req: ConfigRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<ConfigResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = ConfigRequest.encode(req)
     grpc.internal.typed_unary(mut c.channel, SPARK_CONNECT_SERVICE_CONFIG.path, wire.view_of(), move opts,
         |data: [u8], max_bytes: u64| -> std.Result<ConfigResponse, grpc.Status> {
@@ -1260,31 +1260,31 @@ pub struct SparkConnectServiceAddArtifactsCall {
     priv rx: grpc.CallReceiver
 }
 
-pub fn SparkConnectServiceClient.add_artifacts(mut c: SparkConnectServiceClient) -> SparkConnectServiceAddArtifactsCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.add_artifacts(mut c: SparkConnectServiceClient) -> SparkConnectServiceAddArtifactsCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.add_artifacts_with(mut c, move opts)?
 }
 
-pub fn SparkConnectServiceClient.add_artifacts_with(mut c: SparkConnectServiceClient, move opts: grpc.CallOptions) -> SparkConnectServiceAddArtifactsCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.add_artifacts_with(mut c: SparkConnectServiceClient, move opts: grpc.CallOptions) -> SparkConnectServiceAddArtifactsCall needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let (tx, rx) = grpc.Channel.client_stream(mut c.channel, SPARK_CONNECT_SERVICE_ADD_ARTIFACTS.path, move opts)?
     SparkConnectServiceAddArtifactsCall { tx, rx }
 }
 
-pub fn SparkConnectServiceAddArtifactsCall.send(mut call: SparkConnectServiceAddArtifactsCall, mut c: SparkConnectServiceClient, msg: AddArtifactsRequest) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceAddArtifactsCall.send(mut call: SparkConnectServiceAddArtifactsCall, mut c: SparkConnectServiceClient, msg: AddArtifactsRequest) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = AddArtifactsRequest.encode(msg)
     grpc.Channel.send(mut c.channel, call.tx, wire.view_of())?
 }
 
-pub fn SparkConnectServiceAddArtifactsCall.finish(mut call: SparkConnectServiceAddArtifactsCall, mut c: SparkConnectServiceClient) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceAddArtifactsCall.finish(mut call: SparkConnectServiceAddArtifactsCall, mut c: SparkConnectServiceClient) -> () needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     grpc.Channel.half_close(mut c.channel, call.tx)?
 }
 
-pub fn SparkConnectServiceAddArtifactsCall.recv(mut call: SparkConnectServiceAddArtifactsCall, mut c: SparkConnectServiceClient) -> AddArtifactsResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceAddArtifactsCall.recv(mut call: SparkConnectServiceAddArtifactsCall, mut c: SparkConnectServiceClient) -> AddArtifactsResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<AddArtifactsResponse> = SparkConnectServiceAddArtifactsCall.recv_reply(mut call, mut c)?
     reply.value
 }
 
-pub fn SparkConnectServiceAddArtifactsCall.recv_reply(mut call: SparkConnectServiceAddArtifactsCall, mut c: SparkConnectServiceClient) -> grpc.TypedUnary<AddArtifactsResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceAddArtifactsCall.recv_reply(mut call: SparkConnectServiceAddArtifactsCall, mut c: SparkConnectServiceClient) -> grpc.TypedUnary<AddArtifactsResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     grpc.internal.typed_recv_one(mut c.channel, call.rx,
         |data: [u8], max_bytes: u64| -> std.Result<AddArtifactsResponse, grpc.Status> {
             try {
@@ -1311,30 +1311,30 @@ pub fn SparkConnectServiceAddArtifactsCall.trailers(call: SparkConnectServiceAdd
     grpc.Channel.trailers(c.channel, call.rx)
 }
 
-pub fn SparkConnectServiceAddArtifactsCall.cancel(mut call: SparkConnectServiceAddArtifactsCall, mut c: SparkConnectServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn SparkConnectServiceAddArtifactsCall.cancel(mut call: SparkConnectServiceAddArtifactsCall, mut c: SparkConnectServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.cancel(mut c.channel, call.rx)
 }
 
-pub fn SparkConnectServiceAddArtifactsCall.close(mut call: SparkConnectServiceAddArtifactsCall, mut c: SparkConnectServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn SparkConnectServiceAddArtifactsCall.close(mut call: SparkConnectServiceAddArtifactsCall, mut c: SparkConnectServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.release(mut c.channel, call.rx)
 }
 
-pub fn SparkConnectServiceClient.artifact_status(mut c: SparkConnectServiceClient, req: ArtifactStatusesRequest) -> ArtifactStatusesResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.artifact_status(mut c: SparkConnectServiceClient, req: ArtifactStatusesRequest) -> ArtifactStatusesResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.artifact_status_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.artifact_status_with(mut c: SparkConnectServiceClient, req: ArtifactStatusesRequest, move opts: grpc.CallOptions) -> ArtifactStatusesResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.artifact_status_with(mut c: SparkConnectServiceClient, req: ArtifactStatusesRequest, move opts: grpc.CallOptions) -> ArtifactStatusesResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<ArtifactStatusesResponse> = SparkConnectServiceClient.artifact_status_reply_with(mut c, req, move opts)?
     reply.value
 }
 
-pub fn SparkConnectServiceClient.artifact_status_reply(mut c: SparkConnectServiceClient, req: ArtifactStatusesRequest) -> grpc.TypedUnary<ArtifactStatusesResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.artifact_status_reply(mut c: SparkConnectServiceClient, req: ArtifactStatusesRequest) -> grpc.TypedUnary<ArtifactStatusesResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.artifact_status_reply_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.artifact_status_reply_with(mut c: SparkConnectServiceClient, req: ArtifactStatusesRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<ArtifactStatusesResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.artifact_status_reply_with(mut c: SparkConnectServiceClient, req: ArtifactStatusesRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<ArtifactStatusesResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = ArtifactStatusesRequest.encode(req)
     grpc.internal.typed_unary(mut c.channel, SPARK_CONNECT_SERVICE_ARTIFACT_STATUS.path, wire.view_of(), move opts,
         |data: [u8], max_bytes: u64| -> std.Result<ArtifactStatusesResponse, grpc.Status> {
@@ -1346,22 +1346,22 @@ pub fn SparkConnectServiceClient.artifact_status_reply_with(mut c: SparkConnectS
     )?
 }
 
-pub fn SparkConnectServiceClient.interrupt(mut c: SparkConnectServiceClient, req: InterruptRequest) -> InterruptResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.interrupt(mut c: SparkConnectServiceClient, req: InterruptRequest) -> InterruptResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.interrupt_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.interrupt_with(mut c: SparkConnectServiceClient, req: InterruptRequest, move opts: grpc.CallOptions) -> InterruptResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.interrupt_with(mut c: SparkConnectServiceClient, req: InterruptRequest, move opts: grpc.CallOptions) -> InterruptResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<InterruptResponse> = SparkConnectServiceClient.interrupt_reply_with(mut c, req, move opts)?
     reply.value
 }
 
-pub fn SparkConnectServiceClient.interrupt_reply(mut c: SparkConnectServiceClient, req: InterruptRequest) -> grpc.TypedUnary<InterruptResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.interrupt_reply(mut c: SparkConnectServiceClient, req: InterruptRequest) -> grpc.TypedUnary<InterruptResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.interrupt_reply_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.interrupt_reply_with(mut c: SparkConnectServiceClient, req: InterruptRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<InterruptResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.interrupt_reply_with(mut c: SparkConnectServiceClient, req: InterruptRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<InterruptResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = InterruptRequest.encode(req)
     grpc.internal.typed_unary(mut c.channel, SPARK_CONNECT_SERVICE_INTERRUPT.path, wire.view_of(), move opts,
         |data: [u8], max_bytes: u64| -> std.Result<InterruptResponse, grpc.Status> {
@@ -1377,18 +1377,18 @@ pub struct SparkConnectServiceReattachExecuteStream {
     priv rx: grpc.CallReceiver
 }
 
-pub fn SparkConnectServiceClient.reattach_execute(mut c: SparkConnectServiceClient, req: ReattachExecuteRequest) -> SparkConnectServiceReattachExecuteStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.reattach_execute(mut c: SparkConnectServiceClient, req: ReattachExecuteRequest) -> SparkConnectServiceReattachExecuteStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.reattach_execute_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.reattach_execute_with(mut c: SparkConnectServiceClient, req: ReattachExecuteRequest, move opts: grpc.CallOptions) -> SparkConnectServiceReattachExecuteStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.reattach_execute_with(mut c: SparkConnectServiceClient, req: ReattachExecuteRequest, move opts: grpc.CallOptions) -> SparkConnectServiceReattachExecuteStream needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = ReattachExecuteRequest.encode(req)
     let rx: grpc.CallReceiver = grpc.Channel.server_stream(mut c.channel, SPARK_CONNECT_SERVICE_REATTACH_EXECUTE.path, wire.view_of(), move opts)?
     SparkConnectServiceReattachExecuteStream { rx }
 }
 
-pub fn SparkConnectServiceReattachExecuteStream.recv(mut s: SparkConnectServiceReattachExecuteStream, mut c: SparkConnectServiceClient) -> std.Option<ExecutePlanResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceReattachExecuteStream.recv(mut s: SparkConnectServiceReattachExecuteStream, mut c: SparkConnectServiceClient) -> std.Option<ExecutePlanResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     grpc.internal.typed_recv(mut c.channel, s.rx,
         |data: [u8], max_bytes: u64| -> std.Result<ExecutePlanResponse, grpc.Status> {
             try {
@@ -1407,11 +1407,11 @@ pub fn SparkConnectServiceReattachExecuteStream.trailers(s: SparkConnectServiceR
     grpc.Channel.trailers(c.channel, s.rx)
 }
 
-pub fn SparkConnectServiceReattachExecuteStream.cancel(mut s: SparkConnectServiceReattachExecuteStream, mut c: SparkConnectServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn SparkConnectServiceReattachExecuteStream.cancel(mut s: SparkConnectServiceReattachExecuteStream, mut c: SparkConnectServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.cancel(mut c.channel, s.rx)
 }
 
-pub fn SparkConnectServiceReattachExecuteStream.close(mut s: SparkConnectServiceReattachExecuteStream, mut c: SparkConnectServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+pub fn SparkConnectServiceReattachExecuteStream.close(mut s: SparkConnectServiceReattachExecuteStream, mut c: SparkConnectServiceClient) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
     grpc.Channel.release(mut c.channel, s.rx)
 }
 
@@ -1423,22 +1423,22 @@ pub fn SparkConnectServiceReattachExecuteStream.receiver_with<D: grpc.Decoder<Ex
     grpc.Receiver.new<ExecutePlanResponse, D>(s.rx, move decoder)
 }
 
-pub fn SparkConnectServiceClient.release_execute(mut c: SparkConnectServiceClient, req: ReleaseExecuteRequest) -> ReleaseExecuteResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.release_execute(mut c: SparkConnectServiceClient, req: ReleaseExecuteRequest) -> ReleaseExecuteResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.release_execute_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.release_execute_with(mut c: SparkConnectServiceClient, req: ReleaseExecuteRequest, move opts: grpc.CallOptions) -> ReleaseExecuteResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.release_execute_with(mut c: SparkConnectServiceClient, req: ReleaseExecuteRequest, move opts: grpc.CallOptions) -> ReleaseExecuteResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<ReleaseExecuteResponse> = SparkConnectServiceClient.release_execute_reply_with(mut c, req, move opts)?
     reply.value
 }
 
-pub fn SparkConnectServiceClient.release_execute_reply(mut c: SparkConnectServiceClient, req: ReleaseExecuteRequest) -> grpc.TypedUnary<ReleaseExecuteResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.release_execute_reply(mut c: SparkConnectServiceClient, req: ReleaseExecuteRequest) -> grpc.TypedUnary<ReleaseExecuteResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.release_execute_reply_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.release_execute_reply_with(mut c: SparkConnectServiceClient, req: ReleaseExecuteRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<ReleaseExecuteResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.release_execute_reply_with(mut c: SparkConnectServiceClient, req: ReleaseExecuteRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<ReleaseExecuteResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = ReleaseExecuteRequest.encode(req)
     grpc.internal.typed_unary(mut c.channel, SPARK_CONNECT_SERVICE_RELEASE_EXECUTE.path, wire.view_of(), move opts,
         |data: [u8], max_bytes: u64| -> std.Result<ReleaseExecuteResponse, grpc.Status> {
@@ -1450,22 +1450,22 @@ pub fn SparkConnectServiceClient.release_execute_reply_with(mut c: SparkConnectS
     )?
 }
 
-pub fn SparkConnectServiceClient.release_session(mut c: SparkConnectServiceClient, req: ReleaseSessionRequest) -> ReleaseSessionResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.release_session(mut c: SparkConnectServiceClient, req: ReleaseSessionRequest) -> ReleaseSessionResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.release_session_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.release_session_with(mut c: SparkConnectServiceClient, req: ReleaseSessionRequest, move opts: grpc.CallOptions) -> ReleaseSessionResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.release_session_with(mut c: SparkConnectServiceClient, req: ReleaseSessionRequest, move opts: grpc.CallOptions) -> ReleaseSessionResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<ReleaseSessionResponse> = SparkConnectServiceClient.release_session_reply_with(mut c, req, move opts)?
     reply.value
 }
 
-pub fn SparkConnectServiceClient.release_session_reply(mut c: SparkConnectServiceClient, req: ReleaseSessionRequest) -> grpc.TypedUnary<ReleaseSessionResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.release_session_reply(mut c: SparkConnectServiceClient, req: ReleaseSessionRequest) -> grpc.TypedUnary<ReleaseSessionResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.release_session_reply_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.release_session_reply_with(mut c: SparkConnectServiceClient, req: ReleaseSessionRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<ReleaseSessionResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.release_session_reply_with(mut c: SparkConnectServiceClient, req: ReleaseSessionRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<ReleaseSessionResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = ReleaseSessionRequest.encode(req)
     grpc.internal.typed_unary(mut c.channel, SPARK_CONNECT_SERVICE_RELEASE_SESSION.path, wire.view_of(), move opts,
         |data: [u8], max_bytes: u64| -> std.Result<ReleaseSessionResponse, grpc.Status> {
@@ -1477,22 +1477,22 @@ pub fn SparkConnectServiceClient.release_session_reply_with(mut c: SparkConnectS
     )?
 }
 
-pub fn SparkConnectServiceClient.fetch_error_details(mut c: SparkConnectServiceClient, req: FetchErrorDetailsRequest) -> FetchErrorDetailsResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.fetch_error_details(mut c: SparkConnectServiceClient, req: FetchErrorDetailsRequest) -> FetchErrorDetailsResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.fetch_error_details_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.fetch_error_details_with(mut c: SparkConnectServiceClient, req: FetchErrorDetailsRequest, move opts: grpc.CallOptions) -> FetchErrorDetailsResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.fetch_error_details_with(mut c: SparkConnectServiceClient, req: FetchErrorDetailsRequest, move opts: grpc.CallOptions) -> FetchErrorDetailsResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<FetchErrorDetailsResponse> = SparkConnectServiceClient.fetch_error_details_reply_with(mut c, req, move opts)?
     reply.value
 }
 
-pub fn SparkConnectServiceClient.fetch_error_details_reply(mut c: SparkConnectServiceClient, req: FetchErrorDetailsRequest) -> grpc.TypedUnary<FetchErrorDetailsResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.fetch_error_details_reply(mut c: SparkConnectServiceClient, req: FetchErrorDetailsRequest) -> grpc.TypedUnary<FetchErrorDetailsResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.fetch_error_details_reply_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.fetch_error_details_reply_with(mut c: SparkConnectServiceClient, req: FetchErrorDetailsRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<FetchErrorDetailsResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.fetch_error_details_reply_with(mut c: SparkConnectServiceClient, req: FetchErrorDetailsRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<FetchErrorDetailsResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = FetchErrorDetailsRequest.encode(req)
     grpc.internal.typed_unary(mut c.channel, SPARK_CONNECT_SERVICE_FETCH_ERROR_DETAILS.path, wire.view_of(), move opts,
         |data: [u8], max_bytes: u64| -> std.Result<FetchErrorDetailsResponse, grpc.Status> {
@@ -1504,22 +1504,22 @@ pub fn SparkConnectServiceClient.fetch_error_details_reply_with(mut c: SparkConn
     )?
 }
 
-pub fn SparkConnectServiceClient.clone_session(mut c: SparkConnectServiceClient, req: CloneSessionRequest) -> CloneSessionResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.clone_session(mut c: SparkConnectServiceClient, req: CloneSessionRequest) -> CloneSessionResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.clone_session_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.clone_session_with(mut c: SparkConnectServiceClient, req: CloneSessionRequest, move opts: grpc.CallOptions) -> CloneSessionResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.clone_session_with(mut c: SparkConnectServiceClient, req: CloneSessionRequest, move opts: grpc.CallOptions) -> CloneSessionResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<CloneSessionResponse> = SparkConnectServiceClient.clone_session_reply_with(mut c, req, move opts)?
     reply.value
 }
 
-pub fn SparkConnectServiceClient.clone_session_reply(mut c: SparkConnectServiceClient, req: CloneSessionRequest) -> grpc.TypedUnary<CloneSessionResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.clone_session_reply(mut c: SparkConnectServiceClient, req: CloneSessionRequest) -> grpc.TypedUnary<CloneSessionResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.clone_session_reply_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.clone_session_reply_with(mut c: SparkConnectServiceClient, req: CloneSessionRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<CloneSessionResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.clone_session_reply_with(mut c: SparkConnectServiceClient, req: CloneSessionRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<CloneSessionResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = CloneSessionRequest.encode(req)
     grpc.internal.typed_unary(mut c.channel, SPARK_CONNECT_SERVICE_CLONE_SESSION.path, wire.view_of(), move opts,
         |data: [u8], max_bytes: u64| -> std.Result<CloneSessionResponse, grpc.Status> {
@@ -1531,22 +1531,22 @@ pub fn SparkConnectServiceClient.clone_session_reply_with(mut c: SparkConnectSer
     )?
 }
 
-pub fn SparkConnectServiceClient.get_status(mut c: SparkConnectServiceClient, req: GetStatusRequest) -> GetStatusResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.get_status(mut c: SparkConnectServiceClient, req: GetStatusRequest) -> GetStatusResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.get_status_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.get_status_with(mut c: SparkConnectServiceClient, req: GetStatusRequest, move opts: grpc.CallOptions) -> GetStatusResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.get_status_with(mut c: SparkConnectServiceClient, req: GetStatusRequest, move opts: grpc.CallOptions) -> GetStatusResponse needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let reply: grpc.TypedUnary<GetStatusResponse> = SparkConnectServiceClient.get_status_reply_with(mut c, req, move opts)?
     reply.value
 }
 
-pub fn SparkConnectServiceClient.get_status_reply(mut c: SparkConnectServiceClient, req: GetStatusRequest) -> grpc.TypedUnary<GetStatusResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.get_status_reply(mut c: SparkConnectServiceClient, req: GetStatusRequest) -> grpc.TypedUnary<GetStatusResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let opts: grpc.CallOptions = grpc.CallOptions.default()
     SparkConnectServiceClient.get_status_reply_with(mut c, req, move opts)?
 }
 
-pub fn SparkConnectServiceClient.get_status_reply_with(mut c: SparkConnectServiceClient, req: GetStatusRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<GetStatusResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { grpc.Status } {
+pub fn SparkConnectServiceClient.get_status_reply_with(mut c: SparkConnectServiceClient, req: GetStatusRequest, move opts: grpc.CallOptions) -> grpc.TypedUnary<GetStatusResponse> needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { grpc.Status } {
     let wire: std.Vec<u8> = GetStatusRequest.encode(req)
     grpc.internal.typed_unary(mut c.channel, SPARK_CONNECT_SERVICE_GET_STATUS.path, wire.view_of(), move opts,
         |data: [u8], max_bytes: u64| -> std.Result<GetStatusResponse, grpc.Status> {

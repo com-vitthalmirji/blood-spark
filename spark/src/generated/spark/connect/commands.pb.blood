@@ -299,7 +299,101 @@ pub fn Command.decode(data: [u8], opts: proto.Options) -> Command fails { proto.
 }
 
 pub fn Command.merge_reader(move msg: Command, mut r: proto.Reader, data: [u8]) -> Command fails { proto.Error } {
-    let out: Command = msg
+    let _m = Command.Merger.new(move msg)
+    _m = Command.Merger.merge_reader(move _m, mut r, data)?
+    Command.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct Command.Merger {
+    priv value: Command,
+    priv s_2: buf<WriteOperation.Merger> = std.buf.new(),
+    priv s_3: buf<CreateDataFrameViewCommand.Merger> = std.buf.new(),
+    priv s_4: buf<WriteOperationV2.Merger> = std.buf.new(),
+    priv s_5: buf<SqlCommand.Merger> = std.buf.new(),
+    priv s_6: buf<WriteStreamOperationStart.Merger> = std.buf.new(),
+    priv s_13: buf<CreateResourceProfileCommand.Merger> = std.buf.new(),
+    priv s_14: buf<CheckpointCommand.Merger> = std.buf.new(),
+    priv s_16: buf<MergeIntoTableCommand.Merger> = std.buf.new(),
+    priv s_17: buf<MlCommand.Merger> = std.buf.new(),
+    priv s_18: buf<ExecuteExternalCommand.Merger> = std.buf.new(),
+    priv s_19: buf<PipelineCommand.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn Command.Merger.new(move msg: Command) -> Command.Merger {
+    Command.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn Command.Merger.finish(move merger: Command.Merger) -> Command {
+    if merger.s_2.len() != 0 {
+        let _c = merger.s_2.pop()
+        let _v = WriteOperation.Merger.finish(move _c)
+        merger.value.command_type = .Some(.WriteOperation(move _v))
+    }
+    if merger.s_3.len() != 0 {
+        let _c = merger.s_3.pop()
+        let _v = CreateDataFrameViewCommand.Merger.finish(move _c)
+        merger.value.command_type = .Some(.CreateDataframeView(move _v))
+    }
+    if merger.s_4.len() != 0 {
+        let _c = merger.s_4.pop()
+        let _v = WriteOperationV2.Merger.finish(move _c)
+        merger.value.command_type = .Some(.WriteOperationV2(move _v))
+    }
+    if merger.s_5.len() != 0 {
+        let _c = merger.s_5.pop()
+        let _v = SqlCommand.Merger.finish(move _c)
+        merger.value.command_type = .Some(.SqlCommand(move _v))
+    }
+    if merger.s_6.len() != 0 {
+        let _c = merger.s_6.pop()
+        let _v = WriteStreamOperationStart.Merger.finish(move _c)
+        merger.value.command_type = .Some(.WriteStreamOperationStart(move _v))
+    }
+    if merger.s_13.len() != 0 {
+        let _c = merger.s_13.pop()
+        let _v = CreateResourceProfileCommand.Merger.finish(move _c)
+        merger.value.command_type = .Some(.CreateResourceProfileCommand(move _v))
+    }
+    if merger.s_14.len() != 0 {
+        let _c = merger.s_14.pop()
+        let _v = CheckpointCommand.Merger.finish(move _c)
+        merger.value.command_type = .Some(.CheckpointCommand(move _v))
+    }
+    if merger.s_16.len() != 0 {
+        let _c = merger.s_16.pop()
+        let _v = MergeIntoTableCommand.Merger.finish(move _c)
+        merger.value.command_type = .Some(.MergeIntoTableCommand(move _v))
+    }
+    if merger.s_17.len() != 0 {
+        let _c = merger.s_17.pop()
+        let _v = MlCommand.Merger.finish(move _c)
+        merger.value.command_type = .Some(.MlCommand(move _v))
+    }
+    if merger.s_18.len() != 0 {
+        let _c = merger.s_18.pop()
+        let _v = ExecuteExternalCommand.Merger.finish(move _c)
+        merger.value.command_type = .Some(.ExecuteExternalCommand(move _v))
+    }
+    if merger.s_19.len() != 0 {
+        let _c = merger.s_19.pop()
+        let _v = PipelineCommand.Merger.finish(move _c)
+        merger.value.command_type = .Some(.PipelineCommand(move _v))
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn Command.Merger.merge_reader(
+    move merger: Command.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> Command.Merger fails { proto.Error } {
+    let out: Command = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => {
@@ -315,76 +409,147 @@ pub fn Command.merge_reader(move msg: Command, mut r: proto.Reader, data: [u8]) 
                         out.command_type = .Some(.RegisterFunction(merged))
                     },
                 }
+                merger.s_2 = std.buf.new()
+                merger.s_3 = std.buf.new()
+                merger.s_4 = std.buf.new()
+                merger.s_5 = std.buf.new()
+                merger.s_6 = std.buf.new()
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_16 = std.buf.new()
+                merger.s_17 = std.buf.new()
+                merger.s_18 = std.buf.new()
+                merger.s_19 = std.buf.new()
             },
             2 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.WriteOperation(base)) => {
-                        let merged = WriteOperation.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.WriteOperation(merged))
-                    },
-                    _ => {
-                        let fresh = WriteOperation {}
-                        let merged = WriteOperation.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.WriteOperation(merged))
-                    },
+                let _c = if merger.s_2.len() != 0 {
+                    merger.s_2.pop()
+                } else {
+                    merger.s_3 = std.buf.new()
+                    merger.s_4 = std.buf.new()
+                    merger.s_5 = std.buf.new()
+                    merger.s_6 = std.buf.new()
+                    merger.s_13 = std.buf.new()
+                    merger.s_14 = std.buf.new()
+                    merger.s_16 = std.buf.new()
+                    merger.s_17 = std.buf.new()
+                    merger.s_18 = std.buf.new()
+                    merger.s_19 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.WriteOperation(_p)) {
+                        _p
+                    } else { WriteOperation {} }
+                    WriteOperation.Merger.new(move _m)
                 }
+                let _m = WriteOperation.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_2.reserve(1)
+                merger.s_2.push(move _m)
             },
             3 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.CreateDataframeView(base)) => {
-                        let merged = CreateDataFrameViewCommand.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.CreateDataframeView(merged))
-                    },
-                    _ => {
-                        let fresh = CreateDataFrameViewCommand {}
-                        let merged = CreateDataFrameViewCommand.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.CreateDataframeView(merged))
-                    },
+                let _c = if merger.s_3.len() != 0 {
+                    merger.s_3.pop()
+                } else {
+                    merger.s_2 = std.buf.new()
+                    merger.s_4 = std.buf.new()
+                    merger.s_5 = std.buf.new()
+                    merger.s_6 = std.buf.new()
+                    merger.s_13 = std.buf.new()
+                    merger.s_14 = std.buf.new()
+                    merger.s_16 = std.buf.new()
+                    merger.s_17 = std.buf.new()
+                    merger.s_18 = std.buf.new()
+                    merger.s_19 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.CreateDataframeView(_p)) {
+                        _p
+                    } else { CreateDataFrameViewCommand {} }
+                    CreateDataFrameViewCommand.Merger.new(move _m)
                 }
+                let _m = CreateDataFrameViewCommand.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_3.reserve(1)
+                merger.s_3.push(move _m)
             },
             4 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.WriteOperationV2(base)) => {
-                        let merged = WriteOperationV2.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.WriteOperationV2(merged))
-                    },
-                    _ => {
-                        let fresh = WriteOperationV2 {}
-                        let merged = WriteOperationV2.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.WriteOperationV2(merged))
-                    },
+                let _c = if merger.s_4.len() != 0 {
+                    merger.s_4.pop()
+                } else {
+                    merger.s_2 = std.buf.new()
+                    merger.s_3 = std.buf.new()
+                    merger.s_5 = std.buf.new()
+                    merger.s_6 = std.buf.new()
+                    merger.s_13 = std.buf.new()
+                    merger.s_14 = std.buf.new()
+                    merger.s_16 = std.buf.new()
+                    merger.s_17 = std.buf.new()
+                    merger.s_18 = std.buf.new()
+                    merger.s_19 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.WriteOperationV2(_p)) {
+                        _p
+                    } else { WriteOperationV2 {} }
+                    WriteOperationV2.Merger.new(move _m)
                 }
+                let _m = WriteOperationV2.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_4.reserve(1)
+                merger.s_4.push(move _m)
             },
             5 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.SqlCommand(base)) => {
-                        let merged = SqlCommand.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.SqlCommand(merged))
-                    },
-                    _ => {
-                        let fresh = SqlCommand {}
-                        let merged = SqlCommand.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.SqlCommand(merged))
-                    },
+                let _c = if merger.s_5.len() != 0 {
+                    merger.s_5.pop()
+                } else {
+                    merger.s_2 = std.buf.new()
+                    merger.s_3 = std.buf.new()
+                    merger.s_4 = std.buf.new()
+                    merger.s_6 = std.buf.new()
+                    merger.s_13 = std.buf.new()
+                    merger.s_14 = std.buf.new()
+                    merger.s_16 = std.buf.new()
+                    merger.s_17 = std.buf.new()
+                    merger.s_18 = std.buf.new()
+                    merger.s_19 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.SqlCommand(_p)) {
+                        _p
+                    } else { SqlCommand {} }
+                    SqlCommand.Merger.new(move _m)
                 }
+                let _m = SqlCommand.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_5.reserve(1)
+                merger.s_5.push(move _m)
             },
             6 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.WriteStreamOperationStart(base)) => {
-                        let merged = WriteStreamOperationStart.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.WriteStreamOperationStart(merged))
-                    },
-                    _ => {
-                        let fresh = WriteStreamOperationStart {}
-                        let merged = WriteStreamOperationStart.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.WriteStreamOperationStart(merged))
-                    },
+                let _c = if merger.s_6.len() != 0 {
+                    merger.s_6.pop()
+                } else {
+                    merger.s_2 = std.buf.new()
+                    merger.s_3 = std.buf.new()
+                    merger.s_4 = std.buf.new()
+                    merger.s_5 = std.buf.new()
+                    merger.s_13 = std.buf.new()
+                    merger.s_14 = std.buf.new()
+                    merger.s_16 = std.buf.new()
+                    merger.s_17 = std.buf.new()
+                    merger.s_18 = std.buf.new()
+                    merger.s_19 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.WriteStreamOperationStart(_p)) {
+                        _p
+                    } else { WriteStreamOperationStart {} }
+                    WriteStreamOperationStart.Merger.new(move _m)
                 }
+                let _m = WriteStreamOperationStart.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_6.reserve(1)
+                merger.s_6.push(move _m)
             },
             7 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -399,6 +564,17 @@ pub fn Command.merge_reader(move msg: Command, mut r: proto.Reader, data: [u8]) 
                         out.command_type = .Some(.StreamingQueryCommand(merged))
                     },
                 }
+                merger.s_2 = std.buf.new()
+                merger.s_3 = std.buf.new()
+                merger.s_4 = std.buf.new()
+                merger.s_5 = std.buf.new()
+                merger.s_6 = std.buf.new()
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_16 = std.buf.new()
+                merger.s_17 = std.buf.new()
+                merger.s_18 = std.buf.new()
+                merger.s_19 = std.buf.new()
             },
             8 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -413,6 +589,17 @@ pub fn Command.merge_reader(move msg: Command, mut r: proto.Reader, data: [u8]) 
                         out.command_type = .Some(.GetResourcesCommand(merged))
                     },
                 }
+                merger.s_2 = std.buf.new()
+                merger.s_3 = std.buf.new()
+                merger.s_4 = std.buf.new()
+                merger.s_5 = std.buf.new()
+                merger.s_6 = std.buf.new()
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_16 = std.buf.new()
+                merger.s_17 = std.buf.new()
+                merger.s_18 = std.buf.new()
+                merger.s_19 = std.buf.new()
             },
             9 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -427,6 +614,17 @@ pub fn Command.merge_reader(move msg: Command, mut r: proto.Reader, data: [u8]) 
                         out.command_type = .Some(.StreamingQueryManagerCommand(merged))
                     },
                 }
+                merger.s_2 = std.buf.new()
+                merger.s_3 = std.buf.new()
+                merger.s_4 = std.buf.new()
+                merger.s_5 = std.buf.new()
+                merger.s_6 = std.buf.new()
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_16 = std.buf.new()
+                merger.s_17 = std.buf.new()
+                merger.s_18 = std.buf.new()
+                merger.s_19 = std.buf.new()
             },
             10 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -441,6 +639,17 @@ pub fn Command.merge_reader(move msg: Command, mut r: proto.Reader, data: [u8]) 
                         out.command_type = .Some(.RegisterTableFunction(merged))
                     },
                 }
+                merger.s_2 = std.buf.new()
+                merger.s_3 = std.buf.new()
+                merger.s_4 = std.buf.new()
+                merger.s_5 = std.buf.new()
+                merger.s_6 = std.buf.new()
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_16 = std.buf.new()
+                merger.s_17 = std.buf.new()
+                merger.s_18 = std.buf.new()
+                merger.s_19 = std.buf.new()
             },
             11 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -455,6 +664,17 @@ pub fn Command.merge_reader(move msg: Command, mut r: proto.Reader, data: [u8]) 
                         out.command_type = .Some(.StreamingQueryListenerBusCommand(merged))
                     },
                 }
+                merger.s_2 = std.buf.new()
+                merger.s_3 = std.buf.new()
+                merger.s_4 = std.buf.new()
+                merger.s_5 = std.buf.new()
+                merger.s_6 = std.buf.new()
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_16 = std.buf.new()
+                merger.s_17 = std.buf.new()
+                merger.s_18 = std.buf.new()
+                merger.s_19 = std.buf.new()
             },
             12 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -469,34 +689,69 @@ pub fn Command.merge_reader(move msg: Command, mut r: proto.Reader, data: [u8]) 
                         out.command_type = .Some(.RegisterDataSource(merged))
                     },
                 }
+                merger.s_2 = std.buf.new()
+                merger.s_3 = std.buf.new()
+                merger.s_4 = std.buf.new()
+                merger.s_5 = std.buf.new()
+                merger.s_6 = std.buf.new()
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_16 = std.buf.new()
+                merger.s_17 = std.buf.new()
+                merger.s_18 = std.buf.new()
+                merger.s_19 = std.buf.new()
             },
             13 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.CreateResourceProfileCommand(base)) => {
-                        let merged = CreateResourceProfileCommand.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.CreateResourceProfileCommand(merged))
-                    },
-                    _ => {
-                        let fresh = CreateResourceProfileCommand {}
-                        let merged = CreateResourceProfileCommand.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.CreateResourceProfileCommand(merged))
-                    },
+                let _c = if merger.s_13.len() != 0 {
+                    merger.s_13.pop()
+                } else {
+                    merger.s_2 = std.buf.new()
+                    merger.s_3 = std.buf.new()
+                    merger.s_4 = std.buf.new()
+                    merger.s_5 = std.buf.new()
+                    merger.s_6 = std.buf.new()
+                    merger.s_14 = std.buf.new()
+                    merger.s_16 = std.buf.new()
+                    merger.s_17 = std.buf.new()
+                    merger.s_18 = std.buf.new()
+                    merger.s_19 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.CreateResourceProfileCommand(_p)) {
+                        _p
+                    } else { CreateResourceProfileCommand {} }
+                    CreateResourceProfileCommand.Merger.new(move _m)
                 }
+                let _m = CreateResourceProfileCommand.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_13.reserve(1)
+                merger.s_13.push(move _m)
             },
             14 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.CheckpointCommand(base)) => {
-                        let merged = CheckpointCommand.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.CheckpointCommand(merged))
-                    },
-                    _ => {
-                        let fresh = CheckpointCommand {}
-                        let merged = CheckpointCommand.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.CheckpointCommand(merged))
-                    },
+                let _c = if merger.s_14.len() != 0 {
+                    merger.s_14.pop()
+                } else {
+                    merger.s_2 = std.buf.new()
+                    merger.s_3 = std.buf.new()
+                    merger.s_4 = std.buf.new()
+                    merger.s_5 = std.buf.new()
+                    merger.s_6 = std.buf.new()
+                    merger.s_13 = std.buf.new()
+                    merger.s_16 = std.buf.new()
+                    merger.s_17 = std.buf.new()
+                    merger.s_18 = std.buf.new()
+                    merger.s_19 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.CheckpointCommand(_p)) {
+                        _p
+                    } else { CheckpointCommand {} }
+                    CheckpointCommand.Merger.new(move _m)
                 }
+                let _m = CheckpointCommand.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_14.reserve(1)
+                merger.s_14.push(move _m)
             },
             15 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -511,62 +766,121 @@ pub fn Command.merge_reader(move msg: Command, mut r: proto.Reader, data: [u8]) 
                         out.command_type = .Some(.RemoveCachedRemoteRelationCommand(merged))
                     },
                 }
+                merger.s_2 = std.buf.new()
+                merger.s_3 = std.buf.new()
+                merger.s_4 = std.buf.new()
+                merger.s_5 = std.buf.new()
+                merger.s_6 = std.buf.new()
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_16 = std.buf.new()
+                merger.s_17 = std.buf.new()
+                merger.s_18 = std.buf.new()
+                merger.s_19 = std.buf.new()
             },
             16 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.MergeIntoTableCommand(base)) => {
-                        let merged = MergeIntoTableCommand.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.MergeIntoTableCommand(merged))
-                    },
-                    _ => {
-                        let fresh = MergeIntoTableCommand {}
-                        let merged = MergeIntoTableCommand.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.MergeIntoTableCommand(merged))
-                    },
+                let _c = if merger.s_16.len() != 0 {
+                    merger.s_16.pop()
+                } else {
+                    merger.s_2 = std.buf.new()
+                    merger.s_3 = std.buf.new()
+                    merger.s_4 = std.buf.new()
+                    merger.s_5 = std.buf.new()
+                    merger.s_6 = std.buf.new()
+                    merger.s_13 = std.buf.new()
+                    merger.s_14 = std.buf.new()
+                    merger.s_17 = std.buf.new()
+                    merger.s_18 = std.buf.new()
+                    merger.s_19 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.MergeIntoTableCommand(_p)) {
+                        _p
+                    } else { MergeIntoTableCommand {} }
+                    MergeIntoTableCommand.Merger.new(move _m)
                 }
+                let _m = MergeIntoTableCommand.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_16.reserve(1)
+                merger.s_16.push(move _m)
             },
             17 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.MlCommand(base)) => {
-                        let merged = MlCommand.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.MlCommand(merged))
-                    },
-                    _ => {
-                        let fresh = MlCommand {}
-                        let merged = MlCommand.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.MlCommand(merged))
-                    },
+                let _c = if merger.s_17.len() != 0 {
+                    merger.s_17.pop()
+                } else {
+                    merger.s_2 = std.buf.new()
+                    merger.s_3 = std.buf.new()
+                    merger.s_4 = std.buf.new()
+                    merger.s_5 = std.buf.new()
+                    merger.s_6 = std.buf.new()
+                    merger.s_13 = std.buf.new()
+                    merger.s_14 = std.buf.new()
+                    merger.s_16 = std.buf.new()
+                    merger.s_18 = std.buf.new()
+                    merger.s_19 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.MlCommand(_p)) {
+                        _p
+                    } else { MlCommand {} }
+                    MlCommand.Merger.new(move _m)
                 }
+                let _m = MlCommand.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_17.reserve(1)
+                merger.s_17.push(move _m)
             },
             18 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.ExecuteExternalCommand(base)) => {
-                        let merged = ExecuteExternalCommand.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.ExecuteExternalCommand(merged))
-                    },
-                    _ => {
-                        let fresh = ExecuteExternalCommand {}
-                        let merged = ExecuteExternalCommand.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.ExecuteExternalCommand(merged))
-                    },
+                let _c = if merger.s_18.len() != 0 {
+                    merger.s_18.pop()
+                } else {
+                    merger.s_2 = std.buf.new()
+                    merger.s_3 = std.buf.new()
+                    merger.s_4 = std.buf.new()
+                    merger.s_5 = std.buf.new()
+                    merger.s_6 = std.buf.new()
+                    merger.s_13 = std.buf.new()
+                    merger.s_14 = std.buf.new()
+                    merger.s_16 = std.buf.new()
+                    merger.s_17 = std.buf.new()
+                    merger.s_19 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.ExecuteExternalCommand(_p)) {
+                        _p
+                    } else { ExecuteExternalCommand {} }
+                    ExecuteExternalCommand.Merger.new(move _m)
                 }
+                let _m = ExecuteExternalCommand.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_18.reserve(1)
+                merger.s_18.push(move _m)
             },
             19 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.command_type {
-                    .Some(.PipelineCommand(base)) => {
-                        let merged = PipelineCommand.merge_reader(move base, mut sub, data)?
-                        out.command_type = .Some(.PipelineCommand(merged))
-                    },
-                    _ => {
-                        let fresh = PipelineCommand {}
-                        let merged = PipelineCommand.merge_reader(move fresh, mut sub, data)?
-                        out.command_type = .Some(.PipelineCommand(merged))
-                    },
+                let _c = if merger.s_19.len() != 0 {
+                    merger.s_19.pop()
+                } else {
+                    merger.s_2 = std.buf.new()
+                    merger.s_3 = std.buf.new()
+                    merger.s_4 = std.buf.new()
+                    merger.s_5 = std.buf.new()
+                    merger.s_6 = std.buf.new()
+                    merger.s_13 = std.buf.new()
+                    merger.s_14 = std.buf.new()
+                    merger.s_16 = std.buf.new()
+                    merger.s_17 = std.buf.new()
+                    merger.s_18 = std.buf.new()
+                    let _m = if out.command_type.take() is .Some(.PipelineCommand(_p)) {
+                        _p
+                    } else { PipelineCommand {} }
+                    PipelineCommand.Merger.new(move _m)
                 }
+                let _m = PipelineCommand.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_19.reserve(1)
+                merger.s_19.push(move _m)
             },
             999 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -581,11 +895,23 @@ pub fn Command.merge_reader(move msg: Command, mut r: proto.Reader, data: [u8]) 
                         out.command_type = .Some(.Extension(merged))
                     },
                 }
+                merger.s_2 = std.buf.new()
+                merger.s_3 = std.buf.new()
+                merger.s_4 = std.buf.new()
+                merger.s_5 = std.buf.new()
+                merger.s_6 = std.buf.new()
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_16 = std.buf.new()
+                merger.s_17 = std.buf.new()
+                merger.s_18 = std.buf.new()
+                merger.s_19 = std.buf.new()
             },
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
 @derive(std.Default)
@@ -775,7 +1101,43 @@ pub fn SqlCommand.decode(data: [u8], opts: proto.Options) -> SqlCommand fails { 
 }
 
 pub fn SqlCommand.merge_reader(move msg: SqlCommand, mut r: proto.Reader, data: [u8]) -> SqlCommand fails { proto.Error } {
-    let out: SqlCommand = msg
+    let _m = SqlCommand.Merger.new(move msg)
+    _m = SqlCommand.Merger.merge_reader(move _m, mut r, data)?
+    SqlCommand.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct SqlCommand.Merger {
+    priv value: SqlCommand,
+    priv m_2: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+    priv m_4: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+    priv s_6: buf<Relation.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn SqlCommand.Merger.new(move msg: SqlCommand) -> SqlCommand.Merger {
+    SqlCommand.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn SqlCommand.Merger.finish(move merger: SqlCommand.Merger) -> SqlCommand {
+    if merger.s_6.len() != 0 {
+        let _c = merger.s_6.pop()
+        let _v = Relation.Merger.finish(move _c)
+        merger.value.input = .Some(move _v)
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn SqlCommand.Merger.merge_reader(
+    move merger: SqlCommand.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> SqlCommand.Merger fails { proto.Error } {
+    let out: SqlCommand = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => out.sql = r.string(data, f)?,
@@ -783,7 +1145,9 @@ pub fn SqlCommand.merge_reader(move msg: SqlCommand, mut r: proto.Reader, data: 
                 let sub = r.child(data, f)?
                 let entry = SqlCommand_ArgsEntry {}
                 let incoming = SqlCommand_ArgsEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_SqlCommand_ArgsEntry(out.args, incoming.key)
+                let idx: std.Option<u64> = find_index_SqlCommand_ArgsEntry(
+                    out.args, mut merger.m_2, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let SqlCommand_ArgsEntry { key: _, value, unknown } = move incoming
@@ -811,7 +1175,9 @@ pub fn SqlCommand.merge_reader(move msg: SqlCommand, mut r: proto.Reader, data: 
                 let sub = r.child(data, f)?
                 let entry = SqlCommand_NamedArgumentsEntry {}
                 let incoming = SqlCommand_NamedArgumentsEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_SqlCommand_NamedArgumentsEntry(out.named_arguments, incoming.key)
+                let idx: std.Option<u64> = find_index_SqlCommand_NamedArgumentsEntry(
+                    out.named_arguments, mut merger.m_4, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let SqlCommand_NamedArgumentsEntry { key: _, value, unknown } = move incoming
@@ -835,39 +1201,93 @@ pub fn SqlCommand.merge_reader(move msg: SqlCommand, mut r: proto.Reader, data: 
                 let item = Expression.merge_reader(move fresh, mut sub, data)?
                 out.pos_arguments.push(item)
             },
-            6 if f.wire() is .LengthDelimited =>
-                {
-                    let sub = r.child(data, f)?
-                    match out.input {
-                        .Some(base) => {
-                            let merged = Relation.merge_reader(move base, mut sub, data)?
-                            out.input = .Some(merged)
-                        },
-                        .None => {
-                            let fresh = Relation {}
-                            let merged = Relation.merge_reader(move fresh, mut sub, data)?
-                            out.input = .Some(merged)
-                        },
-                    }
-                },
+            6 if f.wire() is .LengthDelimited => {
+                let sub = r.child(data, f)?
+                let _c = if merger.s_6.len() != 0 {
+                    merger.s_6.pop()
+                } else {
+                    let _m = if out.input.take() is .Some(_p) {
+                        _p
+                    } else { Relation {} }
+                    Relation.Merger.new(move _m)
+                }
+                let _m = Relation.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_6.reserve(1)
+                merger.s_6.push(move _m)
+            },
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
-priv fn find_index_SqlCommand_ArgsEntry(items: std.Vec<SqlCommand_ArgsEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_SqlCommand_ArgsEntry(
+    items: std.Vec<SqlCommand_ArgsEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
-priv fn find_index_SqlCommand_NamedArgumentsEntry(items: std.Vec<SqlCommand_NamedArgumentsEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_SqlCommand_NamedArgumentsEntry(
+    items: std.Vec<SqlCommand_NamedArgumentsEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
 @derive(std.Default)
@@ -909,31 +1329,67 @@ pub fn CreateDataFrameViewCommand.decode(data: [u8], opts: proto.Options) -> Cre
 }
 
 pub fn CreateDataFrameViewCommand.merge_reader(move msg: CreateDataFrameViewCommand, mut r: proto.Reader, data: [u8]) -> CreateDataFrameViewCommand fails { proto.Error } {
-    let out: CreateDataFrameViewCommand = msg
+    let _m = CreateDataFrameViewCommand.Merger.new(move msg)
+    _m = CreateDataFrameViewCommand.Merger.merge_reader(move _m, mut r, data)?
+    CreateDataFrameViewCommand.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct CreateDataFrameViewCommand.Merger {
+    priv value: CreateDataFrameViewCommand,
+    priv s_1: buf<Relation.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn CreateDataFrameViewCommand.Merger.new(move msg: CreateDataFrameViewCommand) -> CreateDataFrameViewCommand.Merger {
+    CreateDataFrameViewCommand.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn CreateDataFrameViewCommand.Merger.finish(move merger: CreateDataFrameViewCommand.Merger) -> CreateDataFrameViewCommand {
+    if merger.s_1.len() != 0 {
+        let _c = merger.s_1.pop()
+        let _v = Relation.Merger.finish(move _c)
+        merger.value.input = .Some(move _v)
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn CreateDataFrameViewCommand.Merger.merge_reader(
+    move merger: CreateDataFrameViewCommand.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> CreateDataFrameViewCommand.Merger fails { proto.Error } {
+    let out: CreateDataFrameViewCommand = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
-            1 if f.wire() is .LengthDelimited =>
-                {
-                    let sub = r.child(data, f)?
-                    match out.input {
-                        .Some(base) => {
-                            let merged = Relation.merge_reader(move base, mut sub, data)?
-                            out.input = .Some(merged)
-                        },
-                        .None => {
-                            let fresh = Relation {}
-                            let merged = Relation.merge_reader(move fresh, mut sub, data)?
-                            out.input = .Some(merged)
-                        },
-                    }
-                },
+            1 if f.wire() is .LengthDelimited => {
+                let sub = r.child(data, f)?
+                let _c = if merger.s_1.len() != 0 {
+                    merger.s_1.pop()
+                } else {
+                    let _m = if out.input.take() is .Some(_p) {
+                        _p
+                    } else { Relation {} }
+                    Relation.Merger.new(move _m)
+                }
+                let _m = Relation.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_1.reserve(1)
+                merger.s_1.push(move _m)
+            },
             2 if f.wire() is .LengthDelimited => out.name = r.string(data, f)?,
             3 if f.wire() is .Varint => out.is_global = r.bool(data, f)?,
             4 if f.wire() is .Varint => out.replace = r.bool(data, f)?,
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
 @derive(std.Eq, std.Show, std.Default)
@@ -1066,24 +1522,60 @@ pub fn WriteOperation.decode(data: [u8], opts: proto.Options) -> WriteOperation 
 }
 
 pub fn WriteOperation.merge_reader(move msg: WriteOperation, mut r: proto.Reader, data: [u8]) -> WriteOperation fails { proto.Error } {
-    let out: WriteOperation = msg
+    let _m = WriteOperation.Merger.new(move msg)
+    _m = WriteOperation.Merger.merge_reader(move _m, mut r, data)?
+    WriteOperation.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct WriteOperation.Merger {
+    priv value: WriteOperation,
+    priv m_9: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+    priv s_1: buf<Relation.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn WriteOperation.Merger.new(move msg: WriteOperation) -> WriteOperation.Merger {
+    WriteOperation.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn WriteOperation.Merger.finish(move merger: WriteOperation.Merger) -> WriteOperation {
+    if merger.s_1.len() != 0 {
+        let _c = merger.s_1.pop()
+        let _v = Relation.Merger.finish(move _c)
+        merger.value.input = .Some(move _v)
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn WriteOperation.Merger.merge_reader(
+    move merger: WriteOperation.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> WriteOperation.Merger fails { proto.Error } {
+    let out: WriteOperation = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
-            1 if f.wire() is .LengthDelimited =>
-                {
-                    let sub = r.child(data, f)?
-                    match out.input {
-                        .Some(base) => {
-                            let merged = Relation.merge_reader(move base, mut sub, data)?
-                            out.input = .Some(merged)
-                        },
-                        .None => {
-                            let fresh = Relation {}
-                            let merged = Relation.merge_reader(move fresh, mut sub, data)?
-                            out.input = .Some(merged)
-                        },
-                    }
-                },
+            1 if f.wire() is .LengthDelimited => {
+                let sub = r.child(data, f)?
+                let _c = if merger.s_1.len() != 0 {
+                    merger.s_1.pop()
+                } else {
+                    let _m = if out.input.take() is .Some(_p) {
+                        _p
+                    } else { Relation {} }
+                    Relation.Merger.new(move _m)
+                }
+                let _m = Relation.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_1.reserve(1)
+                merger.s_1.push(move _m)
+            },
             2 if f.wire() is .LengthDelimited => out.source = .Some(r.string(data, f)?),
             3 if f.wire() is .LengthDelimited => out.save_type = .Some(.Path(r.string(data, f)?)),
             4 if f.wire() is .LengthDelimited => {
@@ -1122,7 +1614,9 @@ pub fn WriteOperation.merge_reader(move msg: WriteOperation, mut r: proto.Reader
                 let sub = r.child(data, f)?
                 let entry = WriteOperation_OptionsEntry {}
                 let incoming = WriteOperation_OptionsEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_WriteOperation_OptionsEntry(out.options, incoming.key)
+                let idx: std.Option<u64> = find_index_WriteOperation_OptionsEntry(
+                    out.options, mut merger.m_9, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let WriteOperation_OptionsEntry { key: _, value, unknown } = move incoming
@@ -1145,14 +1639,41 @@ pub fn WriteOperation.merge_reader(move msg: WriteOperation, mut r: proto.Reader
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
-priv fn find_index_WriteOperation_OptionsEntry(items: std.Vec<WriteOperation_OptionsEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_WriteOperation_OptionsEntry(
+    items: std.Vec<WriteOperation_OptionsEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
 @derive(std.Eq, std.Show, std.Default)
@@ -1414,24 +1935,61 @@ pub fn WriteOperationV2.decode(data: [u8], opts: proto.Options) -> WriteOperatio
 }
 
 pub fn WriteOperationV2.merge_reader(move msg: WriteOperationV2, mut r: proto.Reader, data: [u8]) -> WriteOperationV2 fails { proto.Error } {
-    let out: WriteOperationV2 = msg
+    let _m = WriteOperationV2.Merger.new(move msg)
+    _m = WriteOperationV2.Merger.merge_reader(move _m, mut r, data)?
+    WriteOperationV2.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct WriteOperationV2.Merger {
+    priv value: WriteOperationV2,
+    priv m_5: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+    priv m_6: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+    priv s_1: buf<Relation.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn WriteOperationV2.Merger.new(move msg: WriteOperationV2) -> WriteOperationV2.Merger {
+    WriteOperationV2.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn WriteOperationV2.Merger.finish(move merger: WriteOperationV2.Merger) -> WriteOperationV2 {
+    if merger.s_1.len() != 0 {
+        let _c = merger.s_1.pop()
+        let _v = Relation.Merger.finish(move _c)
+        merger.value.input = .Some(move _v)
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn WriteOperationV2.Merger.merge_reader(
+    move merger: WriteOperationV2.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> WriteOperationV2.Merger fails { proto.Error } {
+    let out: WriteOperationV2 = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
-            1 if f.wire() is .LengthDelimited =>
-                {
-                    let sub = r.child(data, f)?
-                    match out.input {
-                        .Some(base) => {
-                            let merged = Relation.merge_reader(move base, mut sub, data)?
-                            out.input = .Some(merged)
-                        },
-                        .None => {
-                            let fresh = Relation {}
-                            let merged = Relation.merge_reader(move fresh, mut sub, data)?
-                            out.input = .Some(merged)
-                        },
-                    }
-                },
+            1 if f.wire() is .LengthDelimited => {
+                let sub = r.child(data, f)?
+                let _c = if merger.s_1.len() != 0 {
+                    merger.s_1.pop()
+                } else {
+                    let _m = if out.input.take() is .Some(_p) {
+                        _p
+                    } else { Relation {} }
+                    Relation.Merger.new(move _m)
+                }
+                let _m = Relation.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_1.reserve(1)
+                merger.s_1.push(move _m)
+            },
             2 if f.wire() is .LengthDelimited => out.table_name = r.string(data, f)?,
             3 if f.wire() is .LengthDelimited => out.provider = .Some(r.string(data, f)?),
             4 if f.wire() is .LengthDelimited => {
@@ -1444,7 +2002,9 @@ pub fn WriteOperationV2.merge_reader(move msg: WriteOperationV2, mut r: proto.Re
                 let sub = r.child(data, f)?
                 let entry = WriteOperationV2_OptionsEntry {}
                 let incoming = WriteOperationV2_OptionsEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_WriteOperationV2_OptionsEntry(out.options, incoming.key)
+                let idx: std.Option<u64> = find_index_WriteOperationV2_OptionsEntry(
+                    out.options, mut merger.m_5, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let WriteOperationV2_OptionsEntry { key: _, value, unknown } = move incoming
@@ -1466,7 +2026,9 @@ pub fn WriteOperationV2.merge_reader(move msg: WriteOperationV2, mut r: proto.Re
                 let sub = r.child(data, f)?
                 let entry = WriteOperationV2_TablePropertiesEntry {}
                 let incoming = WriteOperationV2_TablePropertiesEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_WriteOperationV2_TablePropertiesEntry(out.table_properties, incoming.key)
+                let idx: std.Option<u64> = find_index_WriteOperationV2_TablePropertiesEntry(
+                    out.table_properties, mut merger.m_6, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let WriteOperationV2_TablePropertiesEntry { key: _, value, unknown } = move incoming
@@ -1505,21 +2067,74 @@ pub fn WriteOperationV2.merge_reader(move msg: WriteOperationV2, mut r: proto.Re
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
-priv fn find_index_WriteOperationV2_OptionsEntry(items: std.Vec<WriteOperationV2_OptionsEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_WriteOperationV2_OptionsEntry(
+    items: std.Vec<WriteOperationV2_OptionsEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
-priv fn find_index_WriteOperationV2_TablePropertiesEntry(items: std.Vec<WriteOperationV2_TablePropertiesEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_WriteOperationV2_TablePropertiesEntry(
+    items: std.Vec<WriteOperationV2_TablePropertiesEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
 @derive(std.Eq, std.Show, std.Default)
@@ -1674,30 +2289,68 @@ pub fn WriteStreamOperationStart.decode(data: [u8], opts: proto.Options) -> Writ
 }
 
 pub fn WriteStreamOperationStart.merge_reader(move msg: WriteStreamOperationStart, mut r: proto.Reader, data: [u8]) -> WriteStreamOperationStart fails { proto.Error } {
-    let out: WriteStreamOperationStart = msg
+    let _m = WriteStreamOperationStart.Merger.new(move msg)
+    _m = WriteStreamOperationStart.Merger.merge_reader(move _m, mut r, data)?
+    WriteStreamOperationStart.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct WriteStreamOperationStart.Merger {
+    priv value: WriteStreamOperationStart,
+    priv m_3: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+    priv s_1: buf<Relation.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn WriteStreamOperationStart.Merger.new(move msg: WriteStreamOperationStart) -> WriteStreamOperationStart.Merger {
+    WriteStreamOperationStart.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn WriteStreamOperationStart.Merger.finish(move merger: WriteStreamOperationStart.Merger) -> WriteStreamOperationStart {
+    if merger.s_1.len() != 0 {
+        let _c = merger.s_1.pop()
+        let _v = Relation.Merger.finish(move _c)
+        merger.value.input = .Some(move _v)
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn WriteStreamOperationStart.Merger.merge_reader(
+    move merger: WriteStreamOperationStart.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> WriteStreamOperationStart.Merger fails { proto.Error } {
+    let out: WriteStreamOperationStart = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
-            1 if f.wire() is .LengthDelimited =>
-                {
-                    let sub = r.child(data, f)?
-                    match out.input {
-                        .Some(base) => {
-                            let merged = Relation.merge_reader(move base, mut sub, data)?
-                            out.input = .Some(merged)
-                        },
-                        .None => {
-                            let fresh = Relation {}
-                            let merged = Relation.merge_reader(move fresh, mut sub, data)?
-                            out.input = .Some(merged)
-                        },
-                    }
-                },
+            1 if f.wire() is .LengthDelimited => {
+                let sub = r.child(data, f)?
+                let _c = if merger.s_1.len() != 0 {
+                    merger.s_1.pop()
+                } else {
+                    let _m = if out.input.take() is .Some(_p) {
+                        _p
+                    } else { Relation {} }
+                    Relation.Merger.new(move _m)
+                }
+                let _m = Relation.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_1.reserve(1)
+                merger.s_1.push(move _m)
+            },
             2 if f.wire() is .LengthDelimited => out.format = r.string(data, f)?,
             3 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
                 let entry = WriteStreamOperationStart_OptionsEntry {}
                 let incoming = WriteStreamOperationStart_OptionsEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_WriteStreamOperationStart_OptionsEntry(out.options, incoming.key)
+                let idx: std.Option<u64> = find_index_WriteStreamOperationStart_OptionsEntry(
+                    out.options, mut merger.m_3, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let WriteStreamOperationStart_OptionsEntry { key: _, value, unknown } = move incoming
@@ -1759,14 +2412,41 @@ pub fn WriteStreamOperationStart.merge_reader(move msg: WriteStreamOperationStar
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
-priv fn find_index_WriteStreamOperationStart_OptionsEntry(items: std.Vec<WriteStreamOperationStart_OptionsEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_WriteStreamOperationStart_OptionsEntry(
+    items: std.Vec<WriteStreamOperationStart_OptionsEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
 pub enum StreamingForeachFunction_Function {
@@ -3420,14 +4100,43 @@ pub fn GetResourcesCommandResult.decode(data: [u8], opts: proto.Options) -> GetR
 }
 
 pub fn GetResourcesCommandResult.merge_reader(move msg: GetResourcesCommandResult, mut r: proto.Reader, data: [u8]) -> GetResourcesCommandResult fails { proto.Error } {
-    let out: GetResourcesCommandResult = msg
+    let _m = GetResourcesCommandResult.Merger.new(move msg)
+    _m = GetResourcesCommandResult.Merger.merge_reader(move _m, mut r, data)?
+    GetResourcesCommandResult.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct GetResourcesCommandResult.Merger {
+    priv value: GetResourcesCommandResult,
+    priv m_1: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn GetResourcesCommandResult.Merger.new(move msg: GetResourcesCommandResult) -> GetResourcesCommandResult.Merger {
+    GetResourcesCommandResult.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+pub fn GetResourcesCommandResult.Merger.finish(move merger: GetResourcesCommandResult.Merger) -> GetResourcesCommandResult {
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+pub fn GetResourcesCommandResult.Merger.merge_reader(
+    move merger: GetResourcesCommandResult.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> GetResourcesCommandResult.Merger fails { proto.Error } {
+    let out: GetResourcesCommandResult = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
                 let entry = GetResourcesCommandResult_ResourcesEntry {}
                 let incoming = GetResourcesCommandResult_ResourcesEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_GetResourcesCommandResult_ResourcesEntry(out.resources, incoming.key)
+                let idx: std.Option<u64> = find_index_GetResourcesCommandResult_ResourcesEntry(
+                    out.resources, mut merger.m_1, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let GetResourcesCommandResult_ResourcesEntry { key: _, value, unknown } = move incoming
@@ -3448,14 +4157,41 @@ pub fn GetResourcesCommandResult.merge_reader(move msg: GetResourcesCommandResul
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
-priv fn find_index_GetResourcesCommandResult_ResourcesEntry(items: std.Vec<GetResourcesCommandResult_ResourcesEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_GetResourcesCommandResult_ResourcesEntry(
+    items: std.Vec<GetResourcesCommandResult_ResourcesEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
 @derive(std.Eq, std.Show, std.Default)
@@ -3488,28 +4224,64 @@ pub fn CreateResourceProfileCommand.decode(data: [u8], opts: proto.Options) -> C
 }
 
 pub fn CreateResourceProfileCommand.merge_reader(move msg: CreateResourceProfileCommand, mut r: proto.Reader, data: [u8]) -> CreateResourceProfileCommand fails { proto.Error } {
-    let out: CreateResourceProfileCommand = msg
+    let _m = CreateResourceProfileCommand.Merger.new(move msg)
+    _m = CreateResourceProfileCommand.Merger.merge_reader(move _m, mut r, data)?
+    CreateResourceProfileCommand.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct CreateResourceProfileCommand.Merger {
+    priv value: CreateResourceProfileCommand,
+    priv s_1: buf<ResourceProfile.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn CreateResourceProfileCommand.Merger.new(move msg: CreateResourceProfileCommand) -> CreateResourceProfileCommand.Merger {
+    CreateResourceProfileCommand.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn CreateResourceProfileCommand.Merger.finish(move merger: CreateResourceProfileCommand.Merger) -> CreateResourceProfileCommand {
+    if merger.s_1.len() != 0 {
+        let _c = merger.s_1.pop()
+        let _v = ResourceProfile.Merger.finish(move _c)
+        merger.value.profile = .Some(move _v)
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn CreateResourceProfileCommand.Merger.merge_reader(
+    move merger: CreateResourceProfileCommand.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> CreateResourceProfileCommand.Merger fails { proto.Error } {
+    let out: CreateResourceProfileCommand = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
-            1 if f.wire() is .LengthDelimited =>
-                {
-                    let sub = r.child(data, f)?
-                    match out.profile {
-                        .Some(base) => {
-                            let merged = ResourceProfile.merge_reader(move base, mut sub, data)?
-                            out.profile = .Some(merged)
-                        },
-                        .None => {
-                            let fresh = ResourceProfile {}
-                            let merged = ResourceProfile.merge_reader(move fresh, mut sub, data)?
-                            out.profile = .Some(merged)
-                        },
-                    }
-                },
+            1 if f.wire() is .LengthDelimited => {
+                let sub = r.child(data, f)?
+                let _c = if merger.s_1.len() != 0 {
+                    merger.s_1.pop()
+                } else {
+                    let _m = if out.profile.take() is .Some(_p) {
+                        _p
+                    } else { ResourceProfile {} }
+                    ResourceProfile.Merger.new(move _m)
+                }
+                let _m = ResourceProfile.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_1.reserve(1)
+                merger.s_1.push(move _m)
+            },
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
 @derive(std.Eq, std.Show, std.Default)
@@ -3645,24 +4417,59 @@ pub fn CheckpointCommand.decode(data: [u8], opts: proto.Options) -> CheckpointCo
 }
 
 pub fn CheckpointCommand.merge_reader(move msg: CheckpointCommand, mut r: proto.Reader, data: [u8]) -> CheckpointCommand fails { proto.Error } {
-    let out: CheckpointCommand = msg
+    let _m = CheckpointCommand.Merger.new(move msg)
+    _m = CheckpointCommand.Merger.merge_reader(move _m, mut r, data)?
+    CheckpointCommand.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct CheckpointCommand.Merger {
+    priv value: CheckpointCommand,
+    priv s_1: buf<Relation.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn CheckpointCommand.Merger.new(move msg: CheckpointCommand) -> CheckpointCommand.Merger {
+    CheckpointCommand.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn CheckpointCommand.Merger.finish(move merger: CheckpointCommand.Merger) -> CheckpointCommand {
+    if merger.s_1.len() != 0 {
+        let _c = merger.s_1.pop()
+        let _v = Relation.Merger.finish(move _c)
+        merger.value.relation = .Some(move _v)
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn CheckpointCommand.Merger.merge_reader(
+    move merger: CheckpointCommand.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> CheckpointCommand.Merger fails { proto.Error } {
+    let out: CheckpointCommand = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
-            1 if f.wire() is .LengthDelimited =>
-                {
-                    let sub = r.child(data, f)?
-                    match out.relation {
-                        .Some(base) => {
-                            let merged = Relation.merge_reader(move base, mut sub, data)?
-                            out.relation = .Some(merged)
-                        },
-                        .None => {
-                            let fresh = Relation {}
-                            let merged = Relation.merge_reader(move fresh, mut sub, data)?
-                            out.relation = .Some(merged)
-                        },
-                    }
-                },
+            1 if f.wire() is .LengthDelimited => {
+                let sub = r.child(data, f)?
+                let _c = if merger.s_1.len() != 0 {
+                    merger.s_1.pop()
+                } else {
+                    let _m = if out.relation.take() is .Some(_p) {
+                        _p
+                    } else { Relation {} }
+                    Relation.Merger.new(move _m)
+                }
+                let _m = Relation.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_1.reserve(1)
+                merger.s_1.push(move _m)
+            },
             2 if f.wire() is .Varint => out.local = r.bool(data, f)?,
             3 if f.wire() is .Varint => out.eager = r.bool(data, f)?,
             4 if f.wire() is .LengthDelimited =>
@@ -3683,7 +4490,8 @@ pub fn CheckpointCommand.merge_reader(move msg: CheckpointCommand, mut r: proto.
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
 @derive(std.Default)
@@ -3734,25 +4542,60 @@ pub fn MergeIntoTableCommand.decode(data: [u8], opts: proto.Options) -> MergeInt
 }
 
 pub fn MergeIntoTableCommand.merge_reader(move msg: MergeIntoTableCommand, mut r: proto.Reader, data: [u8]) -> MergeIntoTableCommand fails { proto.Error } {
-    let out: MergeIntoTableCommand = msg
+    let _m = MergeIntoTableCommand.Merger.new(move msg)
+    _m = MergeIntoTableCommand.Merger.merge_reader(move _m, mut r, data)?
+    MergeIntoTableCommand.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct MergeIntoTableCommand.Merger {
+    priv value: MergeIntoTableCommand,
+    priv s_2: buf<Relation.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn MergeIntoTableCommand.Merger.new(move msg: MergeIntoTableCommand) -> MergeIntoTableCommand.Merger {
+    MergeIntoTableCommand.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn MergeIntoTableCommand.Merger.finish(move merger: MergeIntoTableCommand.Merger) -> MergeIntoTableCommand {
+    if merger.s_2.len() != 0 {
+        let _c = merger.s_2.pop()
+        let _v = Relation.Merger.finish(move _c)
+        merger.value.source_table_plan = .Some(move _v)
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn MergeIntoTableCommand.Merger.merge_reader(
+    move merger: MergeIntoTableCommand.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> MergeIntoTableCommand.Merger fails { proto.Error } {
+    let out: MergeIntoTableCommand = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => out.target_table_name = r.string(data, f)?,
-            2 if f.wire() is .LengthDelimited =>
-                {
-                    let sub = r.child(data, f)?
-                    match out.source_table_plan {
-                        .Some(base) => {
-                            let merged = Relation.merge_reader(move base, mut sub, data)?
-                            out.source_table_plan = .Some(merged)
-                        },
-                        .None => {
-                            let fresh = Relation {}
-                            let merged = Relation.merge_reader(move fresh, mut sub, data)?
-                            out.source_table_plan = .Some(merged)
-                        },
-                    }
-                },
+            2 if f.wire() is .LengthDelimited => {
+                let sub = r.child(data, f)?
+                let _c = if merger.s_2.len() != 0 {
+                    merger.s_2.pop()
+                } else {
+                    let _m = if out.source_table_plan.take() is .Some(_p) {
+                        _p
+                    } else { Relation {} }
+                    Relation.Merger.new(move _m)
+                }
+                let _m = Relation.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_2.reserve(1)
+                merger.s_2.push(move _m)
+            },
             3 if f.wire() is .LengthDelimited =>
                 {
                     let sub = r.child(data, f)?
@@ -3790,7 +4633,8 @@ pub fn MergeIntoTableCommand.merge_reader(move msg: MergeIntoTableCommand, mut r
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
 @derive(std.Eq, std.Show, std.Default)
@@ -3886,7 +4730,34 @@ pub fn ExecuteExternalCommand.decode(data: [u8], opts: proto.Options) -> Execute
 }
 
 pub fn ExecuteExternalCommand.merge_reader(move msg: ExecuteExternalCommand, mut r: proto.Reader, data: [u8]) -> ExecuteExternalCommand fails { proto.Error } {
-    let out: ExecuteExternalCommand = msg
+    let _m = ExecuteExternalCommand.Merger.new(move msg)
+    _m = ExecuteExternalCommand.Merger.merge_reader(move _m, mut r, data)?
+    ExecuteExternalCommand.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct ExecuteExternalCommand.Merger {
+    priv value: ExecuteExternalCommand,
+    priv m_3: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn ExecuteExternalCommand.Merger.new(move msg: ExecuteExternalCommand) -> ExecuteExternalCommand.Merger {
+    ExecuteExternalCommand.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+pub fn ExecuteExternalCommand.Merger.finish(move merger: ExecuteExternalCommand.Merger) -> ExecuteExternalCommand {
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+pub fn ExecuteExternalCommand.Merger.merge_reader(
+    move merger: ExecuteExternalCommand.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> ExecuteExternalCommand.Merger fails { proto.Error } {
+    let out: ExecuteExternalCommand = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => out.runner = r.string(data, f)?,
@@ -3895,7 +4766,9 @@ pub fn ExecuteExternalCommand.merge_reader(move msg: ExecuteExternalCommand, mut
                 let sub = r.child(data, f)?
                 let entry = ExecuteExternalCommand_OptionsEntry {}
                 let incoming = ExecuteExternalCommand_OptionsEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_ExecuteExternalCommand_OptionsEntry(out.options, incoming.key)
+                let idx: std.Option<u64> = find_index_ExecuteExternalCommand_OptionsEntry(
+                    out.options, mut merger.m_3, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let ExecuteExternalCommand_OptionsEntry { key: _, value, unknown } = move incoming
@@ -3916,12 +4789,39 @@ pub fn ExecuteExternalCommand.merge_reader(move msg: ExecuteExternalCommand, mut
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
-priv fn find_index_ExecuteExternalCommand_OptionsEntry(items: std.Vec<ExecuteExternalCommand_OptionsEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_ExecuteExternalCommand_OptionsEntry(
+    items: std.Vec<ExecuteExternalCommand_OptionsEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }

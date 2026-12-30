@@ -13,7 +13,7 @@ closes (`Closes #123`).
 
 ## Setting up
 
-You need [Blood](https://blood-lang.org) 0.0.26 on your `PATH` or in `$HOME/.blood/bin`.
+You need [Blood](https://blood-lang.org) 0.0.28 on your `PATH` or in `$HOME/.blood/bin`.
 The full check also needs JDK 21, Maven and Python 3.
 
 ```sh

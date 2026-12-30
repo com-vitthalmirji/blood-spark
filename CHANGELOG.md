@@ -9,6 +9,11 @@ covered and what's next.
 
 ## [Unreleased]
 
+### Changed
+
+- Blood 0.0.28 is required. Client signatures are unchanged: connections are cleartext,
+  so `spark` supplies Blood's fail-closed `tls.Disabled` layer itself.
+
 ### Added
 
 - `spark/`: a pure-Blood Spark Connect client over gRPC - `connect`, `query` / `select` /
@@ -55,4 +60,4 @@ covered and what's next.
   declaring into a namespace it doesn't own.
 - The guide now covers only end-user API usage; `word-count.md` became `examples.md`,
   covering word count and reading CSV/Parquet/text files together.
-- `workspace.blood` pins `toolchain: "0.0.26"`, which the CI setup action reads.
+- `workspace.blood` pins `toolchain: "0.0.28"`, which the CI setup action reads.

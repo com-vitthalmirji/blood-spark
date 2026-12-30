@@ -6,7 +6,7 @@ class Bspark < Formula
 
   on_macos do
     depends_on arch: :arm64
-    depends_on macos: :sonoma
+    depends_on macos: :sequoia
 
     on_arm do
       url "https://github.com/com-vitthalmirji/blood-spark/releases/download/v#{version}/bspark-macos-arm64.tar.gz"

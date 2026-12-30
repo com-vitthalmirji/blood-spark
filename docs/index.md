@@ -38,7 +38,7 @@ features:
 ---
 
 ::: warning Pre-alpha
-Written against Blood 0.0.26, with no compatibility promise before 1.0.0. See the [roadmap](/project/roadmap) for what is covered and what comes next.
+Written against Blood 0.0.28, with no compatibility promise before 1.0.0. See the [roadmap](/project/roadmap) for what is covered and what comes next.
 :::
 
 ## Try it in 5 minutes
@@ -58,8 +58,8 @@ Wait for `Spark Connect server started` in `docker logs bspark-demo`.
 Already have `bspark` from a package? [Install it with Homebrew or a release archive](/guide/installation) and skip to step 3.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh -o install-blood.sh
-sh install-blood.sh --version 0.0.26
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.28/tools/install/install.sh -o install-blood.sh
+sh install-blood.sh --version 0.0.28
 export PATH="$HOME/.blood/bin:$PATH"
 
 git clone --depth 1 https://github.com/com-vitthalmirji/blood-spark.git

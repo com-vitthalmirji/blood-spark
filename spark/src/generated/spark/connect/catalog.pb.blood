@@ -254,7 +254,53 @@ pub fn Catalog.decode(data: [u8], opts: proto.Options) -> Catalog fails { proto.
 }
 
 pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) -> Catalog fails { proto.Error } {
-    let out: Catalog = msg
+    let _m = Catalog.Merger.new(move msg)
+    _m = Catalog.Merger.merge_reader(move _m, mut r, data)?
+    Catalog.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct Catalog.Merger {
+    priv value: Catalog,
+    priv s_13: buf<CreateExternalTable.Merger> = std.buf.new(),
+    priv s_14: buf<CreateTable.Merger> = std.buf.new(),
+    priv s_29: buf<CreateDatabase.Merger> = std.buf.new(),
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn Catalog.Merger.new(move msg: Catalog) -> Catalog.Merger {
+    Catalog.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+@inline(never)
+pub fn Catalog.Merger.finish(move merger: Catalog.Merger) -> Catalog {
+    if merger.s_13.len() != 0 {
+        let _c = merger.s_13.pop()
+        let _v = CreateExternalTable.Merger.finish(move _c)
+        merger.value.cat_type = .Some(.CreateExternalTable(move _v))
+    }
+    if merger.s_14.len() != 0 {
+        let _c = merger.s_14.pop()
+        let _v = CreateTable.Merger.finish(move _c)
+        merger.value.cat_type = .Some(.CreateTable(move _v))
+    }
+    if merger.s_29.len() != 0 {
+        let _c = merger.s_29.pop()
+        let _v = CreateDatabase.Merger.finish(move _c)
+        merger.value.cat_type = .Some(.CreateDatabase(move _v))
+    }
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+@inline(never)
+pub fn Catalog.Merger.merge_reader(
+    move merger: Catalog.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> Catalog.Merger fails { proto.Error } {
+    let out: Catalog = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => {
@@ -270,6 +316,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.CurrentDatabase(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             2 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -284,6 +333,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.SetCurrentDatabase(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             3 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -298,6 +350,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.ListDatabases(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             4 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -312,6 +367,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.ListTables(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             5 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -326,6 +384,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.ListFunctions(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             6 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -340,6 +401,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.ListColumns(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             7 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -354,6 +418,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.GetDatabase(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             8 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -368,6 +435,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.GetTable(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             9 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -382,6 +452,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.GetFunction(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             10 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -396,6 +469,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.DatabaseExists(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             11 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -410,6 +486,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.TableExists(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             12 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -424,34 +503,45 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.FunctionExists(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             13 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.cat_type {
-                    .Some(.CreateExternalTable(base)) => {
-                        let merged = CreateExternalTable.merge_reader(move base, mut sub, data)?
-                        out.cat_type = .Some(.CreateExternalTable(merged))
-                    },
-                    _ => {
-                        let fresh = CreateExternalTable {}
-                        let merged = CreateExternalTable.merge_reader(move fresh, mut sub, data)?
-                        out.cat_type = .Some(.CreateExternalTable(merged))
-                    },
+                let _c = if merger.s_13.len() != 0 {
+                    merger.s_13.pop()
+                } else {
+                    merger.s_14 = std.buf.new()
+                    merger.s_29 = std.buf.new()
+                    let _m = if out.cat_type.take() is .Some(.CreateExternalTable(_p)) {
+                        _p
+                    } else { CreateExternalTable {} }
+                    CreateExternalTable.Merger.new(move _m)
                 }
+                let _m = CreateExternalTable.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_13.reserve(1)
+                merger.s_13.push(move _m)
             },
             14 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.cat_type {
-                    .Some(.CreateTable(base)) => {
-                        let merged = CreateTable.merge_reader(move base, mut sub, data)?
-                        out.cat_type = .Some(.CreateTable(merged))
-                    },
-                    _ => {
-                        let fresh = CreateTable {}
-                        let merged = CreateTable.merge_reader(move fresh, mut sub, data)?
-                        out.cat_type = .Some(.CreateTable(merged))
-                    },
+                let _c = if merger.s_14.len() != 0 {
+                    merger.s_14.pop()
+                } else {
+                    merger.s_13 = std.buf.new()
+                    merger.s_29 = std.buf.new()
+                    let _m = if out.cat_type.take() is .Some(.CreateTable(_p)) {
+                        _p
+                    } else { CreateTable {} }
+                    CreateTable.Merger.new(move _m)
                 }
+                let _m = CreateTable.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_14.reserve(1)
+                merger.s_14.push(move _m)
             },
             15 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -466,6 +556,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.DropTempView(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             16 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -480,6 +573,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.DropGlobalTempView(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             17 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -494,6 +590,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.RecoverPartitions(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             18 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -508,6 +607,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.IsCached(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             19 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -522,6 +624,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.CacheTable(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             20 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -536,6 +641,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.UncacheTable(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             21 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -550,6 +658,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.ClearCache(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             22 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -564,6 +675,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.RefreshTable(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             23 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -578,6 +692,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.RefreshByPath(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             24 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -592,6 +709,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.CurrentCatalog(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             25 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -606,6 +726,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.SetCurrentCatalog(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             26 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -620,6 +743,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.ListCatalogs(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             27 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -634,6 +760,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.DropTable(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             28 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -648,20 +777,27 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.DropView(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             29 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
-                match out.cat_type {
-                    .Some(.CreateDatabase(base)) => {
-                        let merged = CreateDatabase.merge_reader(move base, mut sub, data)?
-                        out.cat_type = .Some(.CreateDatabase(merged))
-                    },
-                    _ => {
-                        let fresh = CreateDatabase {}
-                        let merged = CreateDatabase.merge_reader(move fresh, mut sub, data)?
-                        out.cat_type = .Some(.CreateDatabase(merged))
-                    },
+                let _c = if merger.s_29.len() != 0 {
+                    merger.s_29.pop()
+                } else {
+                    merger.s_13 = std.buf.new()
+                    merger.s_14 = std.buf.new()
+                    let _m = if out.cat_type.take() is .Some(.CreateDatabase(_p)) {
+                        _p
+                    } else { CreateDatabase {} }
+                    CreateDatabase.Merger.new(move _m)
                 }
+                let _m = CreateDatabase.Merger.merge_reader(
+                    move _c, mut sub, data,
+                )?
+                merger.s_29.reserve(1)
+                merger.s_29.push(move _m)
             },
             30 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -676,6 +812,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.DropDatabase(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             31 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -690,6 +829,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.ListPartitions(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             32 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -704,6 +846,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.ListViews(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             33 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -718,6 +863,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.GetTableProperties(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             34 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -732,6 +880,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.GetCreateTableString(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             35 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -746,6 +897,9 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.TruncateTable(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             36 if f.wire() is .LengthDelimited => {
                 let sub = r.child(data, f)?
@@ -760,11 +914,15 @@ pub fn Catalog.merge_reader(move msg: Catalog, mut r: proto.Reader, data: [u8]) 
                         out.cat_type = .Some(.AnalyzeTable(merged))
                     },
                 }
+                merger.s_13 = std.buf.new()
+                merger.s_14 = std.buf.new()
+                merger.s_29 = std.buf.new()
             },
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
 @derive(std.Eq, std.Show, std.Default)
@@ -1370,7 +1528,34 @@ pub fn CreateExternalTable.decode(data: [u8], opts: proto.Options) -> CreateExte
 }
 
 pub fn CreateExternalTable.merge_reader(move msg: CreateExternalTable, mut r: proto.Reader, data: [u8]) -> CreateExternalTable fails { proto.Error } {
-    let out: CreateExternalTable = msg
+    let _m = CreateExternalTable.Merger.new(move msg)
+    _m = CreateExternalTable.Merger.merge_reader(move _m, mut r, data)?
+    CreateExternalTable.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct CreateExternalTable.Merger {
+    priv value: CreateExternalTable,
+    priv m_5: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn CreateExternalTable.Merger.new(move msg: CreateExternalTable) -> CreateExternalTable.Merger {
+    CreateExternalTable.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+pub fn CreateExternalTable.Merger.finish(move merger: CreateExternalTable.Merger) -> CreateExternalTable {
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+pub fn CreateExternalTable.Merger.merge_reader(
+    move merger: CreateExternalTable.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> CreateExternalTable.Merger fails { proto.Error } {
+    let out: CreateExternalTable = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => out.table_name = r.string(data, f)?,
@@ -1395,7 +1580,9 @@ pub fn CreateExternalTable.merge_reader(move msg: CreateExternalTable, mut r: pr
                 let sub = r.child(data, f)?
                 let entry = CreateExternalTable_OptionsEntry {}
                 let incoming = CreateExternalTable_OptionsEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_CreateExternalTable_OptionsEntry(out.options, incoming.key)
+                let idx: std.Option<u64> = find_index_CreateExternalTable_OptionsEntry(
+                    out.options, mut merger.m_5, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let CreateExternalTable_OptionsEntry { key: _, value, unknown } = move incoming
@@ -1416,14 +1603,41 @@ pub fn CreateExternalTable.merge_reader(move msg: CreateExternalTable, mut r: pr
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
-priv fn find_index_CreateExternalTable_OptionsEntry(items: std.Vec<CreateExternalTable_OptionsEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_CreateExternalTable_OptionsEntry(
+    items: std.Vec<CreateExternalTable_OptionsEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
 @derive(std.Eq, std.Show, std.Default)
@@ -1528,7 +1742,34 @@ pub fn CreateTable.decode(data: [u8], opts: proto.Options) -> CreateTable fails 
 }
 
 pub fn CreateTable.merge_reader(move msg: CreateTable, mut r: proto.Reader, data: [u8]) -> CreateTable fails { proto.Error } {
-    let out: CreateTable = msg
+    let _m = CreateTable.Merger.new(move msg)
+    _m = CreateTable.Merger.merge_reader(move _m, mut r, data)?
+    CreateTable.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct CreateTable.Merger {
+    priv value: CreateTable,
+    priv m_6: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn CreateTable.Merger.new(move msg: CreateTable) -> CreateTable.Merger {
+    CreateTable.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+pub fn CreateTable.Merger.finish(move merger: CreateTable.Merger) -> CreateTable {
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+pub fn CreateTable.Merger.merge_reader(
+    move merger: CreateTable.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> CreateTable.Merger fails { proto.Error } {
+    let out: CreateTable = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => out.table_name = r.string(data, f)?,
@@ -1554,7 +1795,9 @@ pub fn CreateTable.merge_reader(move msg: CreateTable, mut r: proto.Reader, data
                 let sub = r.child(data, f)?
                 let entry = CreateTable_OptionsEntry {}
                 let incoming = CreateTable_OptionsEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_CreateTable_OptionsEntry(out.options, incoming.key)
+                let idx: std.Option<u64> = find_index_CreateTable_OptionsEntry(
+                    out.options, mut merger.m_6, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let CreateTable_OptionsEntry { key: _, value, unknown } = move incoming
@@ -1575,14 +1818,41 @@ pub fn CreateTable.merge_reader(move msg: CreateTable, mut r: proto.Reader, data
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
-priv fn find_index_CreateTable_OptionsEntry(items: std.Vec<CreateTable_OptionsEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_CreateTable_OptionsEntry(
+    items: std.Vec<CreateTable_OptionsEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
 @derive(std.Eq, std.Show, std.Default)
@@ -2260,7 +2530,34 @@ pub fn CreateDatabase.decode(data: [u8], opts: proto.Options) -> CreateDatabase 
 }
 
 pub fn CreateDatabase.merge_reader(move msg: CreateDatabase, mut r: proto.Reader, data: [u8]) -> CreateDatabase fails { proto.Error } {
-    let out: CreateDatabase = msg
+    let _m = CreateDatabase.Merger.new(move msg)
+    _m = CreateDatabase.Merger.merge_reader(move _m, mut r, data)?
+    CreateDatabase.Merger.finish(move _m)
+}
+
+/// Owning merger that reuses lazy map-key indexes across reads.
+pub struct CreateDatabase.Merger {
+    priv value: CreateDatabase,
+    priv m_3: std.Option<std.Box<std.BTreeMap<str, u64>>> = .None,
+}
+
+/// Wraps `msg` for sequential `merge_reader` calls.
+pub fn CreateDatabase.Merger.new(move msg: CreateDatabase) -> CreateDatabase.Merger {
+    CreateDatabase.Merger { value: msg }
+}
+
+/// Flushes active nested mergers and returns the merged message.
+pub fn CreateDatabase.Merger.finish(move merger: CreateDatabase.Merger) -> CreateDatabase {
+    merger.value
+}
+
+/// Merges `r` into `merger`, returning it or discarding it on `proto.Error`.
+pub fn CreateDatabase.Merger.merge_reader(
+    move merger: CreateDatabase.Merger,
+    mut r: proto.Reader,
+    data: [u8],
+) -> CreateDatabase.Merger fails { proto.Error } {
+    let out: CreateDatabase = merger.value
     while r.next(data)? is .Some(f) {
         match f.number() {
             1 if f.wire() is .LengthDelimited => out.db_name = r.string(data, f)?,
@@ -2269,7 +2566,9 @@ pub fn CreateDatabase.merge_reader(move msg: CreateDatabase, mut r: proto.Reader
                 let sub = r.child(data, f)?
                 let entry = CreateDatabase_PropertiesEntry {}
                 let incoming = CreateDatabase_PropertiesEntry.merge_reader(move entry, mut sub, data)?
-                let idx: std.Option<u64> = find_index_CreateDatabase_PropertiesEntry(out.properties, incoming.key)
+                let idx: std.Option<u64> = find_index_CreateDatabase_PropertiesEntry(
+                    out.properties, mut merger.m_3, incoming.key,
+                )
                 match idx {
                     .Some(i) => {
                         let CreateDatabase_PropertiesEntry { key: _, value, unknown } = move incoming
@@ -2290,14 +2589,41 @@ pub fn CreateDatabase.merge_reader(move msg: CreateDatabase, mut r: proto.Reader
             _ => r.keep_unknown(data, f, mut out.unknown)?,
         }
     }
-    out
+    merger.value = out
+    merger
 }
 
-priv fn find_index_CreateDatabase_PropertiesEntry(items: std.Vec<CreateDatabase_PropertiesEntry>, key: str) -> std.Option<u64> {
-    for i in 0..items.len() {
-        if items[i].key == key { return .Some(i) }
+priv fn find_index_CreateDatabase_PropertiesEntry(
+    items: std.Vec<CreateDatabase_PropertiesEntry>,
+    mut slot: std.Option<std.Box<std.BTreeMap<str, u64>>>,
+    key: str,
+) -> std.Option<u64> {
+    let n = items.len()
+    if n <= 8 {
+        for i in 0..n {
+            if items[i].key == key { return .Some(i) }
+        }
+        return .None
     }
-    .None
+    let b = match slot.take() {
+        .Some(existing) => existing,
+        .None => {
+            let seeded: std.BTreeMap<str, u64> = std.BTreeMap.new()
+            for i in 0..n {
+                let k = items[i].key
+                if !seeded.contains(k) { seeded.insert(k.clone(), i) }
+            }
+            std.Box.new(move seeded)
+        },
+    }
+    let hit = {
+        let s = b.view_of_mut()
+        let found = s[0].get_cloned(key)
+        if found is .None { s[0].insert(key.clone(), n) }
+        found
+    }
+    slot = .Some(move b)
+    hit
 }
 
 @derive(std.Eq, std.Show, std.Default)

@@ -25,7 +25,7 @@ jobs:
       key: ${{ steps.files.outputs.key }}
       windows: ${{ steps.files.outputs.windows }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           fetch-depth: 2
       - run: sh scripts/check-script-registry.sh
@@ -64,7 +64,7 @@ jobs:
             echo "windows=$windows"
           } >> "$GITHUB_OUTPUT"
       - id: green
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         if: steps.files.outputs.key != ''
         with:
           path: ${{ runner.temp }}/blood-spark-green
@@ -78,7 +78,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 10
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-blood
       - run: BLOOD_TOOLCHAIN=local blood --version
 
@@ -92,7 +92,7 @@ jobs:
       matrix:
         engine: [native, vm]
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-blood
       - run: blood pkg fetch
       - name: blood lint
@@ -111,13 +111,13 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: ./.github/actions/setup-blood
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
           java-version: 21
-      - uses: actions/setup-python@v7
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7.1.0
         with:
           python-version: '3.12'
       - run: blood pkg fetch
@@ -129,7 +129,7 @@ jobs:
         run: touch "$RUNNER_TEMP/blood-spark-green"
       - name: Save the green cache
         if: needs.changes.outputs.key != ''
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: ${{ runner.temp }}/blood-spark-green
           key: green-v2-${{ needs.changes.outputs.key }}

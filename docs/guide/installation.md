@@ -11,7 +11,7 @@ existing one with `--host` and `--port`.
 
 ## Homebrew
 
-For Apple silicon on macOS 14 or later, or Linux x86_64:
+For Apple silicon on macOS 15 or later, or Linux x86_64:
 
 ```sh
 brew tap com-vitthalmirji/blood-spark https://github.com/com-vitthalmirji/blood-spark.git
@@ -53,7 +53,7 @@ install, and places the license beside the binary under the prefix.
 
 ## Build from source
 
-Install [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26) and put
+Install [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) and put
 it on your `PATH` or in `$HOME/.blood/bin`. Then clone the repository and build the CLI:
 
 ```sh
