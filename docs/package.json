@@ -5,8 +5,9 @@
   "description": "The documentation website of blood-spark, built with VitePress.",
   "scripts": {
     "api": "node scripts/build-api.mjs",
-    "dev": "npm run api && vitepress dev",
-    "build": "npm run api && vitepress build",
+    "roadmap": "node scripts/sync-roadmap.mjs",
+    "dev": "npm run api && npm run roadmap && vitepress dev",
+    "build": "npm run api && npm run roadmap && vitepress build",
     "preview": "vitepress preview"
   },
   "devDependencies": {
