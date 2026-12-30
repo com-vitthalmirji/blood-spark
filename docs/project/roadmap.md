@@ -138,3 +138,6 @@ rows, file reads through Spark and the `bspark` CLI. Start with
 Spark Connect defines a larger protocol than the client implements today. Each open issue
 closes one part of that gap, from a single query operation to build tooling. See
 [Limits](/project/limits#spark-connect-coverage) for the current coverage.
+
+Want to move an item faster? [Sponsor the project](/sponsor) or pick an issue to
+contribute to.

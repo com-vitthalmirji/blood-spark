@@ -25,14 +25,13 @@ flowchart LR
     sc <--> eng
 ```
 
-The query is expressed in Blood, either as SQL text or as DataFrame-style steps. blood-spark
-is the client API/SDK: it builds a Spark Connect plan and speaks the protocol. The Spark
-Connect endpoint is the server-side boundary; the Spark engine behind it is what actually
-plans, optimizes and runs the query.
+The query is expressed in Blood, either as SQL text or as DataFrame-style steps.
+blood-spark builds the Spark Connect plan and speaks the protocol; Spark plans, optimizes
+and runs it.
 
-The split is intentional: planning is a calculation, and everything that touches a socket,
-a file or a session is an action at the edge. That keeps most of the client testable
-without a server, and leaves a small surface where failures can happen.
+The split is intentional: planning is a calculation, and everything that touches a
+socket, a file or a session is an action at the edge. Most of the client stays testable
+without a server, and failures stay concentrated in a small surface.
 
 ## What lives where
 

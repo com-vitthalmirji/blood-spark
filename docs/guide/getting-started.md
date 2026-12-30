@@ -5,17 +5,9 @@ description: Run Spark SQL with bspark and build the same query in a standalone 
 
 # Your first Spark query
 
-Talk to [Apache Spark](https://spark.apache.org) from [Blood](https://blood-lang.org), entirely
-in Blood. `spark/` is the first Spark Connect client written for Blood. It opens a real gRPC
-connection straight to a Spark Connect server and speaks the protocol itself, with no
-subprocess in the path. `bspark` is its command line.
-
-## Try it in 5 minutes
-
-You'll sum ten numbers, print three rows and build the same query in Blood.
-Spark generates all the data. If you've already followed the
-[README](https://github.com/com-vitthalmirji/blood-spark#try-it-in-5-minutes),
-keep Spark running and [start writing Blood](#first-query).
+This five-minute guide runs a real Spark Connect query with `bspark`, then builds the same
+query in a standalone Blood program. Spark generates all the data. If you already have a
+running server, keep it open and [start writing Blood](#first-query).
 
 ## 1. Start a local server
 

@@ -54,6 +54,7 @@ export default withMermaid(defineConfig({
       { text: 'Guide', link: '/guide/getting-started' },
       { text: 'API reference', link: '/api/' },
       { text: 'Scripts', link: '/reference/scripts' },
+      { text: 'Sponsor', link: '/sponsor' },
       {
         text: 'Project',
         items: [
