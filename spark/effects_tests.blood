@@ -27,3 +27,19 @@ test "dial failure advances virtual time and leaves no open socket" {
         assert std.sim.NetCtrl.open_socket_count() == 0
     }
 }
+
+// Enough bytes for the session UUID, then too few for the operation seed.
+priv layer MissingSeed: std.sys.Random {
+    fn bytes(n: u64) -> Vec<u8> fails { std.os.Errno } {
+        if n == 16 { Vec.filled(n, 0u8) } else { Vec.new() }
+    }
+}
+
+@tag("native")
+test "operation seed failure stops setup before any network service is needed" {
+    let refused = try {
+        let _ = provide { std.sys.Clock.Test, MissingSeed } { new_ids()? }
+        false
+    } catch { Failure.Connect(_) => true, _ => ? }
+    assert refused
+}
