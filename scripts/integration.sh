@@ -106,6 +106,10 @@ one_fresh_session seen
 one_fresh_session seen
 echo 'Config/Get over a pure Blood grpc.Channel, with a clean session release, passed'
 
+./session "$port" sort
+one_fresh_session seen
+echo 'Sort keys match Spark SQL for nulls, ties and mixed directions'
+
 bspark sql 'SELECT sum(id) AS total FROM range(10)' >actual
 printf '45\n' >expected
 cmp expected actual

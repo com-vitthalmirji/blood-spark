@@ -97,7 +97,11 @@ order alone is insufficient.
 
 `group_by`/`agg` build the same kind of query plan:
 `query(sql)?.group_by(["word"]).agg(["count(*) AS n"])` groups and aggregates, with the
-grouping keys included in the output automatically. `order_by` sorts the result.
+grouping keys included in the output automatically.
+
+`order_by` follows Spark SQL's default null ordering for each key.
+A bare column or `.asc()` puts nulls first. Use `.desc()` for descending
+order with nulls last.
 
 The typed column API (`col`, `explode`, `split`, `.alias`, `.desc`/`.asc`) builds
 expressions without SQL strings, for example

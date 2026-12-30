@@ -118,6 +118,21 @@ test "typed rows distinguish an absent column from a null cell" {
     assert rejected
 }
 
+test "sort keys encode Spark SQL null ordering for each direction" {
+    let q = query("SELECT a, b, c FROM items")?.order_by([col("a"), col("b").desc(), col("c").asc()])
+    let bytes = q.relation.encode()
+    let plan = spark.connect.Relation.decode(bytes.view_of(), proto.Options {})?
+    let .Some(.Sort(sort)) = plan.rel_type else { assert false; return }
+    let keys = sort.view().order
+    assert keys.len() == 3
+    assert keys[0].direction is .Ascending
+    assert keys[0].null_ordering is .SortNullsFirst
+    assert keys[1].direction is .Descending
+    assert keys[1].null_ordering is .SortNullsLast
+    assert keys[2].direction is .Ascending
+    assert keys[2].null_ordering is .SortNullsFirst
+}
+
 test "a filter keeps a quoted value as a literal in the plan" {
     let name = "O'Brien OR 1 = 1"
     let predicate = col("name").equal_to(lit_str(name.clone()))

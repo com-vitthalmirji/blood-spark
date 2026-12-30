@@ -564,15 +564,19 @@ pub fn Expr.alias(move e: Expr, move name: str) -> Expr {
     } }
 }
 
+priv fn sort_key(move e: Expr, direction: spark.connect.Expression_SortOrder_SortDirection) -> spark.connect.Expression_SortOrder {
+    spark.connect.Expression_SortOrder {
+        child: .Some(std.Box.new(e.inner)),
+        direction,
+        null_ordering: if direction is .Ascending { .SortNullsFirst } else { .SortNullsLast },
+        unknown: proto.UnknownFields.empty(),
+    }
+}
+
 priv fn sort_order(move e: Expr, direction: spark.connect.Expression_SortOrder_SortDirection) -> Expr {
     Expr { inner: spark.connect.Expression {
         common: .None,
-        expr_type: .Some(.SortOrder(std.Box.new(spark.connect.Expression_SortOrder {
-            child: .Some(std.Box.new(e.inner)),
-            direction: direction,
-            null_ordering: .SortNullsUnspecified,
-            unknown: proto.UnknownFields.empty(),
-        }))),
+        expr_type: .Some(.SortOrder(std.Box.new(sort_key(move e, direction)))),
         unknown: proto.UnknownFields.empty(),
     } }
 }
@@ -600,19 +604,13 @@ pub fn Query.select_expr(move q: Query, move exprs: Vec<Expr>) -> Query {
     } }
 }
 
-/// Sort rows by one or more expressions. Expr.desc/Expr.asc set the direction; a bare expr
-/// sorts ascending, the same default Query.select's SQL-string sibling leaves to the server.
+/// Sort by one or more keys. Bare keys and asc() put nulls first, desc() puts them last.
 pub fn Query.order_by(move q: Query, move exprs: Vec<Expr>) -> Query {
     let order: Vec<spark.connect.Expression_SortOrder> = Vec.new()
     for e in move exprs {
         match e.inner.expr_type {
             .Some(.SortOrder(so)) => order.push(so.view().to_owned()),
-            _ => order.push(spark.connect.Expression_SortOrder {
-                child: .Some(std.Box.new(e.inner)),
-                direction: .Ascending,
-                null_ordering: .SortNullsUnspecified,
-                unknown: proto.UnknownFields.empty(),
-            }),
+            _ => order.push(sort_key(move e, .Ascending)),
         }
     }
     Query { relation: spark.connect.Relation {
