@@ -31,10 +31,10 @@ features:
     details: Join tables, filter rows and build typed expressions locally. Ask Spark for the schema, collect a preview or save the full result.
     link: /guide/queries
     linkText: Build a query
-  - title: Typed results and Arrow native
-    details: Decode Spark's Arrow batches into typed Blood values or keep the batches and read columns directly. No terminal output to parse.
-    link: /guide/queries#keep-arrow-batches-or-read-cells
-    linkText: Read rows and Arrow batches
+  - title: Let the row choose the columns
+    details: Declare a Blood struct once. Filter with its typed fields, ask Spark for just those columns and check every Arrow batch before decoding.
+    link: /guide/queries#let-the-row-choose-the-columns
+    linkText: Try the orders example
 ---
 
 ::: warning Pre-alpha

@@ -148,8 +148,36 @@ let rows = spark.with_client<Vec<Vec<spark.Cell>>>("127.0.0.1", 15002u16) { clie
 ```
 
 [Run the complete program](https://blood-spark.dev/guide/getting-started#first-query)
-or [open the source](examples/first_query/main.blood). Keep the demo server
-running while you try it. When you're done, run `docker stop bspark-demo`.
+or [open the source](examples/first_query/main.blood). Keep the demo server running.
+
+### Let the row choose the columns
+
+From a checkout of `main` with the demo server running, try an order whose
+payload alone exceeds the 1 MiB read limit. Ask Spark for just two fields.
+
+```blood
+@derive(spark.Row)
+priv struct Order { id: i64, cents: i64 }
+
+// Inside a client session
+let rows = orders.filter_expr(Order.columns().cents.gt_value(100i64))
+    .collect_projected<Order>(mut client)?
+```
+
+```sh
+blood run orders.main
+```
+
+```text
+Order 2: 200 cents
+Order 3: 300 cents
+```
+
+[Try changing the threshold](examples/orders/main.blood). The example needs
+Blood 0.0.28 and is newer than v0.3.0. Use `collect_into` when you want extra
+or reordered columns to fail the read.
+
+When you are done, run `docker stop bspark-demo`.
 
 ## Architecture
 
@@ -187,7 +215,7 @@ Connect's real schema, and `pkg/arrow` for decoding the Arrow batches Spark send
 |---|---|
 | `spark/` | The `spark` library: `relation.blood`, generated protocol code under `src/generated/`, Spark Connect's `.proto` schema and colocated `*_tests.blood` tests |
 | `apps/bspark/` | The `bspark` command line over the `spark` library |
-| `examples/` | Standalone Blood programs including [batch](examples/batch/main.blood), `first_query`, `job_counts`, `payout`, `reading_files` and `word_count` |
+| `examples/` | Standalone Blood programs including [batch](examples/batch/main.blood), `first_query`, `job_counts`, `orders`, `payout`, `reading_files` and `word_count` |
 | `fixtures/` | SQL, CSV and text inputs for the integration suite |
 | `tests/` | Integration harness assets: Scala and Python reference clients, the session helper and Maven poms |
 | `scripts/` | Focused checks: lint, unit tests on both engines, type-rejection probes and the live-server suite |

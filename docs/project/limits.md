@@ -30,7 +30,7 @@ analysis.
 
 ## Result bounds
 
-`collect`, `collect_as`, `collect_checked`, `collect_into` and `collect_batches` share the same limits:
+`collect`, `collect_as`, `collect_checked`, `collect_projected`, `collect_into` and `collect_batches` share the same limits:
 
 | Bound | Limit |
 | --- | --- |

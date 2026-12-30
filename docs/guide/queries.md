@@ -13,9 +13,65 @@ A query starts with `spark.query(sql)?`, which wraps one trusted `SELECT` and bu
 | Start | `table`, `bound`, `query`, `values`, `values_str`, `values_csv`, `read`, `read_csv`, `read_parquet`, `read_text` |
 | Shape | `join`, `union`, `distinct`, `with_column`, `select`, `filter`, `filter_expr`, `limit`, `group_by`, `agg`, `order_by` |
 | Expressions | `col`, `explode`, `split`, `.alias`, `.desc`, `.asc`, `lit`, `lit_i64`, `lit_str` |
-| Run | `schema`, `write(...).save`, `collect_into`, `collect_checked`, `collect`, `collect_batches`, `collect_as`, `scalar` |
+| Run | `schema`, `write(...).save`, `collect_projected`, `collect_into`, `collect_checked`, `collect`, `collect_batches`, `collect_as`, `scalar` |
 
 See [Save a batch](#save-a-batch-and-preview-two-rows) for a complete pipeline.
+
+## Let the row choose the columns
+
+An order has a large payload. Your report needs two numbers. Declare them once
+and reuse the fields for a typed filter, a sort key and the returned rows.
+
+<<< @/../examples/orders/main.blood#order{blood}
+
+Spark generates four orders. Each payload alone exceeds the 1 MiB read limit.
+The source puts cents before id. The struct asks for id first.
+
+<<< @/../examples/orders/main.blood#read{blood}
+
+With the [demo server](./getting-started) running, use Blood 0.0.28 from the
+root of a checkout of `main`. This example is newer than v0.3.0.
+
+```sh
+blood pkg fetch
+blood run orders.main
+```
+
+```text
+Order 2: 200 cents
+Order 3: 300 cents
+```
+
+Change `100i64` to `200i64` in `examples/orders/main.blood` and run again.
+Only order 3 remains. Try `"200"` to see Blood reject a text threshold at
+compile time. Use `blood run orders.main -- 15003` for another local port.
+
+| What you need | Call |
+| --- | --- |
+| Ask Spark for exactly the declared columns in order | `collect_projected<Order>(mut client)?` |
+| Reject any unexpected field or order in the existing result | `collect_into<Order>(mut client)?` |
+
+Both paths check every returned Arrow schema before decoding, including empty
+results. The projected read adds a final selection to the existing plan. It
+preserves filters and aliases. A field dropped by an earlier selection stays
+unavailable. The client sends one execution request with no preliminary schema
+lookup. Normal result limits and operation cleanup still apply.
+
+For a literal top-level column named `order.id`, map a field like this.
+
+```blood
+@derive(spark.Row)
+priv struct Key {
+    @spark.Row(column: "order.id")
+    id: i64,
+}
+```
+
+The generated handle and the projection use the same literal name, even for
+dots and backticks. Use an explicit selection and alias for a nested path.
+Spark resolves names and computes the result. A smaller reply does not guarantee
+a smaller storage scan. The server may still need other columns for filtering
+or sorting. Enforce access permissions on the server.
 
 ## Build a filter in Blood
 
