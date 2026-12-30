@@ -27,6 +27,53 @@ subprocess in the path. `bspark` is its command line.
 
 </div>
 
+## Install
+
+### Homebrew
+
+Use this repository as the tap on **Apple silicon with macOS 14 or later** or
+**Linux x86_64**:
+
+```sh
+brew tap com-vitthalmirji/blood-spark https://github.com/com-vitthalmirji/blood-spark.git
+brew install com-vitthalmirji/blood-spark/bspark
+```
+
+This installs `bspark` and leaves any existing Blood installation in place.
+
+### Linux without Homebrew
+
+Download and verify the release package in a fresh directory. The installer uses
+`~/.local` by default.
+
+```sh
+base=https://github.com/com-vitthalmirji/blood-spark/releases/latest/download
+file=bspark-linux-x86_64.tar.gz
+curl -fLO "$base/$file"
+curl -fLO "$base/$file.sha256"
+sha256sum -c "$file.sha256" &&
+  tar -xzf "$file" &&
+  ./bspark-linux-x86_64/install.sh
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+Set `PREFIX` to change the install directory. Run
+`./bspark-linux-x86_64/install.sh --remove` to uninstall a matching release.
+
+### Build from source
+
+Install [Blood 0.0.26](https://github.com/anomalyco/blood/releases/tag/v0.0.26). Keep
+it on your `PATH` or in `$HOME/.blood/bin`.
+
+```sh
+git clone https://github.com/com-vitthalmirji/blood-spark.git
+cd blood-spark
+blood pkg fetch
+mkdir -p build
+blood build bspark.main --release -o build/bspark
+export PATH="$PWD/build:$PATH"
+```
+
 ## Try it in 5 minutes
 
 Spark can generate the data for your first query. If you already have
@@ -46,8 +93,10 @@ docker run -d --rm --name bspark-demo -p 127.0.0.1:15002:15002 \
 
 ### 2. Build bspark
 
-Keep the same terminal open. Skip the first three lines if Blood 0.0.26
-is already on your PATH. The first setup downloads the packages listed in the lock file.
+If you installed `bspark` with Homebrew or a release package above, skip to
+[Run SQL](#run-sql). Otherwise keep the same terminal open. Skip the first three
+lines if Blood 0.0.26 is already on your PATH. The first setup downloads the
+packages listed in the lock file.
 
 ```sh
 curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh -o install-blood.sh
@@ -57,23 +106,25 @@ export PATH="$HOME/.blood/bin:$PATH"
 git clone --depth 1 https://github.com/com-vitthalmirji/blood-spark.git
 cd blood-spark
 blood pkg fetch
-blood build bspark.main -o ./bspark
+mkdir -p build
+blood build bspark.main -o build/bspark
+export PATH="$PWD/build:$PATH"
 ```
 
 ### Run SQL
 
 Wait for `Spark Connect server started` in `docker logs bspark-demo` if
-you used Docker. Run both commands from the checkout.
+you used Docker.
 
 ```sh
-./bspark scalar "SELECT sum(id) FROM range(10)"
+bspark scalar "SELECT sum(id) FROM range(10)"
 ```
 
 Spark generates the integers 0 through 9. Their sum is **45**.
 Use `sql` to see several rows and columns.
 
 ```sh
-./bspark sql "SELECT id, id * 10 AS v FROM range(3)"
+bspark sql "SELECT id, id * 10 AS v FROM range(3)"
 ```
 
 ```text
@@ -140,6 +191,8 @@ Connect's real schema, and `pkg/arrow` for decoding the Arrow batches Spark send
 | `fixtures/` | SQL, CSV and text inputs for the integration suite |
 | `tests/` | Integration harness assets: Scala and Python reference clients, the session helper and Maven poms |
 | `scripts/` | Focused checks: lint, unit tests on both engines, type-rejection probes and the live-server suite |
+| `packaging/` | Release archive, standalone installer and Homebrew formula update scripts |
+| `Formula/` | Homebrew formula updated with each release |
 | `docs/` | The VitePress site. `docs/api/` is generated and not checked in |
 | `.github/` | CI workflows, the Blood setup action and the Dependabot config |
 
@@ -180,6 +233,7 @@ hello@blood-spark.dev with the subject `Sponsoring blood-spark`.
 sh scripts/lint.sh          # Blood linter
 sh scripts/test.sh          # unit tests on native and VM
 sh scripts/check-types.sh   # compile-time type-rejection probes
+sh scripts/check-packaging.sh  # release archives and installer
 sh scripts/check.sh         # all of the above plus the live Spark Connect suite
 ```
 

@@ -55,6 +55,8 @@ Wait for `Spark Connect server started` in `docker logs bspark-demo`.
 
 ### 2. Install Blood and build bspark
 
+Already have `bspark` from a package? [Install it with Homebrew or a release archive](/guide/installation) and skip to step 3.
+
 ```sh
 curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh -o install-blood.sh
 sh install-blood.sh --version 0.0.26
