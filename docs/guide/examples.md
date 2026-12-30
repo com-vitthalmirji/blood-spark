@@ -44,6 +44,11 @@ If Spark runs directly on your machine, skip the Docker copy and pass
 `"$PWD/fixtures/jobs.csv"` as the second argument. The optional third
 argument is the local Spark Connect port, which defaults to 15002.
 
+To see why the second sort key matters, change `spark.col("job").asc()` to
+`spark.col("job").desc()` in `examples/job_counts/main.blood`. Rebuild and run
+the failed report again. Alpha still comes first with two failures. Gamma now
+wins the tie with beta for second place.
+
 ### How the report works
 
 Build the plan without opening a connection. Spark filters the rows and
@@ -59,7 +64,11 @@ prints the lines after the session closes.
 
 ## Word count
 
-The same query, built three ways against the same Spark Connect server:
+Use the same [Spark Connect server](./getting-started) for all three clients.
+The Blood example below runs from the checkout. The other examples assume
+a standalone PySpark or Scala Spark Connect client. When launching the Scala
+client directly with Java 21, pass `--add-opens=java.base/java.nio=ALL-UNNAMED`
+to `java` so Arrow can access its buffers.
 
 ```python
 from pyspark.sql import SparkSession
@@ -77,6 +86,7 @@ counts = (
          .orderBy(col("count").desc(), col("word"))
 )
 counts.show()
+spark.stop()
 ```
 
 ```scala
@@ -84,6 +94,7 @@ import org.apache.spark.sql.SparkSession
 import org.apache.spark.sql.functions.{col, explode, split}
 
 val spark = SparkSession.builder.remote("sc://127.0.0.1:15002").getOrCreate()
+import spark.implicits._
 val lines = Seq(
   "the quick brown fox",
   "the lazy dog",
@@ -95,6 +106,7 @@ val counts = lines
   .count()
   .orderBy(col("count").desc, col("word"))
 counts.show()
+spark.stop()
 ```
 
 ### Typed word counts in Blood
@@ -132,16 +144,21 @@ Sorted descending by count, ties broken by word. The integration suite runs this
 the PySpark client and the Scala Spark Connect client against one live server and checks
 that every row matches.
 
-The same `group_by`/`agg`/`order_by` calls are wired into `bspark groupby`:
+Try adding a second `fox` to the end of the first line in `LINES` in
+`examples/word_count/main.blood`. Rebuild and run the program again.
+`fox` moves into second place with three occurrences. The plan is built
+locally until `collect_as` sends it to Spark.
+
+From the checkout, `./bspark groupby` returns the same counts in unspecified order.
 
 ```sh
-bspark groupby --by word --agg "count(*) AS n" "$(cat fixtures/wordcount_base.sql)"
+./bspark groupby --by word --agg "count(*) AS n" "$(cat fixtures/wordcount_base.sql)"
 ```
 
-For SQL text without a typed builder yet, use `query` directly:
+For the same ordering as the Blood program, run the SQL fixture with its explicit `ORDER BY`.
 
 ```sh
-bspark sql "$(cat fixtures/wordcount.sql)"
+./bspark sql "$(cat fixtures/wordcount.sql)"
 ```
 
 `bspark sql --limit 5 SQL` composes a typed limit on top of SQL-sourced output, and the
