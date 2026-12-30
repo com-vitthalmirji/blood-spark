@@ -1,7 +1,7 @@
 class Bspark < Formula
   desc "Apache Spark Connect client and SQL command-line tool written in Blood"
   homepage "https://blood-spark.dev/"
-  version "0.0.0"
+  version "0.3.0"
   license "MIT"
 
   on_macos do
@@ -10,12 +10,12 @@ class Bspark < Formula
 
     on_arm do
       url "https://github.com/com-vitthalmirji/blood-spark/releases/download/v#{version}/bspark-macos-arm64.tar.gz"
-      sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+      sha256 "5f8852c57467f0055ecd052d97db6ce3f5f12018326febb30bab67f5567ea74c"
     end
     # Intel Macs are refused by depends_on above; this URL only lets brew load the formula there.
     on_intel do
       url "https://github.com/com-vitthalmirji/blood-spark/releases/download/v#{version}/bspark-macos-arm64.tar.gz"
-      sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+      sha256 "5f8852c57467f0055ecd052d97db6ce3f5f12018326febb30bab67f5567ea74c"
     end
   end
 
@@ -24,12 +24,12 @@ class Bspark < Formula
 
     on_intel do
       url "https://github.com/com-vitthalmirji/blood-spark/releases/download/v#{version}/bspark-linux-x86_64.tar.gz"
-      sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+      sha256 "86066f8e39566b83d2772b7cb94cb30ee563f850b4b84c8547c5b27c4c754588"
     end
     # ARM Linux is refused by depends_on above; this URL only lets brew load the formula there.
     on_arm do
       url "https://github.com/com-vitthalmirji/blood-spark/releases/download/v#{version}/bspark-linux-x86_64.tar.gz"
-      sha256 "0000000000000000000000000000000000000000000000000000000000000000"
+      sha256 "86066f8e39566b83d2772b7cb94cb30ee563f850b4b84c8547c5b27c4c754588"
     end
   end
 
