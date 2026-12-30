@@ -25,16 +25,6 @@ priv fn valid_decimal(precision: u8, scale: u8) -> bool from {} {
     precision >= 1 && precision <= 38 && scale <= precision
 }
 
-priv fn check_decimal_schema(schema: arrow.Schema) from {} fails { Failure } {
-    for field in schema.fields {
-        if field.data_type is .Decimal128 { precision, scale } {
-            if scale < 0 || !valid_decimal(precision, scale.to_u8()) {
-                fail Failure.Decode("unsupported DECIMAL precision or scale")
-            }
-        }
-    }
-}
-
 priv fn decimal_value(lo: u64, hi: i64, precision: u8, scale: i8) -> Decimal from {} fails { Failure } {
     if scale < 0 || !valid_decimal(precision, scale.to_u8()) {
         fail Failure.Decode("unsupported DECIMAL precision or scale")

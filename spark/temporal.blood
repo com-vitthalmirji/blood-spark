@@ -1,0 +1,28 @@
+namespace spark
+
+/// An instant in epoch microseconds with Spark's Arrow zone annotation.
+/// Keeping microseconds preserves years outside the nanosecond Timestamp range.
+pub struct Timestamp {
+    pub micros: i64,
+    pub timezone: str,
+}
+
+// Split at midnight with floor division. Only the time of day needs nanoseconds.
+priv fn civil_micros(micros: i64) -> std.time.DateTime from {} {
+    let days = std.i64.div_floor(micros, 86400000000i64)
+    let rest = std.i64.rem_floor(micros, 86400000000i64)
+    let clock = std.time.utc(std.time.Timestamp { ns: rest * 1000i64 })
+    std.time.DateTime { date: std.time.civil_from_days(days), time: clock.time }
+}
+
+/// Render the instant in UTC regardless of the host and session zones.
+pub fn Timestamp.to_str(t: Timestamp) -> str from {} {
+    std.time.format_datetime_utc(civil_micros(t.micros))
+}
+
+priv fn check_time_type(kind: arrow.DataType) from {} fails { Failure } {
+    if kind is .Timestamp { unit, .. } && !(unit is .Microsecond) {
+        fail Failure.Decode("expected a microsecond timestamp")
+    }
+    if kind is .Date64 { fail Failure.Decode("expected a Date32 column") }
+}

@@ -8,6 +8,9 @@ priv fn display_cell(move cell: spark.Cell) -> str {
     match cell {
         .I64(n) => "$n",
         .F64(n) => "$n",
+        .Date(day) => std.time.format_date(day),
+        .Timestamp(instant) => instant.to_str(),
+        .TimestampNtz(local) => "$local",
         .Decimal(value) => value.to_str(),
         .Bool(b) => "$b",
         .Str(s) => s,

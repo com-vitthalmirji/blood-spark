@@ -100,3 +100,19 @@ EOF2
   fi
   grep -q 'derive_attr.*amount: declare precision' log || { cat log; exit 1; }
 done
+
+# A local clock reading needs an explicit zone before it can denote an instant.
+cat >apps/bspark/invalid.blood <<'EOF2'
+namespace bspark
+@derive(spark.Row)
+priv struct Event { observed: spark.Timestamp, local: std.time.DateTime }
+pub fn invalid_time() -> spark.Predicate from {} {
+    let local = Event.columns().local
+    Event.columns().observed.equal_to(move local)
+}
+EOF2
+if blood check apps/bspark/invalid.blood >log 2>&1; then
+  echo "Unexpectedly compared a local timestamp with an instant" >&2
+  exit 1
+fi
+grep -q 'type_mismatch.*bspark.invalid_time' log || { cat log; exit 1; }

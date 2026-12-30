@@ -49,12 +49,13 @@ pub fn query(move sql: str) -> Query fails { Failure } {
 }
 
 /// Infer the local Arrow and Spark types from the first non-null value.
-/// All-null input has no inferred type. Decimal values are read-only.
+/// All-null input has no inferred type. Decimal and temporal values are read-only.
 priv fn column_schema(cells: Vec<Cell>) -> (arrow.DataType, str) fails { Failure } {
     for cell in cells {
         match cell {
             .I64(_) => return (.Int64, "bigint"),
             .F64(_) => return (.Float64, "double"),
+            .Date(_) | .Timestamp(_) | .TimestampNtz(_) => fail Failure.Input("local temporal input is unsupported"),
             .Decimal(_) => fail Failure.Input("local DECIMAL input is unsupported"),
             .Bool(_) => return (.Boolean, "boolean"),
             .Str(_) => return (.Utf8, "string"),
@@ -129,7 +130,7 @@ priv fn build_column(cells: Vec<Cell>) -> (arrow.Array, arrow.DataType, str) fai
 ///
 /// Each column's Arrow type is inferred from its own `Cell` values (`column_schema`), so a
 /// `str` column and an `i64` column in the same call each get their own builder and schema
-/// field. Decimal cells are supported only in results.
+/// field. Decimal and temporal cells are supported only in results.
 ///
 /// Column-major (`Vec<(str, Vec<Cell>)>`), not row-major (`Vec<Vec<Cell>>` plus a separate
 /// `Vec<str>` of names): row-major would need every row to carry the same length and column

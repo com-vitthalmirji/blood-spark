@@ -1,0 +1,35 @@
+namespace spark
+
+test "microseconds preserve midnight boundaries and years beyond nanosecond range" {
+    let before = civil_micros(-1)
+    assert "$before" == "1969-12-31T23:59:59.999999"
+    let midnight = civil_micros(-86400000000i64)
+    assert "$midnight" == "1969-12-31T00:00:00"
+    let later = Timestamp { micros: 253402300799999999i64, timezone: "America/Los_Angeles" }
+    assert later.to_str() == "9999-12-31T23:59:59.999999Z"
+    let early = Timestamp { micros: -62135596800000000i64, timezone: "UTC" }
+    assert early.to_str() == "0001-01-01T00:00:00Z"
+}
+
+test "unsupported timestamp units fail even on zero rows" {
+    for unit in [arrow.TimeUnit.Second, arrow.TimeUnit.Millisecond, arrow.TimeUnit.Nanosecond] {
+        let kind = arrow.DataType.Timestamp { unit, timezone: .Some("UTC") }
+        let schema = arrow.Schema.new([arrow.Field.new("at", kind, true)])
+        let batch = arrow.RecordBatch.new_empty(schema)?
+        let rejected = try {
+            let _ = decode_batches([batch])?
+            false
+        } catch { Failure.Decode(message) => message == "expected a microsecond timestamp", _ => ? }
+        assert rejected
+    }
+}
+
+test "Date64 is not a Spark epoch day even without values" {
+    let schema = arrow.Schema.new([arrow.Field.new("day", .Date64, false)])
+    let batch = arrow.RecordBatch.new_empty(schema)?
+    let rejected = try {
+        let _ = decode_batches([batch])?
+        false
+    } catch { Failure.Decode(message) => message == "expected a Date32 column", _ => ? }
+    assert rejected
+}
