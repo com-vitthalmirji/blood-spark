@@ -39,3 +39,7 @@ The docs workflow does three things:
 
 Because the API reference is generated, editing a public doc comment is enough to
 change the published API reference; nothing is hand-maintained there.
+
+The open-work grid on the [Roadmap](/project/roadmap) page is generated from GitHub
+issues by `docs/scripts/sync-roadmap.mjs`. The `roadmap-sync` workflow runs twice a day
+and opens or updates a pull request when the issue list changes.

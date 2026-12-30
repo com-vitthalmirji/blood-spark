@@ -10,7 +10,7 @@ hero:
     light: /logo.svg
     dark: /logo-dark.svg
     alt: blood-spark
-  tagline: A pure Blood client that speaks Spark Connect directly over gRPC. Run SQL with bspark or build DataFrame queries with the spark library.
+  tagline: A pure-Blood client for Spark Connect, and the first written for the Blood language. Run SQL with bspark or build DataFrame queries with the spark library.
   actions:
     - theme: brand
       text: Get started

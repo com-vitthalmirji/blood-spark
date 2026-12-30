@@ -10,8 +10,9 @@
 # blood-spark
 
 Talk to [Apache Spark](https://spark.apache.org) from [Blood](https://blood-lang.org), entirely
-in Blood. `spark/` opens a real gRPC connection straight to a Spark Connect server and
-speaks the protocol itself, with no subprocess in the path. `bspark` is its command line.
+in Blood. `spark/` is the first Spark Connect client written for Blood. It opens a real gRPC
+connection straight to a Spark Connect server and speaks the protocol itself, with no
+subprocess in the path. `bspark` is its command line.
 
 [![Docs](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/docs.yml)
 [![CI](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml)
@@ -100,22 +101,29 @@ running while you try it. When you're done, run `docker stop bspark-demo`.
 
 ## Architecture
 
+blood-spark is the client side. Apache Spark is the engine that does the actual work.
+
 ```mermaid
 flowchart LR
-    subgraph app["bspark, or your own Blood code"]
-        api["spark.query / select / filter / limit / group_by / agg / collect"]
+    subgraph client["Your side (Blood process)"]
+        q["Query intent<br/>SQL or DataFrame-style API"]
+        sdk["🩸 blood-spark client<br/>(API / SDK in Blood)"]
     end
-    subgraph nat["spark/ (pure Blood library)"]
-        rel["spark.connect.Relation tree"]
-        grpc["pkg/grpc over HTTP/2"]
-        arrow["pkg/arrow IPC decode"]
+    subgraph server["Apache Spark server"]
+        sc["Spark Connect endpoint<br/>(protocol boundary)"]
+        eng["Spark engine<br/>(plans, optimizes, runs)"]
     end
-    conn[("Spark Connect server")]
 
-    api --> rel --> grpc
-    grpc <-->|"ExecutePlan, Config, ReleaseSession"| conn
-    conn -->|"Arrow IPC batches"| arrow --> api
+    q --> sdk
+    sdk <-->|"Spark Connect over gRPC<br/>plan out, Arrow back"| sc
+    sc <--> eng
 ```
+
+The query is expressed in Blood, either as SQL text or as DataFrame-style steps like
+`select`, `filter` and `group_by`. blood-spark turns that intent into a Spark Connect plan
+and sends it over gRPC. The Spark Connect endpoint is the boundary on the Spark side;
+behind it sits the Spark engine that plans, optimizes and runs the work. Results come back
+as Apache Arrow batches, which blood-spark decodes into Blood values.
 
 Everything inside `spark/` and `apps/bspark` is Blood: `pkg/grpc` for HTTP/2 and gRPC
 framing, `pkg/proto` and `apps/bproto` for Protobuf code generated straight from Spark
