@@ -20,8 +20,8 @@ pub fn main() -> u8 {
             }
             0u8
         } catch {
-            spark.Failure.Query(message) => { std.sys.Stdio.eprintln(message); 1u8 },
             std.sys.IoError { .. } => 1u8,
+            failure => { std.sys.Stdio.eprintln(spark.Failure.message(failure)); 1u8 },
         }
     }
 }
