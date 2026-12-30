@@ -83,13 +83,13 @@ protocol framing, Arrow payloads, session release and failure after a partial ex
    `Predicate` builders add relation and expression nodes. Nothing leaves the process.
 3. `connect(host, port)` starts a session. `with_client` runs a closure with that client
    and attempts to release the session when the closure succeeds or fails.
-4. `collect` or `collect_batches` sends one `ExecutePlanRequest` and reads until the stream
-   ends or Spark sends `ResultComplete`. `collect` flattens decoded batches into `Vec<Vec<spark.Cell>>`;
-   `collect_as` decodes each row into a caller's type; `collect_batches` keeps the Arrow
-   schema and columns.
-5. The client rejects results above 100 rows or 1 MiB of cumulative Arrow IPC data.
-   These checks cover received batches. A clean early end can still look like success.
-   See [issue #130](https://github.com/com-vitthalmirji/blood-spark/issues/130).
+4. Collection sends one reattachable `ExecutePlanRequest` with a fresh operation ID.
+   The client rejects results above 100 rows or 1 MiB of cumulative Arrow IPC data.
+   Success requires both `ResultComplete` and a successful final gRPC status.
+5. The client closes the stream and attempts `ReleaseExecute` on every exit.
+   A failed read returns no rows. See [session failures](/guide/sessions#handling-failures).
+6. `collect_batches` returns the Arrow batches with their schemas. `collect` converts
+   them to cells and `collect_as` applies the caller's row decoder.
 
 Joins, window functions, writes, catalogs, streaming, ML and pipelines have schema in
 `spark/schema/` but no client surface yet. See [Limits](/project/limits) for the exact
