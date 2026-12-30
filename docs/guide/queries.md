@@ -123,7 +123,7 @@ The `relation` command uses this rule when comparing two columns.
 ## Keep Arrow batches or read cells
 
 - **`collect(mut client)`** returns `Vec<Vec<spark.Cell>>` for integers, floats,
-  booleans, strings and nulls.
+  booleans, strings, exact decimals and nulls.
 - **`collect_batches(mut client)`** keeps the schema and typed columns in
   `Vec<arrow.RecordBatch>`. Declare `Dep { name: "arrow", source: .Blood }` alongside the
   Spark dependency when referring to Arrow types in your package.
@@ -243,6 +243,7 @@ and decoder to `collect_checked`. Both reads share the usual collection limits.
 | STRING | `str` | `Option<str>` |
 | BOOLEAN | `bool` | `Option<bool>` |
 | DOUBLE | `f64` | `Option<f64>` |
+| DECIMAL(p,s) | `spark.Decimal` | `Option<spark.Decimal>` |
 
 For example, declare a flag and a measurement once, then use their types
 in a filter and a checked read. This example requires a checkout of
@@ -263,6 +264,40 @@ This returns one reading with `active = false` and `score = 1.5`.
 An optional field preserves `false` and zero as present values. Only SQL
 null becomes `.None`. A checked `f64` field rejects Spark FLOAT even for
 zero rows. Use `CAST(score AS DOUBLE) AS score` to widen it explicitly.
+
+## Read an exact decimal
+
+From a checkout of `main` newer than v0.3.0, try a price with a trailing zero.
+
+```sh
+./bspark sql "SELECT CAST('-123.40' AS DECIMAL(20,2)) AS amount"
+```
+
+The result is `-123.40`. In Blood, declare both the precision and the scale.
+A cast from text can produce a nullable field, so this example uses `Option`.
+
+```blood
+@derive(spark.Row)
+priv struct Price {
+    @spark.Row(precision: 20, scale: 2)
+    amount: Option<spark.Decimal>,
+}
+
+// Inside a client session
+let prices = spark.query("SELECT CAST('-123.40' AS DECIMAL(20,2)) AS amount")?
+    .collect_into<Price>(mut client)?
+```
+
+For the present value, `value.unscaled.to_str()` gives `"-12340"` and
+`value.to_str()` gives `"-123.40"`. Both checked reads require the exact
+precision and scale even when there are no rows. Use precision 1 through 38
+and scale 0 through precision. SQL null stays absent.
+
+When upgrading exhaustive matches, add `.Decimal(value) => value.to_str()`
+to a cell renderer. For an explicit contract use
+`spark.RowType.Decimal { precision: 20, scale: 2 }`. Keep arithmetic in
+Spark. Local `values` input and typed literals do not accept decimals.
+The `scalar` command still expects an integer or null.
 
 ## Bind values and inspect a plan
 

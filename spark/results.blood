@@ -5,6 +5,7 @@ pub enum Cell {
     F64(f64),
     Str(str),
     Bool(bool),
+    Decimal(Decimal),
     Null,
 }
 
@@ -17,6 +18,10 @@ priv fn decode_cell(column: arrow.Array, i: u64) -> Cell fails { Failure } {
                 .Int32 => .I64(p.i32_at(i).to_i64()),
                 .Int16 => .I64(p.i16_at(i).to_i64()),
                 .Int8 => .I64(p.i8_at(i).to_i64()),
+                .Decimal128 { precision, scale } => {
+                    let (lo, hi) = p.decimal128_at(i)
+                    .Decimal(decimal_value(lo, hi, precision, scale)?)
+                },
                 .Float64 => .F64(p.f64_at(i)),
                 .Float32 => .F64(p.f32_at(i).to_f64()),
                 _ => fail Failure.Decode("unsupported numeric column type"),
@@ -42,6 +47,7 @@ pub fn Query.collect(move q: Query, mut client: Client) -> Vec<Vec<Cell>>
 
 priv fn decode_batches(batches: Vec<arrow.RecordBatch>) -> Vec<Vec<Cell>> from {} fails { Failure } {
     let rows: Vec<Vec<Cell>> = Vec.new()
+    for batch in batches { check_decimal_schema(batch.schema())? }
     for b in batches {
         for r in 0..b.num_rows() {
             let row: Vec<Cell> = Vec.new()

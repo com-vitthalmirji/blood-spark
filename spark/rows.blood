@@ -1,7 +1,7 @@
 namespace spark
 
 /// Exact Spark SQL types supported by checked rows. No numeric widening.
-pub enum RowType { BigInt, Text, Boolean, Double }
+pub enum RowType { BigInt, Text, Boolean, Double, Decimal { precision: u8, scale: u8 } }
 
 /// A nullable declaration accepts either nullable or required Arrow fields.
 pub struct RowField {
@@ -11,16 +11,22 @@ pub struct RowField {
 }
 
 /// Use a different literal Spark name for a Blood field.
-pub struct RowAttrs { pub column: str = "" }
+pub struct RowAttrs {
+    pub column: str = "",
+    pub precision: i64 = -1,
+    pub scale: i64 = -1,
+}
 
 /// Derive a schema, a decoder and typed column references from a named struct.
 /// Use i64, str, bool or f64 for BIGINT, STRING, BOOLEAN or DOUBLE.
+/// For spark.Decimal declare @spark.Row(precision: 20, scale: 2).
 /// Wrap nullable fields in Option<T>.
 @deriver(spark.derive_row, attrs: spark.RowAttrs,
     outputs: ["default", "struct {T}.Cols", "fn {T}.columns"],
     uses: [spark.TypedExpr, spark.column, spark.RowField, spark.RowType,
            spark.row_number_at, spark.row_text_at, spark.required_number_at, spark.required_text_at,
-           spark.row_bool_at, spark.row_double_at, spark.required_bool_at, spark.required_double_at])
+           spark.row_bool_at, spark.row_double_at, spark.required_bool_at, spark.required_double_at,
+           spark.row_decimal_at, spark.required_decimal_at, spark.decimal_column])
 pub trait Row {
     fn fields() -> Vec<RowField> from {}
     fn decode(row: Vec<Cell>) -> Self from {} fails { Failure }
@@ -71,6 +77,9 @@ pub fn Query.collect_checked<T>(move q: Query, mut client: Client, fields: Vec<R
 priv fn check_names(fields: Vec<RowField>) from {} fails { Failure } {
     let names: Set<str> = Set.new()
     for f in fields {
+        if f.kind is .Decimal { precision, scale } && !valid_decimal(precision, scale) {
+            fail Failure.Input("invalid DECIMAL declaration for ${f.name}")
+        }
         if std.text.trim(f.name) == "" || !names.insert(f.name.clone()) {
             fail Failure.Input("blank or duplicate declared column: ${f.name}")
         }
@@ -116,6 +125,10 @@ priv fn check_fields(fields: Vec<RowField>, schema: arrow.Schema) fails { Failur
             .Text => got.data_type is .Utf8,
             .Boolean => got.data_type is .Boolean,
             .Double => got.data_type is .Float64,
+            .Decimal { precision, scale } => match got.data_type {
+                .Decimal128 { precision: p, scale: n } => p == precision && n.to_i64() == scale.to_i64(),
+                _ => false,
+            },
         }
         if !matches { fail Failure.Decode("wrong type for ${want.name}") }
         if got.nullable && !want.nullable { fail Failure.Decode("unexpectedly nullable column: ${want.name}") }
@@ -177,6 +190,24 @@ priv fn required_text_at(row: Vec<Cell>, index: u64, width: u64, name: str) -> s
     fail Failure.Decode("unexpected null in $name")
 }
 
+// Derived fields may name a decimal column without offering a literal encoder.
+priv fn decimal_column(move name: str) -> TypedExpr<Decimal> from {} {
+    TypedExpr<Decimal> { expr: col(name) }
+}
+
+priv fn row_decimal_at(row: Vec<Cell>, index: u64, width: u64, name: str) -> Option<Decimal> fails { Failure } {
+    if row.len() == width {
+        if row[index] is .Decimal(value) { return .Some(value.clone()) }
+        if row[index] is .Null { return .None }
+    }
+    fail Failure.Decode("expected DECIMAL at $name")
+}
+
+priv fn required_decimal_at(row: Vec<Cell>, index: u64, width: u64, name: str) -> Decimal fails { Failure } {
+    if row_decimal_at(row, index, width, name)? is .Some(value) { return value }
+    fail Failure.Decode("unexpected null in $name")
+}
+
 // Only the standard Option changes the nullability of a field.
 priv fn row_operand(s: std.meta.Schema, ty: std.meta.Ty) -> (std.meta.Ty, bool) {
     if std.meta.ty_node(s, ty) is .Named { def, args } {
@@ -217,12 +248,30 @@ pub fn derive_row(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Re
             fail std.meta.Refused { field: f.name.clone(), reason: "blank or duplicate Spark column name" }
         }
         let (operand, optional) = row_operand(s, f.ty)
-        let (kind, function) = match std.meta.ty_node(s, operand) {
-            .Scalar { kind: .I64 } => (quote { spark.RowType.BigInt }, if optional { "spark.row_number_at" } else { "spark.required_number_at" }),
-            .Str => (quote { spark.RowType.Text }, if optional { "spark.row_text_at" } else { "spark.required_text_at" }),
-            .Bool => (quote { spark.RowType.Boolean }, if optional { "spark.row_bool_at" } else { "spark.required_bool_at" }),
-            .Scalar { kind: .F64 } => (quote { spark.RowType.Double }, if optional { "spark.row_double_at" } else { "spark.required_double_at" }),
-            _ => fail std.meta.Refused { field: f.name.clone(), reason: "expected i64, str, bool or f64, optionally wrapped in Option" },
+        let decimal = match std.meta.ty_node(s, operand) {
+            .Named { def, .. } => std.meta.def_info(s, def).path == "spark.Decimal",
+            _ => false,
+        }
+        let precision = std.meta.attr_int(f.attrs, "precision", -1)?
+        let scale = std.meta.attr_int(f.attrs, "scale", -1)?
+        if !decimal && (precision != -1 || scale != -1) {
+            fail std.meta.Refused { field: f.name.clone(), reason: "precision and scale require spark.Decimal" }
+        }
+        let (kind, function) = if decimal {
+            if precision < 1 || precision > 38 || scale < 0 || scale > precision {
+                fail std.meta.Refused { field: f.name.clone(), reason: "declare precision 1..38 and scale 0..precision" }
+            }
+            let p = std.meta.uint_lit(mut b, precision.to_u64())
+            let n = std.meta.uint_lit(mut b, scale.to_u64())
+            (quote { spark.RowType.Decimal { precision: $p, scale: $n } }, if optional { "spark.row_decimal_at" } else { "spark.required_decimal_at" })
+        } else {
+            match std.meta.ty_node(s, operand) {
+                .Scalar { kind: .I64 } => (quote { spark.RowType.BigInt }, if optional { "spark.row_number_at" } else { "spark.required_number_at" }),
+                .Str => (quote { spark.RowType.Text }, if optional { "spark.row_text_at" } else { "spark.required_text_at" }),
+                .Bool => (quote { spark.RowType.Boolean }, if optional { "spark.row_bool_at" } else { "spark.required_bool_at" }),
+                .Scalar { kind: .F64 } => (quote { spark.RowType.Double }, if optional { "spark.row_double_at" } else { "spark.required_double_at" }),
+                _ => fail std.meta.Refused { field: f.name.clone(), reason: "expected i64, str, bool, f64 or spark.Decimal, optionally wrapped in Option" },
+            }
         }
         let nullable = std.meta.bool_lit(mut b, optional)
         contract.push(quote { spark.RowField { name: $name, kind: $kind, nullable: $nullable } })
@@ -233,7 +282,11 @@ pub fn derive_row(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Re
         let quoted = literal_identifier(name)
         let ty = std.meta.push_ty(mut b, std.meta.TyNode.Named { def: typed, args: [operand] })
         members.push(std.meta.StructField { name: f.name.clone(), ty })
-        handles.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $column::<$operand>($quoted) } })
+        let handle = if decimal {
+            let make = std.meta.declared_use(s, "spark.decimal_column")?
+            quote { $make($quoted) }
+        } else { quote { $column::<$operand>($quoted) } }
+        handles.push(std.meta.FieldInit { name: f.name.clone(), value: handle })
     }
     let out = std.meta.emitted_def(0u64)
     let body: std.meta.Expr = quote { $out { ..$handles } }

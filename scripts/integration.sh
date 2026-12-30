@@ -121,6 +121,21 @@ printf '45\n' >expected
 cmp expected actual
 one_fresh_session seen
 
+# The server emits one row per batch. Compare the native decimal with Spark's
+# own text and a fixed answer so that two missing values cannot pass.
+bspark sql "SELECT amount, CAST(amount AS STRING) FROM (
+  SELECT id, CAST(v AS DECIMAL(38,2)) AS amount FROM VALUES
+    (1,'-123.45'), (2,'12.30'), (3,'0'), (4,NULL),
+    (5,'999999999999999999999999999999999999.99'),
+    (6,'-999999999999999999999999999999999999.99') AS t(id,v)
+) ORDER BY id" >actual
+printf '%s\n' '-123.45' '12.30' '0.00' 'NULL' \
+  '999999999999999999999999999999999999.99' \
+  '-999999999999999999999999999999999999.99' >digits
+paste digits digits >expected
+cmp expected actual
+one_fresh_session seen
+
 ./payout 127.0.0.1 "$port" changes.sql >actual
 cmp changes.sql.expected actual
 printf 'txn_A\t1200\t1300\ntxn_B\t-200\t-300\n' >expected
