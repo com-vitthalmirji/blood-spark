@@ -1,0 +1,41 @@
+namespace job_counts
+
+// #region report
+priv fn top_jobs(move path: str, move status: str) -> spark.Query from {} {
+    spark.read_csv([path], [("header", "true")])
+        .filter_expr(spark.column<str>("status").equal_to(spark.lit(status)))
+        .group_by(["job"])
+        .count()
+        .order_by([spark.col("count").desc(), spark.col("job").asc()])
+        .limit(2)
+}
+// #endregion report
+
+priv fn report_line(row: Vec<spark.Cell>) -> str fails { spark.Failure } {
+    if row.len() == 2 && row[1] is .I64(count) {
+        if row[0] is .Str(job) { return "$job: $count" }
+        if row[0] is .Null { return "(missing): $count" }
+    }
+    fail spark.Failure.Decode("expected a job name and a count")
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, http.DnsLookup } {
+        try {
+            let status = std.sys.Env.arg(0) ?? "failed"
+            let path = std.sys.Env.arg(1) ?? "fixtures/jobs.csv"
+            let port = std.num.parse_u16(std.sys.Env.arg(2) ?? "15002") catch { _ => fail spark.Failure.Input("invalid port") }
+            // #region run
+            let plan = top_jobs(path, status)
+            let lines = spark.with_client<Vec<str>>("127.0.0.1", port) { client =>
+                plan.collect_as<str>(mut client, report_line)?
+            }?
+            // #endregion run
+            for line in lines { std.sys.Stdio.write_out("$line\n")? }
+            0u8
+        } catch {
+            std.sys.IoError { .. } => 1u8,
+            e => { std.sys.Stdio.eprintln(e.message()); 1u8 },
+        }
+    }
+}

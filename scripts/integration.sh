@@ -36,6 +36,7 @@ cp -R workspace.blood package.lock apps examples spark "$work/probe/"
 )
 blood build payout.main -o "$work/payout"
 blood build bspark.main -o "$work/bspark"
+blood build job_counts.main -o "$work/job_counts"
 blood build word_count.main -o "$work/word_count"
 blood build reading_files.main -o "$work/reading_files"
 cp "$ROOT/tests/Reference.scala" "$ROOT/tests/WordCount.scala" "$ROOT/tests/wordcount.py" "$work/"
@@ -188,6 +189,27 @@ wordcount_expected | sort >expected
 cmp expected sorted
 one_fresh_session seen
 echo 'Word count by the typed group_by/agg DataFrame API, no SQL GROUP BY in the text, passed'
+
+./job_counts failed "$ROOT/fixtures/jobs.csv" "$port" >actual
+printf 'alpha: 2\nbeta: 1\n' >expected
+cmp expected actual
+./job_counts ok "$ROOT/fixtures/jobs.csv" "$port" >actual
+printf 'gamma: 2\nbeta: 1\n' >expected
+cmp expected actual
+./job_counts paused jobs.csv "$port" >actual
+test ! -s actual
+cp jobs.csv nullable-jobs.csv
+echo ',failed' >>nullable-jobs.csv
+./job_counts failed nullable-jobs.csv "$port" >actual
+printf 'alpha: 2\n(missing): 1\n' >expected
+cmp expected actual
+status=0
+./job_counts failed missing-jobs.csv "$port" >out 2>err || status=$?
+test "$status" = 1
+test ! -s out
+grep -q 'PATH_NOT_FOUND' err
+fresh_sessions seen 5
+echo 'Job counts match the guide for both statuses, ties, no matches and missing input'
 
 ./word_count 127.0.0.1 "$port" >actual
 wordcount_expected >expected

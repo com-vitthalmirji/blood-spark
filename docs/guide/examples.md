@@ -1,12 +1,61 @@
 ---
 title: Examples
-description: Word count and reading CSV or Parquet with Blood, Python and Scala against a live Spark Connect server.
+description: Job counts, word count and reading CSV or Parquet with Blood, Python and Scala against a live Spark Connect server.
 ---
 
 # Examples
 
 These examples are built and run against one Spark Connect server by
 `scripts/integration.sh` on every change.
+
+## Which two jobs failed most often?
+
+Each row in [jobs.csv](https://github.com/com-vitthalmirji/blood-spark/blob/main/fixtures/jobs.csv)
+represents one run. From the checkout, keep the [demo server](./getting-started)
+running and put the file where Spark can read it.
+
+```sh
+docker cp fixtures/jobs.csv bspark-demo:/tmp/jobs.csv
+blood build job_counts.main -o /tmp/job_counts
+/tmp/job_counts failed /tmp/jobs.csv
+```
+
+```text
+alpha: 2
+beta: 1
+```
+
+Beta and gamma each failed once. Sorting by job name breaks the tie.
+Change just the status to count successful runs.
+
+```sh
+/tmp/job_counts ok /tmp/jobs.csv
+```
+
+```text
+gamma: 2
+beta: 1
+```
+
+Try `paused` for an empty result. No matching rows means a successful run
+with no output. A missing file gives an error and a nonzero exit code.
+
+If Spark runs directly on your machine, skip the Docker copy and pass
+`"$PWD/fixtures/jobs.csv"` as the second argument. The optional third
+argument is the local Spark Connect port, which defaults to 15002.
+
+### How the report works
+
+Build the plan without opening a connection. Spark filters the rows and
+counts the runs, so at most two rows come back.
+
+<<< @/../examples/job_counts/main.blood#report{blood}
+
+`with_client` opens the session. `collect_as` runs the plan once and checks
+each row with `report_line`. The [complete program](https://github.com/com-vitthalmirji/blood-spark/blob/main/examples/job_counts/main.blood)
+prints the lines after the session closes.
+
+<<< @/../examples/job_counts/main.blood#run{blood}
 
 ## Word count
 
