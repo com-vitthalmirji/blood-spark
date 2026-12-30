@@ -16,7 +16,7 @@ the full description, acceptance checks and discussion.
 ## Open work
 
 <!-- roadmap:start -->
-### Correctness and trust <Badge type="danger" text="11 issues" />
+### Correctness and trust <Badge type="danger" text="9 issues" />
 
 Bugs, correctness gaps and high-priority fixes.
 
@@ -24,14 +24,12 @@ Bugs, correctness gaps and high-priority fixes.
 |---|---|
 | [#107](https://github.com/com-vitthalmirji/blood-spark/issues/107) | Check Spark response row counts and offsets before returning Arrow results |
 | [#120](https://github.com/com-vitthalmirji/blood-spark/issues/120) | Report binary columns accurately when decoding Spark rows |
-| [#130](https://github.com/com-vitthalmirji/blood-spark/issues/130) | Ask Spark for reattachable execution and require a completion marker |
 | [#131](https://github.com/com-vitthalmirji/blood-spark/issues/131) | Keep the error class and SQLSTATE Spark already sends |
 | [#132](https://github.com/com-vitthalmirji/blood-spark/issues/132) | Resume a broken Spark result stream instead of losing it |
 | [#133](https://github.com/com-vitthalmirji/blood-spark/issues/133) | Model the result stream and prove a success means a complete answer |
 | [#134](https://github.com/com-vitthalmirji/blood-spark/issues/134) | Inject transport faults into a result stream without a server |
 | [#135](https://github.com/com-vitthalmirji/blood-spark/issues/135) | Check a Blood query plan against its SQL equivalent on the server |
 | [#148](https://github.com/com-vitthalmirji/blood-spark/issues/148) | Reject limits that turn negative in Spark Connect |
-| [#153](https://github.com/com-vitthalmirji/blood-spark/issues/153) | Match Spark SQL when sorting nullable columns in ascending order |
 | [#154](https://github.com/com-vitthalmirji/blood-spark/issues/154) | Reject Spark responses from a different session or operation |
 
 ### Spark client and query surface <Badge type="tip" text="44 issues" />
@@ -83,7 +81,7 @@ The Blood API, query builder, reads, writes and bspark CLI.
 | [#199](https://github.com/com-vitthalmirji/blood-spark/issues/199) | Keep employee and manager fields distinct in a typed self join |
 | [#200](https://github.com/com-vitthalmirji/blood-spark/issues/200) | Compare inferred projections of several widths with named result rows |
 | [#201](https://github.com/com-vitthalmirji/blood-spark/issues/201) | Read a named Spark table directly into a query |
-| [#202](https://github.com/com-vitthalmirji/blood-spark/issues/202) | Ship one Spark report in Blood for the MVP |
+| [#211](https://github.com/com-vitthalmirji/blood-spark/issues/211) | Build a Spark batch pipeline in Blood from input to saved results |
 
 ### Local engine and accelerator <Badge type="info" text="25 issues" />
 
