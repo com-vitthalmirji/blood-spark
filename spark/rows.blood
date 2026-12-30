@@ -28,29 +28,57 @@ pub trait Row {
 /// projection is unchanged, so an extra column also fails this check.
 pub fn Query.collect_into<T: Row>(move q: Query, mut client: Client) -> Vec<T>
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
+    let fields = T.fields()
+    check_names(fields)?
     let batches = q.collect_batches(mut client)?
-    checked_rows<T>(batches, T.fields()) { row => T.decode(row)? }?
+    checked_rows<T>(batches, fields) { row => T.decode(row)? }?
 }
 
+/// Ask Spark for just the fields of T, in declaration order, then check every
+/// returned batch. Existing selections define the input. No schema RPC is made.
+pub fn Query.collect_projected<T: Row>(move q: Query, mut client: Client) -> Vec<T>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
+    let fields = T.fields()
+    let plan = project_fields(move q, fields)?
+    let batches = plan.collect_batches(mut client)?
+    checked_rows<T>(batches, fields) { row => T.decode(row)? }?
+}
+
+// Dots belong to the top-level name. Only a backtick needs escaping.
+priv fn literal_identifier(name: str) -> str from {} {
+    "`".concat(std.text.replace(name, "`", "``")).concat("`")
+}
+
+priv fn project_fields(move q: Query, fields: Vec<RowField>) -> Query from {} fails { Failure } {
+    if fields.is_empty() { fail Failure.Input("expected at least one projected field") }
+    check_names(fields)?
+    let columns: Vec<Expr> = Vec.new()
+    for field in fields { columns.push(col(literal_identifier(field.name))) }
+    q.select_expr(move columns)
+}
 
 /// Use an explicit contract with a positional decoder. A decoder error
 /// propagates unchanged. No partial result is returned on a later failure.
 pub fn Query.collect_checked<T>(move q: Query, mut client: Client, fields: Vec<RowField>, decode: Vec<Cell> -> T fails E) -> Vec<T>
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure, E } {
+    check_names(fields)?
     let batches = q.collect_batches(mut client)?
     checked_rows<T>(batches, fields, decode)?
 }
 
-@inline
-priv fn checked_rows<T>(batches: Vec<arrow.RecordBatch>, fields: Vec<RowField>, decode: Vec<Cell> -> T fails E) -> Vec<T>
-    fails { Failure, E } {
-    if batches.is_empty() { fail Failure.Decode("missing result schema") }
+priv fn check_names(fields: Vec<RowField>) from {} fails { Failure } {
     let names: Set<str> = Set.new()
     for f in fields {
         if std.text.trim(f.name) == "" || !names.insert(f.name.clone()) {
             fail Failure.Input("blank or duplicate declared column: ${f.name}")
         }
     }
+}
+
+@inline
+priv fn checked_rows<T>(batches: Vec<arrow.RecordBatch>, fields: Vec<RowField>, decode: Vec<Cell> -> T fails E) -> Vec<T>
+    fails { Failure, E } {
+    if batches.is_empty() { fail Failure.Decode("missing result schema") }
     for batch in batches { check_fields(fields, batch.schema())? }
     let result: Vec<T> = Vec.new()
     for batch in batches {
@@ -170,7 +198,7 @@ pub fn derive_row(s: std.meta.Schema) -> std.meta.DerivePlan fails { std.meta.Re
         let slot = std.meta.u64_lit(mut b, reads.len())
         let value: std.meta.Expr = quote { $reader($row, $slot, $width, $name) }
         reads.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $value? } })
-        let quoted = "`".concat(std.text.replace(name, "`", "``")).concat("`")
+        let quoted = literal_identifier(name)
         let ty = std.meta.push_ty(mut b, std.meta.TyNode.Named { def: typed, args: [operand] })
         members.push(std.meta.StructField { name: f.name.clone(), ty })
         handles.push(std.meta.FieldInit { name: f.name.clone(), value: quote { $column::<$operand>($quoted) } })

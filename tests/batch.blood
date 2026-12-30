@@ -9,8 +9,51 @@ priv struct Pair { sent: i64, received: i64 }
 @derive(spark.Row)
 priv struct Note { note: Option<str> }
 
+@derive(spark.Row)
+priv struct Quoted {
+    @spark.Row(column: "a.b")
+    amount: i64,
+    @spark.Row(column: "a`b")
+    units: i64,
+}
+
+priv fn verify_projection(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let source = "SELECT named_struct('b', -7L) AS a, 11L AS `a``b`, 7L AS `a.b`"
+    let rows = spark.query(source.clone())?
+        .filter_expr(Quoted.columns().amount.gt_value(0i64))
+        .collect_projected<Quoted>(mut c)?
+    if rows.len() != 1 || rows[0].amount != 7 || rows[0].units != 11 {
+        fail spark.Failure.Decode("expected two literal column names")
+    }
+    let empty = spark.query(source)?.limit(0).collect_projected<Quoted>(mut c)?
+    if !empty.is_empty() { fail spark.Failure.Decode("expected empty projection") }
+    let wrong = try {
+        let _ = spark.query("SELECT 1 AS sent, 2L AS received WHERE false")?.collect_projected<Pair>(mut c)?
+        false
+    } catch { spark.Failure.Decode(_) => true, _ => ? }
+    if !wrong { fail spark.Failure.Decode("accepted a wrong empty schema") }
+    let renamed = spark.query("SELECT 4L AS sent, 9L AS received")?
+        .select(["sent AS received", "received AS sent"])
+        .collect_projected<Pair>(mut c)?
+    if renamed.len() != 1 || renamed[0].sent != 9 || renamed[0].received != 4 {
+        fail spark.Failure.Decode("ignored explicit aliases")
+    }
+    let wide = "SELECT repeat('x', 1048577) AS payload, 7L AS received, 10L AS sent"
+    let limited = try {
+        let _ = spark.query(wide.clone())?.collect(mut c)?
+        false
+    } catch { spark.Failure.Limit(_) => true, _ => ? }
+    if !limited { fail spark.Failure.Decode("expected byte limit") }
+    let pairs = spark.query(wide)?.collect_projected<Pair>(mut c)?
+    if pairs.len() != 1 || pairs[0].sent != 10 || pairs[0].received != 7 {
+        fail spark.Failure.Decode("unexpected projected pair")
+    }
+}
+
 priv fn verify(mut c: spark.Client)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    verify_projection(mut c)?
     let q = spark.bound("SELECT ? AS name, ? AS id", [.Text("O'Brien"), .Long(2147483648i64)])?
     let fields = q.schema(mut c)?
     if fields.len() != 2 || fields[0].name != "name" || !(fields[0].data_type is .Text) ||

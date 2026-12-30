@@ -28,3 +28,35 @@ test "cell decoding preserves row order and nulls across empty batches without a
     assert rows[1][0] is .Null
     assert rows[2][0] is .I64(9)
 }
+
+test "projection encodes only the requested literal names in declaration order" {
+    let a = RowField { name: "a.b", kind: .BigInt }
+    let b = RowField { name: "a`b", kind: .BigInt }
+    for width in [1u64, 2u64] {
+        let fields: Vec<RowField> = [a.clone()]
+        let columns: Vec<Expr> = [col("`a.b`")]
+        if width == 2 {
+            fields.push(b.clone())
+            columns.push(col("`a``b`"))
+        }
+        let actual = project_fields(table("sales"), fields)?.relation.encode()
+        let expected = table("sales").select_expr(columns).relation.encode()
+        assert actual.len() == expected.len()
+        for i in 0..actual.len() { assert actual[i] == expected[i] }
+    }
+}
+
+test "empty, blank and duplicate projections fail before execution" {
+    let invalid: Vec<Vec<RowField>> = [
+        [],
+        [RowField { name: " ", kind: .Text }],
+        [RowField { name: "id", kind: .BigInt }, RowField { name: "id", kind: .Text }],
+    ]
+    for fields in invalid {
+        let refused = try {
+            let _ = project_fields(table("sales"), fields)?
+            false
+        } catch { Failure.Input(_) => true, _ => ? }
+        assert refused
+    }
+}
