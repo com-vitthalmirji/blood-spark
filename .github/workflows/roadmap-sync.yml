@@ -1,0 +1,57 @@
+name: Roadmap sync
+
+on:
+  schedule:
+    # 06:00 and 18:00 UTC
+    - cron: '0 6,18 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: write
+  issues: read
+  pull-requests: write
+
+concurrency:
+  group: roadmap-sync
+  cancel-in-progress: false
+
+defaults:
+  run:
+    shell: bash
+
+jobs:
+  sync:
+    name: Sync the roadmap with open issues
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - name: Regenerate the roadmap from open issues
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node docs/scripts/sync-roadmap.mjs
+      - name: Open or update the roadmap pull request
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if git diff --quiet -- docs/project/roadmap.md; then
+            echo "roadmap is already up to date"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="automation/roadmap-sync"
+          git checkout -B "$branch"
+          git add docs/project/roadmap.md
+          git commit -m "docs: sync the roadmap with open issues [skip release]"
+          git push --force origin "$branch"
+          if [ -z "$(gh pr list --head "$branch" --state open --json number --jq '.[0].number')" ]; then
+            gh pr create --base main --head "$branch" \
+              --title "docs: sync the roadmap with open issues [skip release]" \
+              --body "Automated roadmap refresh from open GitHub issues."
+          fi
