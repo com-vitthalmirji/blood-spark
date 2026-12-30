@@ -18,7 +18,7 @@ subprocess in the path. `bspark` is its command line.
 [![CI](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/com-vitthalmirji/blood-spark?color=ed1525)](https://github.com/com-vitthalmirji/blood-spark/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ed1525)](LICENSE)
-[![Blood 0.0.26](https://img.shields.io/badge/Blood-0.0.26-ed1525)](https://github.com/anomalyco/blood)
+[![Blood 0.0.28](https://img.shields.io/badge/Blood-0.0.28-ed1525)](https://github.com/anomalyco/blood)
 [![Listed on blood.so](https://blood.so/badges/com-vitthalmirji--blood-spark.svg)](https://blood.so/project/com-vitthalmirji--blood-spark/?utm_source=github&utm_medium=badge)
 
 **[Try it in 5 minutes](https://blood-spark.dev/guide/getting-started) |
@@ -46,12 +46,12 @@ docker run -d --rm --name bspark-demo -p 127.0.0.1:15002:15002 \
 
 ### 2. Build bspark
 
-Keep the same terminal open. Skip the first three lines if Blood 0.0.26
+Keep the same terminal open. Skip the first three lines if Blood 0.0.28
 is already on your PATH. The first setup downloads the packages listed in the lock file.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh -o install-blood.sh
-sh install-blood.sh --version 0.0.26
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.28/tools/install/install.sh -o install-blood.sh
+sh install-blood.sh --version 0.0.28
 export PATH="$HOME/.blood/bin:$PATH"
 
 git clone --depth 1 https://github.com/com-vitthalmirji/blood-spark.git

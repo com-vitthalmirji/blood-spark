@@ -32,11 +32,11 @@ connection limits.
 
 ## 2. Build bspark
 
-If `blood --version` already reports 0.0.26, skip the installer.
+If `blood --version` already reports 0.0.28, skip the installer.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.26/tools/install/install.sh -o install-blood.sh
-sh install-blood.sh --version 0.0.26
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.28/tools/install/install.sh -o install-blood.sh
+sh install-blood.sh --version 0.0.28
 export PATH="$HOME/.blood/bin:$PATH"
 ```
 
