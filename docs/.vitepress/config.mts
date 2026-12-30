@@ -73,6 +73,7 @@ export default withMermaid(defineConfig({
         {
           text: 'Guide',
           items: [
+            { text: 'Installation', link: '/guide/installation' },
             { text: 'Try it in 5 minutes', link: '/guide/getting-started' },
             { text: 'Running queries', link: '/guide/queries' },
             { text: 'Examples', link: '/guide/examples' },

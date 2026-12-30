@@ -30,7 +30,13 @@ its host and port in `spark.with_client`. See [configuration](./configuration) f
 connection limits.
 :::
 
-## 2. Build bspark
+## 2. Get bspark
+
+::: tip Prefer a package?
+Homebrew and Linux release packages install `bspark` without a local build; see
+[Installation](./installation). This guide still uses the checkout in step 4 for the
+standalone Blood example.
+:::
 
 If `blood --version` already reports 0.0.28, skip the installer.
 

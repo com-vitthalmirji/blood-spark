@@ -29,6 +29,7 @@ jobs:
         with:
           fetch-depth: 2
       - run: sh scripts/check-script-registry.sh
+      - run: sh scripts/check-packaging.sh
       - id: files
         env:
           EVENT_NAME: ${{ github.event_name }}
