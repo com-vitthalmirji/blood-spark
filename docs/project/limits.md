@@ -20,7 +20,7 @@ This page lists the boundaries that matter when deciding whether to rely on it.
 | File reads | `Relation.Read.DataSource` through `read`, `read_csv`, `read_parquet` and `read_text`. Spark opens the path. |
 | Expressions | Typed `Expr` for `col`, `explode`, `split`, `.alias`, `.desc`, `.asc`, plus typed comparisons that build a `Predicate`. |
 | Batch | [Tables, positional union, distinct, inner and left joins on one key, integer arithmetic, null checks and path writes](/guide/queries#save-a-batch-and-preview-two-rows). |
-| Contracts | Positional parameters, schema analysis and checked BIGINT and STRING rows. |
+| Contracts | Positional parameters, schema analysis and checked BIGINT, STRING, BOOLEAN and DOUBLE fields. |
 
 Still pending are window functions, catalog administration, streaming, ML, pipelines
 and extensions. `spark/schema/` carries their protocol definitions so the generated types

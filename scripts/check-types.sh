@@ -19,6 +19,8 @@ cd "$work/probe"
 for condition in \
   'spark.col("id")' \
   'spark.col("id").gt(spark.lit_i64(0)).and(spark.lit_i64(1))' \
+  'spark.column<bool>("active").equal_to(spark.lit(1i64))' \
+  'spark.column<f64>("score").gt_value(1i64)' \
   'spark.column<i64>("id").gt(spark.lit("2"))' \
   'spark.column<str>("name").equal_to(spark.lit(2i64))' \
   'spark.column<i64>("id").eq_null_safe(spark.column<str>("name"))' \
