@@ -42,6 +42,7 @@ pub struct Query {
 linear struct Client {
     priv client: spark.connect.SparkConnectServiceClient,
     priv session_id: str,
+    priv next_operation: std.Uuid,
 }
 
 priv const ROWS: u64 = 100u64
@@ -673,6 +674,13 @@ priv fn open_channel_once(host: str, port: u16) -> Result<grpc.Channel, grpc.Sta
     } catch { status => .Err(status) }
 }
 
+// Seed before opening a channel. Advancing the operation UUID on this linear
+// client keeps reads independent of the random service and the wall clock.
+priv fn new_ids() -> (str, std.Uuid) needs { std.sys.Random, std.sys.Clock } fails { Failure } {
+    try { (std.Uuid.v4()?.text(), std.Uuid.v7()?) }
+    catch { _ => fail Failure.Connect("random source unavailable") }
+}
+
 // #region connect
 /// Open one gRPC channel and a fresh Spark session, with no subprocess. Reuse the same
 /// Client across calls to keep one session; a second connect opens an independent one.
@@ -681,7 +689,7 @@ priv fn open_channel_once(host: str, port: u16) -> Result<grpc.Channel, grpc.Sta
 pub fn connect(host: str, port: u16) -> Client
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup }
     fails { Failure } {
-    let session_id = try { std.Uuid.v4()?.text() } catch { _ => fail Failure.Connect("random source unavailable") }
+    let (session_id, next_operation) = new_ids()?
     let sched = try {
         schedule.exponential(CONNECT_RETRY_BASE_NS).jittered(.Full)?.with_recurs(CONNECT_RETRY_ATTEMPTS)?
     } catch { _ => fail Failure.Connect("could not build connect retry schedule") }
@@ -706,14 +714,14 @@ pub fn connect(host: str, port: u16) -> Client
         }
     }
     let client = spark.connect.SparkConnectServiceClient.new(move channel)
-    Client { client, session_id }
+    Client { client, session_id, next_operation }
 }
 // #endregion connect
 
 /// Release the session server-side, then close the channel. A release failure is
 /// reported, but the channel still closes either way, so the connection never leaks.
 pub fn Client.close(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
-    let Client { client, session_id } = c
+    let Client { client, session_id, .. } = c
     let request = spark.connect.ReleaseSessionRequest {
         session_id: session_id,
         user_context: .Some(spark.connect.UserContext {
@@ -816,6 +824,20 @@ priv fn remaining_bytes(remaining: u64, size: u64) -> u64 fails { Failure } {
     remaining - size
 }
 
+// Release all retained replies even when the caller abandons a partial result.
+priv fn release_operation(mut c: Client, move id: str)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
+    let request = spark.connect.ReleaseExecuteRequest {
+        session_id: c.session_id.clone(),
+        user_context: .Some(spark.connect.UserContext { user_id: "blood-spark" }),
+        operation_id: id,
+        release: .Some(.ReleaseAll(spark.connect.ReleaseExecuteRequest_ReleaseAll {})),
+    }
+    try {
+        let _ = spark.connect.SparkConnectServiceClient.release_execute(mut c.client, request)?
+    } catch { status => fail Failure.Release(status.message) }
+}
+
 /// Return owned Arrow batches in response order, including their column schemas.
 /// The whole call fails above 100 rows or 1 MiB of cumulative IPC payloads.
 pub fn Query.collect_batches(move q: Query, mut client: Client) -> Vec<arrow.RecordBatch>
@@ -823,6 +845,8 @@ pub fn Query.collect_batches(move q: Query, mut client: Client) -> Vec<arrow.Rec
     fails { Failure } {
     // One extra row distinguishes a complete answer from an oversized one.
     let Query { relation } = q.limit(101u32)
+    let id = client.next_operation.text()
+    client.next_operation = client.next_operation.after()
     let request = spark.connect.ExecutePlanRequest {
         session_id: client.session_id.clone(),
         client_observed_server_side_session_id: .None,
@@ -832,19 +856,24 @@ pub fn Query.collect_batches(move q: Query, mut client: Client) -> Vec<arrow.Rec
             extensions: Vec.new(),
             unknown: proto.UnknownFields.empty(),
         }),
-        operation_id: .None,
+        operation_id: .Some(id.clone()),
         plan: .Some(spark.connect.Plan {
             op_type: .Some(.Root(relation)),
             unknown: proto.UnknownFields.empty(),
         }),
         client_type: .None,
-        request_options: Vec.new(),
+        request_options: [spark.connect.ExecutePlanRequest_RequestOption {
+            request_option: .Some(.ReattachOptions(spark.connect.ReattachOptions { reattachable: true })),
+        }],
         tags: Vec.new(),
         unknown: proto.UnknownFields.empty(),
     }
+    defer release_operation(mut client, move id)?
     let stream = try {
         spark.connect.SparkConnectServiceClient.execute_plan(mut client.client, request)?
     } catch { status => fail Failure.Query(status.message) }
+    defer spark.connect.SparkConnectServiceExecutePlanStream.close(mut stream, mut client.client)
+    let complete = false
     let result: Vec<arrow.RecordBatch> = Vec.new()
     let remaining = IPC_BYTES
     let row_count = 0u64
@@ -853,6 +882,7 @@ pub fn Query.collect_batches(move q: Query, mut client: Client) -> Vec<arrow.Rec
             spark.connect.SparkConnectServiceExecutePlanStream.recv(mut stream, mut client.client)?
         } catch { status => fail Failure.Query(status.message) }
         let resp = match next { .Some(r) => r, .None => break }
+        if complete { fail Failure.Query("unexpected response after ResultComplete") }
         match resp.response_type {
             .Some(.ArrowBatch(batch)) => {
                 remaining = remaining_bytes(remaining, batch.data.len())?
@@ -869,10 +899,12 @@ pub fn Query.collect_batches(move q: Query, mut client: Client) -> Vec<arrow.Rec
                     result.push(b)
                 }
             },
-            .Some(.ResultComplete(_)) => break,
+            // The final gRPC status can still fail after Spark marks the result complete.
+            .Some(.ResultComplete(_)) => { complete = true },
             _ => {},
         }
     }
+    if !complete { fail Failure.Query("missing ResultComplete") }
     result
 }
 

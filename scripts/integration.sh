@@ -53,6 +53,7 @@ python3 -m venv "$work/venv"
   tail -20 "$work/pip.log"
   exit 1
 }
+"$work/venv/bin/python" "$ROOT/tests/completion.py" "$work/bspark"
 cd "$work"
 export SPARK_LOCAL_IP=127.0.0.1
 java -cp 'jars/*' scala.tools.nsc.Main -usejavacp Reference.scala
