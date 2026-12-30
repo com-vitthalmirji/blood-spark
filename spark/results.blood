@@ -6,6 +6,9 @@ pub enum Cell {
     Str(str),
     Bool(bool),
     Decimal(Decimal),
+    Date(std.time.Date),
+    Timestamp(Timestamp),
+    TimestampNtz(std.time.DateTime),
     Null,
 }
 
@@ -14,6 +17,14 @@ priv fn decode_cell(column: arrow.Array, i: u64) -> Cell fails { Failure } {
         .Primitive(p) => {
             if !p.is_valid(i) { return .Null }
             match p.data_type() {
+                .Date32 => .Date(std.time.civil_from_days(p.i32_at(i).to_i64())),
+                .Timestamp { unit: .Microsecond, timezone } => {
+                    let micros = p.i64_at(i)
+                    if timezone is .Some(zone) && zone != "" {
+                        return .Timestamp(Timestamp { micros, timezone: zone.clone() })
+                    }
+                    .TimestampNtz(civil_micros(micros))
+                },
                 .Int64 => .I64(p.i64_at(i)),
                 .Int32 => .I64(p.i32_at(i).to_i64()),
                 .Int16 => .I64(p.i16_at(i).to_i64()),
@@ -45,9 +56,20 @@ pub fn Query.collect(move q: Query, mut client: Client) -> Vec<Vec<Cell>>
     decode_batches(batches)?
 }
 
+priv fn check_cell_schema(schema: arrow.Schema) from {} fails { Failure } {
+    for field in schema.fields {
+        check_time_type(field.data_type)?
+        if field.data_type is .Decimal128 { precision, scale } {
+            if scale < 0 || !valid_decimal(precision, scale.to_u8()) {
+                fail Failure.Decode("unsupported DECIMAL precision or scale")
+            }
+        }
+    }
+}
+
 priv fn decode_batches(batches: Vec<arrow.RecordBatch>) -> Vec<Vec<Cell>> from {} fails { Failure } {
     let rows: Vec<Vec<Cell>> = Vec.new()
-    for batch in batches { check_decimal_schema(batch.schema())? }
+    for batch in batches { check_cell_schema(batch.schema())? }
     for b in batches {
         for r in 0..b.num_rows() {
             let row: Vec<Cell> = Vec.new()

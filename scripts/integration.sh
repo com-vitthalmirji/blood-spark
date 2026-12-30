@@ -121,6 +121,21 @@ printf '45\n' >expected
 cmp expected actual
 one_fresh_session seen
 
+# Two different instants share a civil hour during the Los Angeles fall-back.
+# The spring gap is a valid zone-free local value. No host offset applies.
+temporal="SELECT DATE '1969-12-31', timestamp_micros(-1),
+  TIMESTAMP_NTZ '1969-12-31 23:59:59.999999',
+  TIMESTAMP_LTZ '2024-11-03 01:30:00-07:00', TIMESTAMP_LTZ '2024-11-03 01:30:00-08:00',
+  TIMESTAMP_NTZ '2024-03-10 02:30:00', timestamp_micros(253402300799999999)"
+printf '%s\t%s\t%s\t%s\t%s\t%s\t%s\n' 1969-12-31 1969-12-31T23:59:59.999999Z \
+  1969-12-31T23:59:59.999999 2024-11-03T08:30:00Z 2024-11-03T09:30:00Z \
+  2024-03-10T02:30:00 9999-12-31T23:59:59.999999Z >expected
+for zone in UTC America/Los_Angeles; do
+  TZ="$zone" ./bspark --port "$port" sql "$temporal" >actual
+  cmp expected actual
+  one_fresh_session seen
+done
+
 # The server emits one row per batch. Compare the native decimal with Spark's
 # own text and a fixed answer so that two missing values cannot pass.
 bspark sql "SELECT amount, CAST(amount AS STRING) FROM (

@@ -35,6 +35,43 @@ priv struct OptionalPrice {
     amount: Option<spark.Decimal>,
 }
 
+@derive(spark.Row)
+priv struct Event {
+    day: std.time.Date,
+    observed: spark.Timestamp,
+    local: std.time.DateTime,
+    zone: str,
+}
+
+@derive(spark.Row)
+priv struct Missing {
+    day: Option<std.time.Date>,
+    observed: Option<spark.Timestamp>,
+    local: Option<std.time.DateTime>,
+}
+
+priv fn verify_times(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let rows = spark.query("SELECT DATE '1969-12-31' AS day, timestamp_micros(-1) AS observed, TIMESTAMP_NTZ '1969-12-31 23:59:59.999999' AS local, current_timezone() AS zone")?
+        .filter_expr(Event.columns().day.is_not_null()).collect_into<Event>(mut c)?
+    if rows.len() != 1 || std.time.days_from_civil(rows[0].day) != -1 ||
+        rows[0].observed.micros != -1 || rows[0].observed.timezone != rows[0].zone ||
+        "${rows[0].local}" != "1969-12-31T23:59:59.999999" {
+        fail spark.Failure.Decode("unexpected temporal value or zone")
+    }
+    let missing = spark.query("SELECT CAST(NULL AS DATE) AS day, CAST(NULL AS TIMESTAMP_LTZ) AS observed, CAST(NULL AS TIMESTAMP_NTZ) AS local")?
+        .collect_projected<Missing>(mut c)?
+    if missing.len() != 1 || !(missing[0].day is .None) || !(missing[0].observed is .None) || !(missing[0].local is .None) {
+        fail spark.Failure.Decode("expected null temporal values")
+    }
+    let rejected = try {
+        let _ = spark.query("SELECT current_date() AS day, localtimestamp() AS observed, current_timestamp() AS local WHERE false")?
+            .collect_into<Missing>(mut c)?
+        false
+    } catch { spark.Failure.Decode(_) => true, _ => ? }
+    if !rejected { fail spark.Failure.Decode("accepted reversed timestamp types") }
+}
+
 priv fn verify_prices(mut c: spark.Client)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
     let prices = spark.query("SELECT CAST(-123.45BD AS DECIMAL(20,2)) AS amount")?
@@ -131,6 +168,7 @@ priv fn verify(mut c: spark.Client)
     verify_projection(mut c)?
     verify_readings(mut c)?
     verify_prices(mut c)?
+    verify_times(mut c)?
     let q = spark.bound("SELECT ? AS name, ? AS id", [.Text("O'Brien"), .Long(2147483648i64)])?
     let fields = q.schema(mut c)?
     if fields.len() != 2 || fields[0].name != "name" || !(fields[0].data_type is .Text) ||

@@ -20,7 +20,7 @@ This page lists the boundaries that matter when deciding whether to rely on it.
 | File reads | `Relation.Read.DataSource` through `read`, `read_csv`, `read_parquet` and `read_text`. Spark opens the path. |
 | Expressions | Typed `Expr` for `col`, `explode`, `split`, `.alias`, `.desc`, `.asc`, plus typed comparisons that build a `Predicate`. |
 | Batch | [Tables, positional union, distinct, inner and left joins on one key, integer arithmetic, null checks and path writes](/guide/queries#save-a-batch-and-preview-two-rows). |
-| Contracts | Positional parameters, schema analysis and checked BIGINT, STRING, BOOLEAN, DOUBLE and [DECIMAL](/guide/queries#read-an-exact-decimal) fields. |
+| Contracts | Positional parameters, schema analysis and checked BIGINT, STRING, BOOLEAN, DOUBLE, [DECIMAL](/guide/queries#read-an-exact-decimal) and [temporal fields](/guide/queries#read-dates-and-timestamps). |
 
 Still pending are window functions, catalog administration, streaming, ML, pipelines
 and extensions. `spark/schema/` carries their protocol definitions so the generated types
@@ -47,8 +47,9 @@ process memory or Spark's own work.
 
 `collect` decodes a fixed set of scalar types: 8, 16, 32 and 64-bit signed integers
 widened to `i64`, 32 and 64-bit floats widened to `f64`, booleans, UTF-8 strings,
-Decimal128 (precision 1 through 38, scale 0 through precision) and
-nulls. Unsupported non-null values can produce `Failure.Decode`. Use `collect_batches` for
+Decimal128 (precision 1 through 38, scale 0 through precision), Date32,
+microsecond timestamps and nulls. Date64 and other timestamp units fail
+even for empty batches. Temporal support covers reads only. Unsupported non-null values can produce `Failure.Decode`. Use `collect_batches` for
 the schema and raw Arrow columns when you need more.
 
 ## Transport and security

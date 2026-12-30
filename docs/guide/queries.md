@@ -123,7 +123,7 @@ The `relation` command uses this rule when comparing two columns.
 ## Keep Arrow batches or read cells
 
 - **`collect(mut client)`** returns `Vec<Vec<spark.Cell>>` for integers, floats,
-  booleans, strings, exact decimals and nulls.
+  booleans, strings, exact decimals, dates, timestamps and nulls.
 - **`collect_batches(mut client)`** keeps the schema and typed columns in
   `Vec<arrow.RecordBatch>`. Declare `Dep { name: "arrow", source: .Blood }` alongside the
   Spark dependency when referring to Arrow types in your package.
@@ -244,6 +244,9 @@ and decoder to `collect_checked`. Both reads share the usual collection limits.
 | BOOLEAN | `bool` | `Option<bool>` |
 | DOUBLE | `f64` | `Option<f64>` |
 | DECIMAL(p,s) | `spark.Decimal` | `Option<spark.Decimal>` |
+| DATE | `std.time.Date` | `Option<std.time.Date>` |
+| TIMESTAMP (LTZ) | `spark.Timestamp` | `Option<spark.Timestamp>` |
+| TIMESTAMP_NTZ | `std.time.DateTime` | `Option<std.time.DateTime>` |
 
 For example, declare a flag and a measurement once, then use their types
 in a filter and a checked read. This example requires a checkout of
@@ -298,6 +301,62 @@ to a cell renderer. For an explicit contract use
 `spark.RowType.Decimal { precision: 20, scale: 2 }`. Keep arithmetic in
 Spark. Local `values` input and typed literals do not accept decimals.
 The `scalar` command still expects an integer or null.
+
+## Read dates and timestamps
+
+From a checkout of `main` newer than v0.3.0, try the microsecond before
+the Unix epoch alongside the same clock reading without a zone.
+
+```sh
+./bspark sql "SELECT DATE '1969-12-31', timestamp_micros(-1), TIMESTAMP_NTZ '1969-12-31 23:59:59.999999'"
+```
+
+```text
+1969-12-31    1969-12-31T23:59:59.999999Z    1969-12-31T23:59:59.999999
+```
+
+Only the instant has a `Z`. The client renders instants in UTC and leaves
+local clock readings unchanged, regardless of the workstation time zone.
+
+```blood
+@derive(spark.Row)
+priv struct Event {
+    day: std.time.Date,
+    observed: spark.Timestamp,
+    local: std.time.DateTime,
+}
+
+// Inside a client session
+let events = spark.query("SELECT DATE '1969-12-31' AS day, timestamp_micros(-1) AS observed, TIMESTAMP_NTZ '1969-12-31 23:59:59.999999' AS local")?
+    .collect_into<Event>(mut client)?
+```
+
+Use `std.time.days_from_civil(event.day)` for epoch days.
+`event.observed.micros` is the signed count of microseconds since the UTC
+epoch. `event.observed.timezone` retains Spark's Arrow zone annotation.
+The microsecond count also covers dates outside the nanosecond range of
+`std.time.Timestamp`.
+
+### Resolve a local time explicitly
+
+A local value has no offset. If your application uses Blood's optional
+`time` package, supply a `time.TimeZone` and call
+`zone.resolve_civil(event.local)`. Keep the original fractional second.
+The result describes the offsets available at that clock reading.
+
+| Result | Meaning in America/Los_Angeles |
+| --- | --- |
+| `.Unique(info)` | 2024-11-03 03:30 has one offset. |
+| `.Ambiguous { earlier, later }` | 2024-11-03 01:30 occurs at both 08:30 and 09:30 UTC. |
+| `.Gap { before, after, gap_secs }` | 2024-03-10 02:30 never occurs. |
+
+Choose a policy in the application before converting to an instant. Loading a
+system zone requires filesystem access. Reading Spark rows does not load it.
+
+When upgrading exhaustive `Cell` matches, handle `.Date(day)`,
+`.Timestamp(instant)` and `.TimestampNtz(local)`. For rendering, use
+`std.time.format_date(day)`, `instant.to_str()` and `"$local"` respectively.
+The corresponding `RowType` variants have the same names without payloads.
 
 ## Bind values and inspect a plan
 
