@@ -17,6 +17,9 @@ def batch(size):
     return sink.getvalue().to_pybytes()
 
 
+WRITE_CASES = {"lost_write", "denied_write", "cleanup_write", "invalid_write"}
+
+
 class Peer(rpc.SparkConnectServiceServicer):
     def __init__(self, mode):
         self.mode = mode
@@ -26,11 +29,41 @@ class Peer(rpc.SparkConnectServiceServicer):
         self.events.append(request)
         if self.mode == "declined":
             context.abort(grpc.StatusCode.UNIMPLEMENTED, "reattachment disabled")
+        ids = dict(session_id=request.session_id, operation_id=request.operation_id)
+        if self.mode in WRITE_CASES:
+            if self.mode == "denied_write":
+                context.abort(grpc.StatusCode.PERMISSION_DENIED, "private destination")
+            if self.mode == "invalid_write":
+                context.abort(grpc.StatusCode.INVALID_ARGUMENT, "private format")
+            yield pb.ExecutePlanResponse(**ids, response_id="1",
+                                         result_complete=pb.ExecutePlanResponse.ResultComplete())
+            if self.mode == "lost_write":
+                context.abort(grpc.StatusCode.UNAVAILABLE, "lost final status")
+            return
         size = {"empty": 0, "limit": 101}.get(self.mode, 1)
         data = b"bad IPC" if self.mode == "decode" else batch(size)
-        ids = dict(session_id=request.session_id, operation_id=request.operation_id)
         chunk = pb.ExecutePlanResponse.ArrowBatch(row_count=size, data=data)
+        if self.mode in ("twice", "changed", "missing"):
+            ids["server_side_session_id"] = "server"
+        if self.mode == "offset":
+            chunk.start_offset = -1
+        if self.mode == "count":
+            chunk.row_count = 999
+        if self.mode == "fragment":
+            chunk.chunk_index = 0
+            chunk.num_chunks_in_batch = 2
         yield pb.ExecutePlanResponse(**ids, response_id="1", arrow_batch=chunk)
+        if self.mode in ("gap", "contiguous"):
+            chunk.start_offset = 2 if self.mode == "gap" else 1
+            yield pb.ExecutePlanResponse(**ids, response_id="1b", arrow_batch=chunk)
+        if self.mode == "changed":
+            ids["server_side_session_id"] = "other"
+        if self.mode == "missing":
+            ids.pop("server_side_session_id")
+        if self.mode == "wrong_session":
+            ids["session_id"] = "other"
+        if self.mode == "wrong_op":
+            ids["operation_id"] = "other"
         if self.mode == "prefix":
             return
         if self.mode == "early":
@@ -44,14 +77,16 @@ class Peer(rpc.SparkConnectServiceServicer):
 
     def ReleaseExecute(self, request, context):
         self.events.append(request)
-        if self.mode in ("release", "decode"):
+        if self.mode in ("release", "decode", "cleanup_write"):
             context.abort(grpc.StatusCode.INTERNAL, "release refused")
         return pb.ReleaseExecuteResponse(session_id=request.session_id,
+                                         server_side_session_id=request.client_observed_server_side_session_id,
                                          operation_id=request.operation_id)
 
     def ReleaseSession(self, request, context):
         self.events.append(request)
-        return pb.ReleaseSessionResponse(session_id=request.session_id)
+        return pb.ReleaseSessionResponse(session_id=request.session_id,
+                                         server_side_session_id="server" if self.mode == "twice" else "")
 
 
 def check(mode, error=None):
@@ -63,14 +98,26 @@ def check(mode, error=None):
         server.start()
         try:
             command = "dependent" if mode == "twice" else "sql"
-            result = subprocess.run([sys.argv[1], "--port", str(port), command, "SELECT 0L"],
+            args = [sys.argv[1], "--port", str(port), command, "SELECT 0L"]
+            if mode in WRITE_CASES:
+                args = [sys.argv[2], "ignored", str(port)]
+            result = subprocess.run(args,
                                     capture_output=True, close_fds=False, timeout=30)
         finally:
             server.stop(0).wait()
     if error:
         assert result.returncode == 1 and not result.stdout and error in result.stderr, (mode, result)
     else:
-        assert result.returncode == 0 and result.stdout == (b"" if mode == "empty" else b"0\n"), (mode, result)
+        assert result.returncode == 0 and result.stdout == {"empty": b"", "contiguous": b"0\n0\n"}.get(mode, b"0\n"), (mode, result)
+    if mode in ("changed", "missing", "wrong_session"):
+        assert len(peer.events) == 1, mode
+        return
+    if mode == "twice":
+        assert not peer.events[0].HasField("client_observed_server_side_session_id")
+        assert peer.events[2].client_observed_server_side_session_id == "server"
+    if mode in WRITE_CASES:
+        assert b"private" not in result.stderr
+        assert peer.events[0].plan.command.write_operation.input.HasField("aggregate")
     session = peer.events.pop()
     assert isinstance(session, pb.ReleaseSessionRequest)
     assert len(peer.events) == (4 if mode == "twice" else 2), mode
@@ -97,3 +144,16 @@ check("decode", b"invalid or oversized Arrow batch")
 check("release", b"release refused")
 check("empty")
 check("twice")
+check("count", b"row count")
+check("offset", b"offset")
+check("gap", b"offset")
+check("contiguous")
+check("fragment", b"chunked")
+check("changed", b"session changed")
+check("missing", b"session changed")
+check("wrong_session", b"session changed")
+check("wrong_op", b"unexpected Spark operation")
+check("lost_write", b"write outcome unknown")
+check("denied_write", b"write outcome unknown")
+check("invalid_write", b"write outcome unknown")
+check("cleanup_write", b"write completed but operation cleanup failed")

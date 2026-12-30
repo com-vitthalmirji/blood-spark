@@ -10,10 +10,12 @@ A query starts with `spark.query(sql)?`, which wraps one trusted `SELECT` and bu
 
 | Step | Calls |
 | --- | --- |
-| Start | `query`, `values`, `values_str`, `values_csv`, `read`, `read_csv`, `read_parquet`, `read_text` |
-| Shape | `select`, `filter`, `filter_expr`, `limit`, `group_by`, `agg`, `order_by` |
+| Start | `table`, `bound`, `query`, `values`, `values_str`, `values_csv`, `read`, `read_csv`, `read_parquet`, `read_text` |
+| Shape | `join`, `union`, `distinct`, `with_column`, `select`, `filter`, `filter_expr`, `limit`, `group_by`, `agg`, `order_by` |
 | Expressions | `col`, `explode`, `split`, `.alias`, `.desc`, `.asc`, `lit`, `lit_i64`, `lit_str` |
-| Run | `collect`, `collect_batches`, `collect_as`, `scalar` |
+| Run | `schema`, `write(...).save`, `collect_into`, `collect_checked`, `collect`, `collect_batches`, `collect_as`, `scalar` |
+
+See [Save a batch](#save-a-batch-and-preview-two-rows) for a complete pipeline.
 
 ## Build a filter in Blood
 
@@ -123,3 +125,76 @@ This returns `.Some(2)`. A single SQL null returns `.None`. Zero rows, extra row
 columns, and non-integer values fail with `Failure.Decode` within the usual
 [result limits](./sessions#handling-failures). The SQL helper `spark.scalar(sql, mut client)?`
 uses the same action.
+
+## Save a batch and preview two rows
+
+Two Parquet deliveries overlap. Count each order once, drop invalid quantities and
+missing prices, then total sales by country. Each order has a unique `order_id`
+and repeated deliveries contain identical rows. Conflicting versions of one order
+need an explicit business rule before you can use this example.
+
+<<< @/../examples/batch/main.blood#totals{blood}
+
+`union` appends by position and keeps duplicates. Keep both schemas in the same
+order. `distinct` compares the whole row. The join keeps a single copy of the
+shared key, matches every pair of equal keys and never matches null keys. Use
+`.Left` to keep unmatched orders. Rename other overlapping columns before joining.
+`with_column` replaces an existing column of the same name.
+
+<<< @/../examples/batch/main.blood#save{blood}
+
+Run this from the checkout against a local Spark Connect server. Use an absolute
+directory visible to Spark with `orders` and `late` Parquet directories matching
+the Order fields in order. The server needs a `default.customers` table with
+one BIGINT `customer_id` per customer and a STRING `country`. Grant the server
+read access to the inputs and write access to the parent directory.
+
+```sh
+blood build batch.main -o ./batch
+./batch /absolute/path/to/deliveries 15002
+```
+
+For a self-contained run, `sh scripts/integration.sh` starts an isolated server,
+creates both inputs and the table, and checks all 150 totals using PySpark.
+
+Spark writes the full aggregation to `totals`. The two-row limit applies only to
+the preview. Save defaults to `.ErrorIfExists`. Choose `.mode(.Append)` or
+`.mode(.Overwrite)` explicitly. Overwriting can destroy data. Spark and the
+storage provider determine commit and permission semantics.
+
+- `WriteFailure.Invalid` means the client rejected the request before submission.
+- `Unknown` means Spark may have changed the destination. Check it before retrying,
+  especially for appends. This includes errors reported by the server.
+- `Cleanup` means execution completed but operation release failed.
+  A later preview or session close can also fail after a successful save.
+
+## Check a result contract
+
+`@derive(spark.Row)` generates column handles, the ordered field contract and
+a decoder. A misspelling like `Order.columns().quanity` or a text argument to
+`qty.gt_value` fails at compile time. Handles describe expected types. Spark
+still resolves names and applies its own coercion and overflow rules.
+
+`collect_into<T>` checks every Arrow schema before decoding, including an empty
+result. It rejects missing, extra, repeated or reordered fields. Use `i64` for
+BIGINT and `str` for STRING. Use `Option<T>` whenever Spark can return null,
+even if today's values are all present. For a custom decoder pass the contract
+and decoder to `collect_checked`. Both reads share the usual collection limits.
+
+## Bind values and inspect a plan
+
+```blood
+let q = spark.bound("SELECT ? AS name, ? AS id", [.Text("O'Brien"), .Long(2147483648i64)])?
+let fields = q.schema(mut client)?
+let rows = q.collect(mut client)?
+```
+
+Keep SQL text trusted. Markers bind positional STRING and BIGINT values only.
+Spark parses markers and identifiers. The client suppresses server error text
+on bound requests. Server logs and the plaintext transport can still expose values.
+`schema` makes a separate analysis request and returns ordered names, top-level
+types and nullability. It leaves the plan intact. The source can change between
+analysis and collection.
+
+For literal limits use `.limit(10)`. If you previously passed a runtime `u32`,
+migrate to `.try_limit(n)?`. Values above 2147483647 fail locally.

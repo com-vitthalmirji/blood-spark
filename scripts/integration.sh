@@ -33,7 +33,10 @@ cp -R workspace.blood package.lock apps examples spark "$work/probe/"
   cd "$work/probe"
   cp "$ROOT/tests/session.blood" apps/bspark/main.blood
   blood build bspark.main -o "$work/session"
+  cp "$ROOT/tests/batch.blood" apps/bspark/main.blood
+  blood build bspark.main -o "$work/verify-batch"
 )
+blood build batch.main -o "$work/batch"
 blood build payout.main -o "$work/payout"
 blood build bspark.main -o "$work/bspark"
 blood build job_counts.main -o "$work/job_counts"
@@ -54,7 +57,7 @@ python3 -m venv "$work/venv"
   tail -20 "$work/pip.log"
   exit 1
 }
-"$work/venv/bin/python" "$ROOT/tests/completion.py" "$work/bspark"
+"$work/venv/bin/python" "$ROOT/tests/completion.py" "$work/bspark" "$work/batch"
 cd "$work"
 export SPARK_LOCAL_IP=127.0.0.1
 java -cp 'jars/*' scala.tools.nsc.Main -usejavacp Reference.scala
@@ -244,7 +247,11 @@ wordcount_expected >expected
 cmp expected actual
 echo 'The same word count from the Scala Spark Connect client passed'
 
-# Python and Scala above each opened their own session; resync before the Blood-only checks
+./verify-batch "$port"
+"$work/venv/bin/python" "$ROOT/tests/batch.py" "$port" "$work/batch"
+echo 'Verified typed queries and all 150 saved totals'
+
+# The preceding checks used several sessions, so resync before the Blood-only checks
 # that follow assume exactly one new session per call.
 session_ids >seen
 

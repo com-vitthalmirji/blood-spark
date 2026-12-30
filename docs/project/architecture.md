@@ -69,7 +69,7 @@ where the testability comes from.
   text. Given the same inputs they produce the same outputs and need no session.
 - **Actions**: `connect` opens a channel and starts a session, `collect` and
   `collect_batches` send `ExecutePlan` and read the response stream, `values_csv` reads a
-  file, and `with_client` releases the session on every exit path.
+  file, and `with_client` releases the session while the session identity remains valid.
 
 Keeping plan construction free of I/O is what lets the unit tests assert on emitted
 expressions without a Spark server. The live-server checks then cover the actions:
@@ -86,12 +86,14 @@ protocol framing, Arrow payloads, session release and failure after a partial ex
 4. Collection sends one reattachable `ExecutePlanRequest` with a fresh operation ID.
    The client rejects results above 100 rows or 1 MiB of cumulative Arrow IPC data.
    Success requires both `ResultComplete` and a successful final gRPC status.
-5. The client closes the stream and attempts `ReleaseExecute` on every exit.
+5. The client closes the stream and attempts `ReleaseExecute` while the session identity remains valid.
    A failed read returns no rows. See [session failures](/guide/sessions#handling-failures).
 6. `collect_batches` returns the Arrow batches with their schemas. `collect` converts
    them to cells and `collect_as` applies the caller's row decoder.
 
-Joins, window functions, writes, catalogs, streaming, ML and pipelines have schema in
+A write uses the same operation lifecycle with a command and no collection limit.
+Schema inspection uses a separate AnalyzePlan request. Window functions, catalog
+administration, streaming, ML and pipelines have schema in
 `spark/schema/` but no client surface yet. See [Limits](/project/limits) for the exact
 coverage and [Roadmap](/project/roadmap) for the order of work.
 

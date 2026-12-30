@@ -1,0 +1,51 @@
+namespace batch
+
+// #region totals
+@derive(spark.Row)
+priv struct Order { order_id: i64, customer_id: i64, qty: i64, price: Option<i64> }
+
+@derive(spark.Row)
+priv struct Total { country: Option<str>, total: Option<i64> }
+
+priv fn totals(root: str) -> spark.Query from {} {
+    let order = Order.columns()
+    spark.read_parquet(["$root/orders"])
+        .union(spark.read_parquet(["$root/late"]))
+        .distinct()
+        .filter_expr(order.qty.clone().gt_value(0i64).and(order.price.clone().is_not_null()))
+        .join(spark.table("default.customers"), "customer_id", .Inner)
+        .with_column("amount", order.qty.multiply(order.price).expression())
+        .group_by(["country"])
+        .agg_expr([spark.column<i64>("amount").sum().alias("total")])
+}
+// #endregion totals
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, http.DnsLookup } {
+        try {
+            let root = std.sys.Env.arg(0) ?? fail spark.Failure.Input("expected a server directory")
+            let port = std.num.parse_u16(std.sys.Env.arg(1) ?? "15002") catch { _ => fail spark.Failure.Input("invalid port") }
+            // #region save
+            let output = "$root/totals"
+            let rows = spark.with_client<Vec<Total>>("127.0.0.1", port) { client =>
+                try { totals(root).write("parquet").save(mut client, output.clone())? } catch {
+                    reason => fail spark.Failure.Query(reason.message()),
+                }
+                spark.read_parquet([output])
+                    .order_by([spark.col("country").asc()])
+                    .limit(2)
+                    .collect_into<Total>(mut client)?
+            }?
+            // #endregion save
+            for row in rows {
+                let country = row.country ?? "(unknown)"
+                let total = row.total ?? fail spark.Failure.Decode("missing total")
+                std.sys.Stdio.write_out("$country: $total\n")?
+            }
+            0u8
+        } catch {
+            std.sys.IoError { .. } => 1u8,
+            e => { std.sys.Stdio.eprintln(e.message()); 1u8 },
+        }
+    }
+}
