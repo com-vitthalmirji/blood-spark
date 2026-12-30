@@ -1,0 +1,119 @@
+namespace spark
+
+/// Read a named table or view when the plan runs. Spark parses the identifier,
+/// including catalog qualifiers and backticks, in the executing session.
+pub fn table(move identifier: str) -> Query from {} {
+    Query { relation: spark.connect.Relation {
+        rel_type: .Some(.Read(spark.connect.Read {
+            read_type: .Some(.NamedTable(spark.connect.Read_NamedTable {
+                unparsed_identifier: identifier,
+            })),
+        })),
+    } }
+}
+
+/// A shared key appears once in the output. Left retains unmatched left rows.
+pub enum JoinKind { Inner, Left }
+
+/// Match rows by equality on one shared column. Null keys do not match.
+/// Rename ambiguous non-key columns before joining.
+pub fn Query.join(move left: Query, move right: Query, move key: str, kind: JoinKind) -> Query from {} {
+    let join = spark.connect.Join {
+        left: .Some(std.Box.new(left.relation)),
+        right: .Some(std.Box.new(right.relation)),
+        join_type: match kind { .Inner => .Inner, .Left => .LeftOuter },
+        using_columns: [key],
+    }
+    Query {
+        sensitive: left.sensitive || right.sensitive,
+        relation: spark.connect.Relation { rel_type: .Some(.Join(std.Box.new(move join))) },
+    }
+}
+
+/// Append rows by column position, preserving duplicates. Spark checks type compatibility.
+pub fn Query.union(move left: Query, move right: Query) -> Query from {} {
+    let op = spark.connect.SetOperation {
+        left_input: .Some(std.Box.new(left.relation)),
+        right_input: .Some(std.Box.new(right.relation)),
+        set_op_type: .Union,
+        is_all: .Some(true),
+    }
+    Query {
+        sensitive: left.sensitive || right.sensitive,
+        relation: spark.connect.Relation { rel_type: .Some(.SetOp(std.Box.new(move op))) },
+    }
+}
+
+/// Keep one copy of each complete row. Use order_by when output order matters.
+pub fn Query.distinct(move q: Query) -> Query from {} {
+    let op = spark.connect.Deduplicate {
+        input: .Some(std.Box.new(q.relation)),
+        all_columns_as_keys: .Some(true),
+    }
+    Query {
+        sensitive: q.sensitive,
+        relation: spark.connect.Relation { rel_type: .Some(.Deduplicate(std.Box.new(move op))) },
+    }
+}
+
+/// Add a column or replace one of the same name. The expression uses the input columns.
+pub fn Query.with_column(move q: Query, move name: str, move value: Expr) -> Query from {} {
+    let op = spark.connect.WithColumns {
+        input: .Some(std.Box.new(q.relation)),
+        aliases: [spark.connect.Expression_Alias { expr: .Some(std.Box.new(value.inner)), name: [name] }],
+    }
+    Query {
+        sensitive: q.sensitive,
+        relation: spark.connect.Relation { rel_type: .Some(.WithColumns(std.Box.new(move op))) },
+    }
+}
+
+/// Pass a typed value to an expression builder without adding a cast.
+pub fn TypedExpr.expression<T>(move value: TypedExpr<T>) -> Expr from {} {
+    value.expr
+}
+
+/// Name a typed expression for select_expr.
+pub fn TypedExpr.alias<T>(move value: TypedExpr<T>, move name: str) -> Expr from {} {
+    value.expr.alias(move name)
+}
+
+/// Compare against a literal of the same type.
+pub fn TypedExpr.gt_value<T: Operand>(move left: TypedExpr<T>, move value: T) -> Predicate from {} {
+    left.gt(lit(move value))
+}
+
+/// Add two integer expressions. Spark applies its overflow and null rules.
+pub fn TypedExpr.plus(move left: TypedExpr<i64>, move right: TypedExpr<i64>) -> TypedExpr<i64> from {} {
+    TypedExpr<i64> { expr: call("+", [left.expr, right.expr]) }
+}
+
+/// Subtract the right integer expression from the left one.
+pub fn TypedExpr.minus(move left: TypedExpr<i64>, move right: TypedExpr<i64>) -> TypedExpr<i64> from {} {
+    TypedExpr<i64> { expr: call("-", [left.expr, right.expr]) }
+}
+
+/// Multiply two integer expressions on Spark.
+pub fn TypedExpr.multiply(move left: TypedExpr<i64>, move right: TypedExpr<i64>) -> TypedExpr<i64> from {} {
+    TypedExpr<i64> { expr: call("*", [left.expr, right.expr]) }
+}
+
+/// Sum the non-null integers in a group. No non-null values yields null.
+pub fn TypedExpr.sum(move value: TypedExpr<i64>) -> Expr from {} {
+    call("sum", [value.expr])
+}
+
+/// True when the value is absent.
+pub fn TypedExpr.is_null<T>(move value: TypedExpr<T>) -> Predicate from {} {
+    Predicate { expr: call("isNull", [value.expr]) }
+}
+
+/// True when the value is present.
+pub fn TypedExpr.is_not_null<T>(move value: TypedExpr<T>) -> Predicate from {} {
+    Predicate { expr: call("isNotNull", [value.expr]) }
+}
+
+/// Project a condition as a named Boolean, preserving unknown as null.
+pub fn Predicate.alias(move condition: Predicate, move name: str) -> Expr from {} {
+    condition.expr.alias(move name)
+}

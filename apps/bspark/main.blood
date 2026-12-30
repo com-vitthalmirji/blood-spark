@@ -101,12 +101,13 @@ priv fn run(move c: Cli) -> u8
                 return 0u8
             },
             .Sql { limit, sql } => {
-                let plan = spark.query(sql.clone())?
+                let source = spark.query(sql.clone())?
+                let plan = match limit {
+                    .Some(n) => source.try_limit(n)?,
+                    .None => source,
+                }
                 let rows = spark.with_client<Vec<Vec<spark.Cell>>>(host, port) { client =>
-                    match limit {
-                        .Some(n) => plan.limit(n).collect(mut client)?,
-                        .None => plan.collect(mut client)?,
-                    }
+                    plan.collect(mut client)?
                 }?
                 print_rows(rows)?
                 return 0u8
