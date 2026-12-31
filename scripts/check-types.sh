@@ -165,28 +165,30 @@ for engine in native vm; do
 done
 rm "$caller"
 
-# Compile the same pure calculation that the live aggregate test runs.
-caller=apps/bspark/sales_tests.blood
+# Change one operand in the same pure plans used by the live tests.
 cp "$ROOT/tests/semantics.blood" spark/
-sales="$ROOT/tests/aggregates.blood"
-for engine in native vm; do
-  cp "$sales" "$caller"
+caller=apps/bspark/plan_tests.blood
+check_plan() {
+  source_file="$ROOT/tests/$1.blood"
+  cp "$source_file" "$caller"
   BLOOD_NO_VERDICT_CACHE=1 blood test "$caller" --engine "$engine"
-  for operand in returned price fee; do
-    case "$operand" in
-      returned|price)
-        sed "s/column<i64>(\"$operand\")/column<str>(\"$operand\")/" "$sales" >"$caller"
-        expected='type_mismatch: expected `spark.TypedExpr<i64>`, found `spark.TypedExpr<str>`'
-        ;;
-      fee)
-        sed 's/spark.lit(1i64)/spark.lit("1")/' "$sales" >"$caller"
-        expected='type_mismatch: expected `i64`, found `str`'
-        ;;
-    esac
-    if BLOOD_NO_VERDICT_CACHE=1 blood test "$caller" --engine "$engine" >log 2>&1; then
-      echo "Unexpectedly accepted a text $operand on $engine" >&2
-      exit 1
-    fi
-    grep -Fq "$expected (bspark.net_sales)" log || { cat log; exit 1; }
+}
+refuse_plan() {
+  sed "$1" "$source_file" >"$caller"
+  if BLOOD_NO_VERDICT_CACHE=1 blood test "$caller" --engine "$engine" >log 2>&1; then
+    echo "Unexpectedly accepted $1 on $engine" >&2
+    exit 1
+  fi
+  grep -Fq "type_mismatch: expected $2" log || { cat log; exit 1; }
+}
+for engine in native vm; do
+  check_plan aggregates
+  for operand in returned price; do
+    refuse_plan "s/column<i64>(\"$operand\")/column<str>(\"$operand\")/" \
+      '`spark.TypedExpr<i64>`, found `spark.TypedExpr<str>` (bspark.net_sales)'
   done
+  refuse_plan 's/spark.lit(1i64)/spark.lit("1")/' '`i64`, found `str` (bspark.net_sales)'
+  check_plan edges
+  refuse_plan 's/"id", kind/"id", "left"/' '`spark.JoinKind`, found `str` (bspark.adjusted)'
+  refuse_plan 's/price.expression()/move price/' '`spark.Expr`, found `spark.TypedExpr<i64>` (bspark.adjusted)'
 done
