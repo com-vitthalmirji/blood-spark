@@ -186,7 +186,9 @@ the application and unwrap the customer ID only when building the literal.
 
 :::
 
-Run the eight-row sample against a local Spark Connect server on port 15002.
+Run the eight-row sample from the root of a `main` checkout with Spark Connect
+on port 15002. The v0.3.0 source archive and the standalone starter do not
+include `orders.totals.main`.
 
 ```sh
 blood run orders.totals.main
@@ -271,7 +273,7 @@ column of the same name.
 
 <<< @/../examples/batch/main.blood#save{blood}
 
-Run this from the checkout against a local Spark Connect server. Use an absolute
+Run this from a `main` checkout newer than v0.3.0 against a local Spark Connect server. Use an absolute
 directory visible to Spark with `orders` and `late` Parquet directories matching
 the Order fields in order. The server needs a `default.customers` table with
 one BIGINT `customer_id` per customer and a STRING `country`. Grant the server

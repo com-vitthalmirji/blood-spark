@@ -80,7 +80,11 @@ The first column is the ID from `range(3)`. The second is the expression `id * 1
 
 ## 4. Run the same query in Blood {#first-query}
 
-From the root of the checkout, copy the two starter files into a new directory beside the
+Use the starter from the `main` checkout in step 2. It pins the Spark library to
+v0.3.0. The starter bundled inside the v0.3.0 source archive still points to
+v0.1.0 and uses an older manifest format.
+
+From the checkout root, copy both files into a new directory beside the
 repository. This gives your program its own package and lock file.
 
 ```sh
@@ -131,6 +135,9 @@ Run `blood run` again. Spark filters the rows before returning them.
 
 | Symptom | What to check |
 | --- | --- |
+| `bspark: decode:` after `scalar` | Spark returned a result that the command could not read. For example, `SELECT id FROM range(2)` returns two rows. Use `./bspark sql "SELECT id FROM range(2)"` to see both. |
+| `bspark: query:` with `UNRESOLVED_COLUMN` | Spark could not resolve a name. The column in `range(2)` is `id`. Try `./bspark scalar "SELECT sum(id) FROM range(2)"` to get 1. |
+| `bspark: limit:` | The result exceeded 100 rows or 1 MiB of Arrow data. To count all rows, try `./bspark scalar "SELECT count(*) FROM range(101)"`. For a preview, order the rows and add `LIMIT 2`. |
 | `blood` is missing | Run `export PATH="$HOME/.blood/bin:$PATH"` in this terminal and check `blood --version`. |
 | A dependency is missing from the cache | Run `blood pkg fetch` in the checkout, then repeat the build. |
 | The container name is taken | Run `docker ps -a --filter name=bspark-demo`. Reuse your running demo if it already serves port 15002. |
