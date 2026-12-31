@@ -50,6 +50,30 @@ priv struct Missing {
     local: Option<std.time.DateTime>,
 }
 
+@derive(spark.Row)
+priv struct WordCount { word: str, count: i64 }
+
+priv fn verify_words(mut c: spark.Client, move source: str, move pattern: str, move expected: Vec<WordCount>)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let plan = spark.query(source.clone())?
+        .select_expr([spark.explode(spark.split(spark.col("line"), pattern.clone())).alias("word")])
+        .group_by(["word"]).count()
+        .order_by([spark.col("count").desc(), spark.col("word").asc()])
+    let sql = spark.bound(
+        "SELECT word, count(*) AS count FROM (SELECT explode(split(line, ?)) AS word FROM ($source)) GROUP BY word ORDER BY count DESC, word ASC",
+        [.Text(pattern.clone())])?
+    let queries = [plan, sql]
+    for query in move queries {
+        let rows = query.collect_into<WordCount>(mut c)?
+        if rows.len() != expected.len() { fail spark.Failure.Decode("unexpected group count for split '$pattern' on $source") }
+        for i in 0u64..rows.len() {
+            if rows[i].word != expected[i].word || rows[i].count != expected[i].count {
+                fail spark.Failure.Decode("unexpected word or count at row $i for split '$pattern' on $source")
+            }
+        }
+    }
+}
+
 priv fn verify_times(mut c: spark.Client)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
     let rows = spark.query("SELECT DATE '1969-12-31' AS day, timestamp_micros(-1) AS observed, TIMESTAMP_NTZ '1969-12-31 23:59:59.999999' AS local, current_timezone() AS zone")?
@@ -182,6 +206,16 @@ priv fn verify(mut c: spark.Client)
     verify_readings(mut c)?
     verify_prices(mut c)?
     verify_times(mut c)?
+    verify_words(mut c, "SELECT 'red go go' AS line", " ", [
+        WordCount { word: "go", count: 2 }, WordCount { word: "red", count: 1 },
+    ])?
+    verify_words(mut c, "SELECT 'b.a' AS line", ".", [WordCount { word: "", count: 4 }])?
+    verify_words(mut c, "SELECT 'b.a' AS line", "[.]", [
+        WordCount { word: "a", count: 1 }, WordCount { word: "b", count: 1 },
+    ])?
+    verify_words(mut c, "SELECT '' AS line", " ", [WordCount { word: "", count: 1 }])?
+    verify_words(mut c, "SELECT CAST(NULL AS STRING) AS line", " ", [])?
+    verify_words(mut c, "SELECT 'x' AS line WHERE false", " ", [])?
     let q = spark.bound("SELECT ? AS name, ? AS id", [.Text("O'Brien"), .Long(2147483648i64)])?
     let fields = q.schema(mut c)?
     if fields.len() != 2 || fields[0].name != "name" || !(fields[0].data_type is .Text) ||
