@@ -121,6 +121,20 @@ printf '45\n' >expected
 cmp expected actual
 one_fresh_session seen
 
+bspark sql "SELECT 'AB', CAST(NULL AS STRING)" >actual
+printf 'AB\tNULL\n' >expected
+cmp expected actual
+one_fresh_session seen
+for sql in "SELECT X'4142'" "SELECT X'00FF'" "SELECT CAST(NULL AS BINARY)" \
+  "SELECT X'4142' WHERE false" "SELECT 1L, X'00FF'"; do
+  status=0
+  bspark sql "$sql" >out 2>err || status=$?
+  test "$status" = 1
+  test ! -s out
+  grep -Fxq 'bspark: decode: unsupported BINARY column' err || { cat err; exit 1; }
+  one_fresh_session seen
+done
+
 # Two different instants share a civil hour during the Los Angeles fall-back.
 # The spring gap is a valid zone-free local value. No host offset applies.
 temporal="SELECT DATE '1969-12-31', timestamp_micros(-1),

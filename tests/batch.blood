@@ -165,6 +165,19 @@ priv fn verify_projection(mut c: spark.Client)
 
 priv fn verify(mut c: spark.Client)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let bytes = spark.query("SELECT X'00FF'")?.collect_batches(mut c)?
+    if bytes.len() != 1 || bytes[0].num_rows() != 1 || bytes[0].num_columns() != 1 {
+        fail spark.Failure.Decode("expected one binary value")
+    }
+    let .Binary(column) = bytes[0].column(0) else { fail spark.Failure.Decode("expected binary array") }
+    if column.is_utf8() || !column.is_valid(0) { fail spark.Failure.Decode("expected non-null bytes") }
+    let raw = column.bytes_at(0)
+    if raw.len() != 2 || raw[0] != 0 || raw[1] != 255 { fail spark.Failure.Decode("binary value changed") }
+    let refused = try {
+        let _ = spark.query("SELECT X'4142' AS note")?.collect_into<Note>(mut c)?
+        false
+    } catch { spark.Failure.Decode(msg) => msg == "unsupported BINARY column", _ => ? }
+    if !refused { fail spark.Failure.Decode("expected binary column rejection") }
     verify_projection(mut c)?
     verify_readings(mut c)?
     verify_prices(mut c)?

@@ -128,6 +128,11 @@ The `relation` command uses this rule when comparing two columns.
   `Vec<arrow.RecordBatch>`. Declare `Dep { name: "arrow", source: .Blood }` alongside the
   Spark dependency when referring to Arrow types in your package.
 
+For a Spark `BINARY` column, use `collect_batches` to keep the original bytes.
+Row collection and `bspark sql` report `unsupported BINARY column` even for
+nulls and empty results. To display the bytes as text, ask Spark for
+`SELECT hex(payload) FROM events`.
+
 Both calls enforce the [result limits](/project/limits#result-bounds): at most 100 rows
 and 1 MiB of cumulative Arrow IPC payload, with no partial rows returned. The client asks
 Spark for at most 101 rows so it can tell a complete answer from an oversized one. A

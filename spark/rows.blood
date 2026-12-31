@@ -123,7 +123,7 @@ priv fn check_fields(fields: Vec<RowField>, schema: arrow.Schema) fails { Failur
         let want = fields[i]
         let got = schema.fields[i]
         if got.name != want.name { fail Failure.Decode("expected ${want.name} at position $i") }
-        check_time_type(got.data_type)?
+        check_cell_type(got.data_type)?
         let matches = match want.kind {
             .Date => got.data_type is .Date32,
             .Timestamp => got.data_type is .Timestamp { timezone: .Some(zone), .. } && zone != "",
