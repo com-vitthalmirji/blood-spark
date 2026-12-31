@@ -206,6 +206,7 @@ priv fn verify(mut c: spark.Client)
     verify_readings(mut c)?
     verify_prices(mut c)?
     verify_times(mut c)?
+    verify_predicates(mut c)?
     verify_words(mut c, "SELECT 'red go go' AS line", " ", [
         WordCount { word: "go", count: 2 }, WordCount { word: "red", count: 1 },
     ])?

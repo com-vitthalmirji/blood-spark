@@ -112,7 +112,19 @@ dynamic expressions, keep using `spark.col` with `lit_i64` or `lit_str`. For tru
 unknown, and a filter keeps only true rows. Use `eq_null_safe` to treat two nulls as
 equal and one null as a mismatch.
 
-The `relation` command uses this rule when comparing two columns.
+Use `is_null()` to include items with a missing quantity alongside positive quantities.
+
+<<< @/../tests/predicates.blood#positive-or-missing{blood}
+
+This keeps IDs 1 and 2. For a missing quantity, `qty > 0 OR NOT (qty > 0)`
+is still unknown. That filter would keep IDs 2 and 3 instead.
+
+Use `is_not_null()` to keep present values. To see true, false and null for
+each row, replace `.filter_expr(move keep)` with
+`.select_expr([spark.col("id"), keep.alias("included")])`. The alias turns
+the predicate into a column expression. Only a predicate can go into `filter_expr`.
+
+The `relation` command compares two columns using null-safe equality.
 
 <<< @/../apps/bspark/main.blood#relation{blood}
 
