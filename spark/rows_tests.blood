@@ -91,3 +91,36 @@ test "checked Boolean and double cells preserve false, zero and null" {
     let (missing_flag, missing_score) = rows[1]
     assert missing_flag is .None && missing_score is .None
 }
+
+test "the first wrong field wins over a later missing field" {
+    let contract: Vec<RowField> = [RowField { name: "sent", kind: .BigInt },
+                                   RowField { name: "received", kind: .BigInt }]
+    let schema = arrow.Schema.new([arrow.Field.new("sent", .Int32, false)])
+    let rejected = try {
+        check_fields(contract, schema)?
+        false
+    } catch { Failure.Decode(message) => message == "wrong type for sent", _ => ? }
+    assert rejected
+}
+
+test "checked reads distinguish missing schema from a valid empty result" {
+    let fields: Vec<RowField> = [RowField { name: "id", kind: .BigInt }]
+    let missing = try {
+        let _ = checked_rows<i64>([], fields, read_id)?
+        false
+    } catch { Failure.Decode(message) => message == "missing result schema", _ => ? }
+    assert missing
+    let empty = arrow.RecordBatch.new_empty(arrow.Schema.new([arrow.Field.new("id", .Int64, false)]))?
+    assert checked_rows<i64>([empty], fields, read_id)?.is_empty()
+}
+
+test "a checked decoder keeps its own failure on a later row" {
+    let (values, kind, _) = build_column([.I64(7), .Null])?
+    let batch = arrow.RecordBatch.new(arrow.Schema.new([arrow.Field.new("id", kind, true)]), [values])?
+    let fields: Vec<RowField> = [RowField { name: "id", kind: .BigInt, nullable: true }]
+    let rejected = try {
+        let _ = checked_rows<i64>([batch], fields, read_id)?
+        false
+    } catch { InvalidId.WrongType => true, _ => ? }
+    assert rejected
+}

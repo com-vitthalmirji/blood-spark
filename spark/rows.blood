@@ -111,18 +111,26 @@ priv fn checked_rows<T>(batches: Vec<arrow.RecordBatch>, fields: Vec<RowField>, 
     result
 }
 
+// A matched prefix has unique names. Search for duplicates and displaced
+// columns only on the first mismatch, without copying names on valid reads.
+priv fn name_mismatch(fields: Vec<RowField>, schema: arrow.Schema, i: u64) -> Failure {
+    let actual = schema.fields[i].name
+    for j in 0..i {
+        if schema.fields[j].name == actual { return .Decode("duplicate column: $actual") }
+    }
+    if i >= fields.len() { return .Decode("extra column: $actual") }
+    let expected = fields[i].name
+    for j in i + 1..schema.fields.len() {
+        if schema.fields[j].name == expected { return .Decode("expected $expected at position $i") }
+    }
+    .Decode("missing column: $expected")
+}
+
 priv fn check_fields(fields: Vec<RowField>, schema: arrow.Schema) fails { Failure } {
-    let names: Set<str> = Set.new()
-    for f in schema.fields {
-        if !names.insert(f.name.clone()) { fail Failure.Decode("duplicate column: ${f.name}") }
-    }
-    for f in fields {
-        if !names.contains(f.name) { fail Failure.Decode("missing column: ${f.name}") }
-    }
-    for i in 0..fields.len() {
-        let want = fields[i]
+    for i in 0..schema.fields.len() {
         let got = schema.fields[i]
-        if got.name != want.name { fail Failure.Decode("expected ${want.name} at position $i") }
+        if i >= fields.len() || got.name != fields[i].name { fail name_mismatch(fields, schema, i) }
+        let want = fields[i]
         check_cell_type(got.data_type)?
         let matches = match want.kind {
             .Date => got.data_type is .Date32,
@@ -141,8 +149,8 @@ priv fn check_fields(fields: Vec<RowField>, schema: arrow.Schema) fails { Failur
         if !matches { fail Failure.Decode("wrong type for ${want.name}") }
         if got.nullable && !want.nullable { fail Failure.Decode("unexpectedly nullable column: ${want.name}") }
     }
-    if schema.fields.len() != fields.len() {
-        fail Failure.Decode("extra column: ${schema.fields[fields.len()].name}")
+    if schema.fields.len() < fields.len() {
+        fail Failure.Decode("missing column: ${fields[schema.fields.len()].name}")
     }
 }
 
