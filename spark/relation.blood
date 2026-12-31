@@ -516,7 +516,8 @@ pub fn Predicate.not(move p: Predicate) -> Predicate {
 /// One row per array element of e, matching Spark's own explode function.
 pub fn explode(move e: Expr) -> Expr { call("explode", [e]) }
 
-/// e split into an array on the literal delimiter, matching Spark's own split function.
+/// Split text using a Spark regular expression. Use `[.]` for a literal dot.
+/// Spark checks the input and pattern when the plan runs.
 pub fn split(move e: Expr, move delimiter: str) -> Expr { call("split", [e, lit_str(delimiter)]) }
 
 /// Name e in the output, the typed equivalent of "expr AS name" in a SQL expression string.

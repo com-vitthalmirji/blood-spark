@@ -167,10 +167,18 @@ grouping keys included in the output automatically.
 A bare column or `.asc()` puts nulls first. Use `.desc()` for descending
 order with nulls last.
 
-The typed column API (`col`, `explode`, `split`, `.alias`, `.desc`/`.asc`) builds
+The expression API (`col`, `explode`, `split`, `.alias`, `.desc`/`.asc`) builds
 expressions without SQL strings, for example
 `select_expr([explode(split(col("line"), " ")).alias("word")])`. See
 [Examples](./examples) for the full example, verified against a live server.
+
+`split` takes a regular expression. For the input `b.a`, `"[.]"` gives the
+words `b` and `a`. The pattern `"."` matches every character, so the same
+word count gives four empty words, including the trailing one. An empty
+string gives one empty word. A null line produces no words.
+
+Building the expression makes no request. With `spark.col`, Spark checks
+the column and its type during analysis and evaluates the pattern on the server.
 
 ### Which shops sold the most units to customer 7?
 
