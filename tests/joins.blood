@@ -1,0 +1,37 @@
+namespace bspark
+
+// The two payloads make duplicate matches distinguishable.
+@derive(spark.Row)
+priv struct Joined { id: Option<i64>, lhs: i64, rhs: Option<i64> }
+
+priv fn plan(move left: str, move right: str, kind: spark.JoinKind) -> spark.Query from {} fails { spark.Failure } {
+    spark.query(left)?.join(spark.query(right)?, "id", kind)
+}
+
+priv fn display(value: Option<i64>) -> str {
+    match value { .Some(n) => "$n", .None => "NULL" }
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, http.DnsLookup } {
+        try {
+            let port = std.num.parse_u16(std.sys.Env.arg(0) ?? "") catch { _ => fail spark.Failure.Input("invalid port") }
+            let kind: spark.JoinKind = match std.sys.Env.arg(1) ?? "" {
+                "inner" => .Inner,
+                "left" => .Left,
+                _ => fail spark.Failure.Input("expected inner or left"),
+            }
+            let query = plan(std.sys.Env.arg(2) ?? "", std.sys.Env.arg(3) ?? "", kind)?
+            let rows = spark.with_client<Vec<Joined>>("127.0.0.1", port) { c =>
+                query.collect_checked<Joined>(mut c, Joined.fields()) { row => Joined.decode(row)? }?
+            }?
+            for row in rows {
+                std.sys.Stdio.write_out("${display(row.id)}\t${row.lhs}\t${display(row.rhs)}\n")?
+            }
+            0u8
+        } catch {
+            std.sys.IoError { .. } => 1u8,
+            e => { std.sys.Stdio.eprintln(e.message()); 1u8 },
+        }
+    }
+}

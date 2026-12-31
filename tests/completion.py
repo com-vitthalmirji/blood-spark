@@ -6,6 +6,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import grpc
 import pyarrow as pa
+from pyspark.sql.connect.plan import Join, SQL
 from pyspark.sql.connect.proto import base_pb2 as pb, base_pb2_grpc as rpc
 
 
@@ -19,6 +20,20 @@ def encode(table):
     with pa.ipc.new_stream(sink, table.schema) as writer:
         writer.write_table(table)
     return sink.getvalue().to_pybytes()
+
+
+LEFT = "SELECT 1L AS id, 10L AS lhs"
+RIGHT = "SELECT 1L AS id, 20L AS rhs"
+
+
+def check_join_plan(request, kind):
+    expected = Join(SQL(LEFT), SQL(RIGHT), "id", kind).plan(None)
+    # PySpark assigns local plan IDs. No expression references them here.
+    for relation in (expected, expected.join.left, expected.join.right):
+        relation.ClearField("common")
+    assert request.plan.root.limit.limit == 101
+    actual = request.plan.root.limit.input
+    assert actual == expected, (actual, expected)
 
 
 WRITE_CASES = {"lost_write", "denied_write", "cleanup_write", "invalid_write"}
@@ -38,6 +53,15 @@ class Peer(rpc.SparkConnectServiceServicer):
         if self.mode == "declined":
             context.abort(grpc.StatusCode.UNIMPLEMENTED, "reattachment disabled")
         ids = dict(session_id=request.session_id, operation_id=request.operation_id)
+        if self.mode.startswith("join_"):
+            if self.mode != "join_no_schema":
+                schema = pa.schema([pa.field(n, pa.int64(), nullable=False) for n in ("id", "lhs", "rhs")])
+                data = encode(pa.Table.from_arrays([[1], [10], [20]], schema=schema))
+                chunk = pb.ExecutePlanResponse.ArrowBatch(row_count=1, start_offset=0, data=data)
+                yield pb.ExecutePlanResponse(**ids, response_id="1", arrow_batch=chunk)
+            yield pb.ExecutePlanResponse(**ids, response_id="2",
+                                         result_complete=pb.ExecutePlanResponse.ResultComplete())
+            return
         if self.mode == "projected":
             for i, name in enumerate(("cents", "other")):
                 schema = pa.schema([pa.field(n, pa.int64(), nullable=False) for n in ("id", name)])
@@ -122,12 +146,21 @@ def check(mode, error=None):
                 args = [sys.argv[2], "ignored", str(port)]
             if mode == "projected":
                 args = [sys.argv[3], str(port)]
+            if mode.startswith("join_"):
+                kind = "left" if mode == "join_left" else "inner"
+                args = [sys.argv[4], str(port), kind, LEFT, RIGHT]
             result = subprocess.run(args,
                                     capture_output=True, close_fds=False, timeout=30)
         finally:
             server.stop(0).wait()
+    if mode.startswith("join_"):
+        assert [type(e) for e in peer.events] == [
+            pb.ExecutePlanRequest, pb.ReleaseExecuteRequest, pb.ReleaseSessionRequest], peer.events
+        check_join_plan(peer.events[0], kind)
     if error:
         assert result.returncode == 1 and not result.stdout and error in result.stderr, (mode, result)
+    elif mode.startswith("join_"):
+        assert result.returncode == 0 and result.stdout == b"1\t10\t20\n", result
     else:
         assert result.returncode == 0 and result.stdout == {"empty": b"", "contiguous": b"0\n0\n"}.get(mode, b"0\n"), (mode, result)
     if mode in ("changed", "missing", "wrong_session"):
@@ -184,3 +217,6 @@ check("denied_write", b"write outcome unknown")
 check("invalid_write", b"write outcome unknown")
 check("cleanup_write", b"write completed but operation cleanup failed")
 check("projected", b"missing column: cents")
+check("join_inner")
+check("join_left")
+check("join_no_schema", b"missing result schema")

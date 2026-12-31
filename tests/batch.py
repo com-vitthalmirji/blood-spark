@@ -1,12 +1,50 @@
 """Check the complete stored result independently of the two-row preview."""
+from collections import Counter
 import subprocess
 import sys
 import tempfile
 
 from pyspark.sql import SparkSession
 
-port, binary = sys.argv[1:]
+port, binary, joins = sys.argv[1:]
 spark = SparkSession.builder.remote(f"sc://127.0.0.1:{port}").getOrCreate()
+
+
+def check_joins():
+    left = "SELECT * FROM VALUES (1L,10L),(1L,11L),(2L,12L),(NULL,13L) AS l(id,lhs)"
+    right = "SELECT * FROM VALUES (1L,20L),(1L,21L),(NULL,22L) AS r(id,rhs)"
+
+    def run(kind, a=left, b=right):
+        return subprocess.run([joins, port, kind, a, b], capture_output=True, text=True, timeout=60)
+
+    # Preserve multiplicity without assuming an ordering for a distributed join.
+    pairs = [(1, x, y) for x in (10, 11) for y in (20, 21)]
+    for kind in ("inner", "left"):
+        expected = pairs if kind == "inner" else pairs + [(2, 12, None), (None, 13, None)]
+        sql = spark.sql(f"SELECT * FROM ({left}) {kind} JOIN ({right}) USING (id)")
+        assert sql.dtypes == [("id", "bigint"), ("lhs", "bigint"), ("rhs", "bigint")]
+        reference = Counter(map(tuple, sql.collect()))
+        assert reference == Counter(expected), reference
+        result = run(kind)
+        assert result.returncode == 0, result
+        rows = [tuple(None if x == "NULL" else int(x) for x in line.split("\t"))
+                for line in result.stdout.splitlines()]
+        assert Counter(rows) == reference, rows
+
+    empty = run("inner", b="SELECT 3L AS id, 23L AS rhs")
+    assert empty.returncode == 0 and not empty.stdout, empty
+    for a, b, error in [
+        (left, "SELECT 1L AS other, 2L AS rhs", "query:"),
+        (left, "SELECT 1L AS id, 2L AS lhs", "decode: duplicate column: lhs"),
+        ("SELECT 1L AS id, id AS lhs FROM range(51)", right, "limit: more than 100 rows"),
+        (left, "SELECT 1L AS id, repeat('x', 1048577) AS rhs", "limit: more than 1 MiB"),
+    ]:
+        result = run("inner", a, b)
+        assert result.returncode == 1 and not result.stdout and error in result.stderr, result
+    print("Both checked joins matched Spark SQL and rejected invalid or oversized results")
+
+
+check_joins()
 with tempfile.TemporaryDirectory() as root:
     customers = spark.range(150).selectExpr(
         "id AS customer_id", "format_string('c%03d', id) AS country")

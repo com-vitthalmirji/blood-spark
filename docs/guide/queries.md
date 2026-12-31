@@ -228,6 +228,33 @@ columns, and non-integer values fail with `Failure.Decode` within the usual
 [result limits](./sessions#handling-failures). The SQL helper `spark.scalar(sql, mut client)?`
 uses the same action.
 
+## Join on one shared key
+
+```blood
+let customers = spark.table("default.customers")
+let sales = orders.join(customers, "customer_id", .Left)
+```
+
+Spark keeps one copy of the key. If two orders match two customer records,
+the join produces four rows. Check the right side for duplicate keys before
+summing order amounts.
+
+| Left keys | Right keys | Join | Result keys, ignoring order |
+| --- | --- | --- | --- |
+| 1, 1, 2, null | 1, 1, null | `.Inner` | 1, 1, 1, 1 |
+| 1, 1, 2, null | 1, 1, null | `.Left` | 1, 1, 1, 1, 2, null |
+
+Null keys never match. A left join keeps unmatched rows with nulls on the
+right. Use `Option<T>` for those fields. To distinguish an unmatched row from
+a matched row with a missing value, keep a right-side field that is always
+present on a match.
+
+The join builds a local plan. Spark resolves the shared name on both sides
+at execution. Rename overlapping non-key fields first so a checked read can
+identify each field. An application can [keep customer and order IDs distinct](#which-shops-sold-the-most-units-to-customer-7)
+when filtering. The join key itself is a name, so verify that both sides
+identify the same entity.
+
 ## Save a batch and preview two rows
 
 Two Parquet deliveries overlap. Count each order once, drop invalid quantities and
@@ -238,10 +265,9 @@ need an explicit business rule before you can use this example.
 <<< @/../examples/batch/main.blood#totals{blood}
 
 `union` appends by position and keeps duplicates. Keep both schemas in the same
-order. `distinct` compares the whole row. The join keeps a single copy of the
-shared key, matches every pair of equal keys and never matches null keys. Use
-`.Left` to keep unmatched orders. Rename other overlapping columns before joining.
-`with_column` replaces an existing column of the same name.
+order. `distinct` compares the whole row. The [inner join](#join-on-one-shared-key)
+keeps only orders with matching customers. `with_column` replaces an existing
+column of the same name.
 
 <<< @/../examples/batch/main.blood#save{blood}
 
@@ -281,6 +307,24 @@ still resolves names and applies its own coercion and overflow rules.
 result. It rejects missing, extra, repeated or reordered fields. Use `Option<T>` whenever Spark can return null,
 even if today's values are all present. For a custom decoder pass the contract
 and decoder to `collect_checked`. Both reads share the usual collection limits.
+
+### Catch a swapped pair of numbers
+
+When both amounts are BIGINT, a positional decoder can subtract in the
+wrong direction. Inside a session with client `c`, declare the order first.
+
+<<< @/../tests/batch.blood#difference{blood}
+
+This returns a single difference of 3. Swap the two SELECT expressions
+and the read fails at position 0, even with `WHERE false`. A compatible
+empty schema returns an empty vector. A response without a schema fails.
+
+`collect_checked` runs the plan once and checks all returned schemas before
+the first decoder call. It preserves the decoder's error type and returns
+no partial vector. Keep side effects outside the decoder. A later failure
+cannot undo them. Use `collect_as` when you only need positions.
+
+### Supported field types
 
 | Spark SQL | Required | Nullable |
 | --- | --- | --- |
