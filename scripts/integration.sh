@@ -37,7 +37,7 @@ cp -R workspace.blood package.lock apps examples spark "$work/probe/"
   blood build bspark.main -o "$work/joins"
   # Keep the analysis helper out of the shipped library and other callers.
   cp "$ROOT/tests/semantics.blood" spark/
-  cp "$ROOT/tests/predicates.blood" apps/bspark/
+  cp "$ROOT/tests/predicates.blood" "$ROOT/tests/aggregates.blood" apps/bspark/
   cp "$ROOT/tests/batch.blood" apps/bspark/main.blood
   blood build bspark.main -o "$work/verify-batch"
 )

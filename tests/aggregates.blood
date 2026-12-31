@@ -1,0 +1,107 @@
+namespace bspark
+
+@derive(Eq, spark.Row)
+priv struct ShopTotal { shop: Option<str>, total: Option<i64> }
+
+// #region net-sales
+priv fn net_sales(move orders: spark.Query) -> spark.Query from {} {
+    let qty = spark.column<i64>("qty")
+    let returned = spark.column<i64>("returned")
+    let price = spark.column<i64>("price")
+    let net = qty.minus(move returned).multiply(move price).plus(spark.lit(1i64))
+    orders.with_column("amount", net.expression())
+        .group_by(["shop"])
+        .agg_expr([spark.column<i64>("amount").sum().alias("total")])
+        .order_by([spark.col("total").desc(), spark.col("shop").asc()])
+}
+// #endregion net-sales
+
+test "build net sales without a client" {
+    let _ = net_sales(spark.table("orders"))
+}
+
+@derive(Eq, spark.Row)
+priv struct ShopCount { shop: Option<str>, count: i64 }
+
+// collect_into verifies names and types. Here even a nullable declaration
+// must match Spark exactly, including when there are no output rows.
+priv fn check_groups<T: spark.Row + Eq>(mut c: spark.Client, move queries: Vec<spark.Query>, expected: Vec<T>, label: str)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let contract = spark.Row.fields<T>()
+    for query in move queries {
+        let fields = query.schema(mut c)?
+        if fields.len() != contract.len() { fail spark.Failure.Decode("$label column count") }
+        for i in 0u64..fields.len() {
+            if fields[i].nullable != contract[i].nullable {
+                fail spark.Failure.Decode("$label unexpected nullability for ${contract[i].name}")
+            }
+        }
+        let rows = query.collect_into<T>(mut c)?
+        if rows.len() != expected.len() { fail spark.Failure.Decode("$label unexpected number of groups") }
+        for i in 0u64..rows.len() {
+            if rows[i] != expected[i] { fail spark.Failure.Decode("$label unexpected group at $i") }
+        }
+    }
+}
+
+priv fn check_counts(mut c: spark.Client, move orders: spark.Query, source: str, move expected: Vec<ShopCount>, same: bool)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let plan = orders.group_by(["shop"]).count().order_by([spark.col("shop")])
+    let sql = spark.query("SELECT shop, count(1L) AS count FROM ($source) GROUP BY shop ORDER BY shop")?
+    let star = spark.query("SELECT shop, count(*) AS count FROM ($source) GROUP BY shop ORDER BY shop")?
+    // The builder counts a BIGINT literal. Spark distinguishes that plan from count(*).
+    spark.check_semantics(mut c, plan, sql, same, "count(1L)")?
+    spark.check_semantics(mut c, plan, star, false, "count(*)")?
+    check_groups(mut c, [plan, sql, star], expected, "shop counts")?
+}
+
+priv fn check_totals(mut c: spark.Client, move plan: spark.Query, move source: str, move expected: Vec<ShopTotal>, same: bool, label: str)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let sql = spark.query("""
+SELECT shop, sum(amount) AS total
+FROM (SELECT *, (qty - returned) * price + 1L AS amount FROM ($source))
+GROUP BY shop ORDER BY total DESC, shop ASC
+""")?
+    spark.check_semantics(mut c, plan, sql, same, label)?
+    check_groups(mut c, [plan, sql], expected, label)?
+}
+
+pub fn verify_aggregates(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let orders = """
+SELECT * FROM VALUES ('A',3L,1L,4L),('A',1L,0L,NULL),('A',2L,0L,3L),('B',3L,0L,5L),
+                     ('C',1L,0L,NULL),(NULL,1L,2L,3L) AS t(shop,qty,returned,price)
+"""
+    // Union pairs columns by position. The late feed has different names.
+    let late = "SELECT * FROM VALUES ('A',3L,1L,4L),('C',1L,0L,NULL) AS t(store,units,refunds,cost)"
+    let all = spark.query(orders.clone())?.union(spark.query(late.clone())?)
+    let source = "$orders UNION ALL $late"
+    spark.check_semantics(mut c, all, spark.query(source.clone())?, true, "union inputs")?
+    // Connect uses Deduplicate, whereas SQL UNION DISTINCT uses Distinct.
+    let unique = all.clone().distinct()
+    let distinct = "$orders UNION DISTINCT $late"
+    spark.check_semantics(mut c, unique, spark.query(distinct.clone())?, false, "deduplication")?
+    let empty = "$orders WHERE false"
+    let no_rows = spark.query(empty.clone())?
+
+    let unknown = ShopCount { shop: .None, count: 1 }
+    let one_b = ShopCount { shop: .Some("B"), count: 1 }
+    check_counts(mut c, all.clone(), source, [
+        unknown.clone(), ShopCount { shop: .Some("A"), count: 4 }, one_b.clone(), ShopCount { shop: .Some("C"), count: 2 },
+    ], true)?
+    check_counts(mut c, unique.clone(), distinct, [
+        unknown, ShopCount { shop: .Some("A"), count: 3 }, one_b, ShopCount { shop: .Some("C"), count: 1 },
+    ], false)?
+    check_counts(mut c, no_rows.clone(), empty, [], true)?
+
+    let b = ShopTotal { shop: .Some("B"), total: .Some(16) }
+    let missing = ShopTotal { shop: .None, total: .Some(-2) }
+    let c_only_nulls = ShopTotal { shop: .Some("C"), total: .None }
+    check_totals(mut c, net_sales(move all), move source, [
+        ShopTotal { shop: .Some("A"), total: .Some(25) }, b.clone(), missing.clone(), c_only_nulls.clone(),
+    ], true, "union all")?
+    check_totals(mut c, net_sales(move unique), move distinct, [
+        ShopTotal { shop: .Some("A"), total: .Some(16) }, b, missing, c_only_nulls,
+    ], false, "distinct")?
+    check_totals(mut c, net_sales(move no_rows), move empty, [], true, "empty")?
+}

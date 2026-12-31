@@ -179,6 +179,25 @@ grouping keys included in the output automatically.
 A bare column or `.asc()` puts nulls first. Use `.desc()` for descending
 order with nulls last.
 
+### Count orders or sum their amounts
+
+Suppose each order has a one-unit fee. Subtract the returned items before
+multiplying by the unit price, then add the fee once per order.
+
+<<< @/../tests/aggregates.blood#net-sales{blood}
+
+`net_sales(orders)` builds a plan without contacting Spark. A missing price
+makes the whole amount null. `sum` skips that amount and returns null for
+a shop with no known amounts. To count every order, including unpriced
+ones, use `orders.group_by(["shop"]).count()`. Empty input produces no
+groups in either query.
+
+`orders.union(late)` pairs columns by position and keeps duplicate rows.
+Use `.distinct()` only when identical rows represent the same order. Two
+separate orders can have the same shop, quantity, returns and price.
+
+### Split text into words
+
 The expression API (`col`, `explode`, `split`, `.alias`, `.desc`/`.asc`) builds
 expressions without SQL strings, for example
 `select_expr([explode(split(col("line"), " ")).alias("word")])`. See

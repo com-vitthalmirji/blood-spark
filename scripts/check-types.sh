@@ -163,3 +163,30 @@ for engine in native vm; do
     grep -Fq "type_mismatch: expected \`spark.Predicate\`, found \`$actual\`" log || { cat log; exit 1; }
   done
 done
+rm "$caller"
+
+# Compile the same pure calculation that the live aggregate test runs.
+caller=apps/bspark/sales_tests.blood
+cp "$ROOT/tests/semantics.blood" spark/
+sales="$ROOT/tests/aggregates.blood"
+for engine in native vm; do
+  cp "$sales" "$caller"
+  BLOOD_NO_VERDICT_CACHE=1 blood test "$caller" --engine "$engine"
+  for operand in returned price fee; do
+    case "$operand" in
+      returned|price)
+        sed "s/column<i64>(\"$operand\")/column<str>(\"$operand\")/" "$sales" >"$caller"
+        expected='type_mismatch: expected `spark.TypedExpr<i64>`, found `spark.TypedExpr<str>`'
+        ;;
+      fee)
+        sed 's/spark.lit(1i64)/spark.lit("1")/' "$sales" >"$caller"
+        expected='type_mismatch: expected `i64`, found `str`'
+        ;;
+    esac
+    if BLOOD_NO_VERDICT_CACHE=1 blood test "$caller" --engine "$engine" >log 2>&1; then
+      echo "Unexpectedly accepted a text $operand on $engine" >&2
+      exit 1
+    fi
+    grep -Fq "$expected (bspark.net_sales)" log || { cat log; exit 1; }
+  done
+done
