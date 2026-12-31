@@ -35,6 +35,8 @@ cp -R workspace.blood package.lock apps examples spark "$work/probe/"
   blood build bspark.main -o "$work/session"
   cp "$ROOT/tests/batch.blood" apps/bspark/main.blood
   blood build bspark.main -o "$work/verify-batch"
+  cp "$ROOT/tests/joins.blood" apps/bspark/main.blood
+  blood build bspark.main -o "$work/joins"
 )
 blood build orders.totals.main -o "$work/shop-totals"
 blood build orders.main -o "$work/orders"
@@ -59,7 +61,7 @@ python3 -m venv "$work/venv"
   tail -20 "$work/pip.log"
   exit 1
 }
-"$work/venv/bin/python" "$ROOT/tests/completion.py" "$work/bspark" "$work/batch" "$work/orders"
+"$work/venv/bin/python" "$ROOT/tests/completion.py" "$work/bspark" "$work/batch" "$work/orders" "$work/joins"
 cd "$work"
 export SPARK_LOCAL_IP=127.0.0.1
 java -cp 'jars/*' scala.tools.nsc.Main -usejavacp Reference.scala
@@ -313,7 +315,7 @@ echo 'Customer totals match Spark SQL and Scala with overlapping IDs, nulls and 
 printf 'Order 2: 200 cents\nOrder 3: 300 cents\n' >expected
 cmp expected actual
 ./verify-batch "$port"
-"$work/venv/bin/python" "$ROOT/tests/batch.py" "$port" "$work/batch"
+"$work/venv/bin/python" "$ROOT/tests/batch.py" "$port" "$work/batch" "$work/joins"
 echo 'Verified typed queries and all 150 saved totals'
 
 # The preceding checks used several sessions, so resync before the Blood-only checks
