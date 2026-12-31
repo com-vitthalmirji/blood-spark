@@ -54,11 +54,15 @@ test "with_column keeps integer arithmetic in the expression tree" {
 
 test "typed totals encode the same plan as explicit literals and calls" {
     let typed = table("sales")
+        .filter_expr(column<i64>("customer_id").equal_to(lit(7i64)))
         .filter_expr(column<i64>("qty").gt_value(0i64))
         .group_by(["shop"]).agg_expr([column<i64>("qty").sum().alias("units")])
+        .order_by([col("units").desc(), col("shop").asc()])
     let explicit = table("sales")
+        .filter_expr(col("customer_id").equal_to(lit_i64(7)))
         .filter_expr(col("qty").gt(lit_i64(0)))
         .group_by(["shop"]).agg_expr([call("sum", [col("qty")]).alias("units")])
+        .order_by([col("units").desc(), col("shop").asc()])
     let a = typed.relation.encode()
     let b = explicit.relation.encode()
     assert a.len() == b.len()

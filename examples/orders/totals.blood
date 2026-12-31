@@ -1,0 +1,57 @@
+namespace orders.totals
+
+// #region totals
+priv struct CustomerId { value: i64 }
+priv struct OrderId { value: i64 }
+
+priv fn for_customer(move orders: spark.Query, customer: CustomerId) -> spark.Query from {} {
+    orders.filter_expr(spark.column<i64>("customer_id").equal_to(spark.lit(customer.value)))
+}
+
+priv fn shop_totals(move orders: spark.Query, customer: CustomerId) -> spark.Query from {} {
+    let qty = spark.column<i64>("qty")
+    for_customer(orders, customer)
+        .filter_expr(qty.clone().gt_value(0i64))
+        .group_by(["shop"])
+        .agg_expr([qty.sum().alias("units")])
+        .order_by([spark.col("units").desc(), spark.col("shop").asc()])
+}
+// #endregion totals
+
+// Order 7 belongs to customer 8. Customer 7 has positive quantities at three shops.
+priv fn sample() -> spark.Query fails { spark.Failure } {
+    spark.values([
+        ("order_id", [.I64(7), .I64(8), .I64(9), .I64(10), .I64(11), .I64(12), .I64(13), .I64(14)]),
+        ("customer_id", [.I64(8), .I64(7), .I64(7), .I64(7), .I64(7), .I64(7), .I64(7), .I64(7)]),
+        ("shop", [.Str("A"), .Str("B"), .Str("A"), .Str("B"), .Str("C"), .Str("A"), .Str("D"), .Str("E")]),
+        ("qty", [.I64(99), .I64(2), .I64(5), .I64(3), .I64(8), .I64(-1), .Null, .I64(0)]),
+    ])?
+}
+
+test "build customer totals without a session" {
+    let _ = shop_totals(sample()?, CustomerId { value: 7 })
+}
+
+priv fn report_line(row: Vec<spark.Cell>) -> str fails { spark.Failure } {
+    if row.len() == 2 && row[0] is .Str(shop) && row[1] is .I64(units) {
+        return "$shop\t$units\n"
+    }
+    fail spark.Failure.Decode("expected a shop and its total")
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host, http.DnsLookup } {
+        try {
+            let port = std.num.parse_u16(std.sys.Env.arg(0) ?? "15002") catch { _ => fail spark.Failure.Input("invalid port") }
+            let totals = shop_totals(sample()?, CustomerId { value: 7 })
+            let lines = spark.with_client<Vec<str>>("127.0.0.1", port) { client =>
+                totals.collect_as<str>(mut client, report_line)?
+            }?
+            for line in lines { std.sys.Stdio.write_out(line)? }
+            0u8
+        } catch {
+            std.sys.IoError { .. } => 1u8,
+            e => { std.sys.Stdio.eprintln(e.message()); 1u8 },
+        }
+    }
+}

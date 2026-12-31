@@ -11,7 +11,7 @@ A query starts with `spark.query(sql)?`, which wraps one trusted `SELECT` and bu
 | Step | Calls |
 | --- | --- |
 | Start | `table`, `bound`, `query`, `values`, `values_str`, `values_csv`, `read`, `read_csv`, `read_parquet`, `read_text` |
-| Shape | `join`, `union`, `distinct`, `with_column`, `select`, `filter`, `filter_expr`, `limit`, `group_by`, `agg`, `order_by` |
+| Shape | `join`, `union`, `distinct`, `with_column`, `select`, `filter`, `filter_expr`, `limit`, `group_by`, `agg_expr`, `agg`, `order_by` |
 | Expressions | `col`, `explode`, `split`, `.alias`, `.desc`, `.asc`, `lit`, `lit_i64`, `lit_str` |
 | Run | `schema`, `write(...).save`, `collect_projected`, `collect_into`, `collect_checked`, `collect`, `collect_batches`, `collect_as`, `scalar` |
 
@@ -171,6 +171,46 @@ The typed column API (`col`, `explode`, `split`, `.alias`, `.desc`/`.asc`) build
 expressions without SQL strings, for example
 `select_expr([explode(split(col("line"), " ")).alias("word")])`. See
 [Examples](./examples) for the full example, verified against a live server.
+
+### Which shops sold the most units to customer 7?
+
+Order 7 belongs to customer 8. Both IDs are integers, so filtering on the
+wrong one could produce a convincing report. Give each ID its own type in
+the application and unwrap the customer ID only when building the literal.
+
+::: code-group
+
+<<< @/../examples/orders/totals.blood#totals{blood} [Blood]
+
+<<< @/../tests/ShopTotals.scala#totals{scala} [Scala]
+
+:::
+
+Run the eight-row sample against a local Spark Connect server on port 15002.
+
+```sh
+blood run orders.totals.main
+```
+
+```text
+C   8
+A   5
+B   5
+```
+
+Only positive quantities count. Spark drops null, zero and negative quantities
+at the filter. Shop B has two orders for 2 and 3 units. The second sort key
+puts A before B when both have 5 units.
+
+Try replacing `CustomerId { value: 7 }` with `OrderId { value: 7 }` in
+`main` in `examples/orders/totals.blood`. Blood rejects the argument before
+opening a session. Changing just the customer number to 8 returns A with 99 units.
+
+The filter consumes its expression, so the example clones the quantity handle
+for reuse in the sum. Use `qty.gt(other_qty)` for another typed column.
+Blood checks the operand types and restricts this sum to `i64`. Spark resolves
+the actual column names and types when the plan runs. A misspelled column
+or a valid ID assigned to the wrong field still needs a data check.
 
 ## Read one integer from a plan
 
