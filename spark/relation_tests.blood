@@ -205,3 +205,18 @@ test "only transient dial errors qualify for another attempt" {
     assert !should_retry_connect(grpc.Status.new(.Cancelled, "cancelled"))
     assert !should_retry_connect(grpc.Status.new(.InvalidArgument, "invalid target"))
 }
+
+test "binary columns fail before decoding even in an empty later batch" {
+    let (text, kind, _) = build_column([.Str("AB"), .Null])?
+    let schema = arrow.Schema.new([arrow.Field.new("value", kind, true)])
+    let first = arrow.RecordBatch.new(schema, [text])?
+    for kind in [arrow.DataType.Binary, arrow.DataType.LargeBinary, arrow.DataType.FixedSizeBinary { byte_width: 2 }] {
+        let schema = arrow.Schema.new([arrow.Field.new("value", kind.clone(), true)])
+        let empty = arrow.RecordBatch.new_empty(schema)?
+        let rejected = try {
+            let _ = decode_batches([first.clone(), empty])?
+            false
+        } catch { Failure.Decode(message) => message == "unsupported BINARY column", _ => ? }
+        assert rejected
+    }
+}
