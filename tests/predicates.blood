@@ -1,0 +1,133 @@
+namespace bspark
+
+priv fn projection<T: spark.Operand>(move source: str, move zero: spark.TypedExpr<T>) -> spark.Query
+    from {} fails { spark.Failure } {
+    let a = spark.column<T>("a")
+    let b = spark.column<T>("b")
+    let p = a.clone().gt(zero.clone())
+    let q = b.clone().gt(move zero)
+    spark.query(move source)?.select_expr([
+        spark.col("id"), p.clone().alias("positive"),
+        p.clone().and(q.clone()).alias("both"),
+        p.clone().or(q.clone()).alias("either"),
+        p.clone().and(q.clone()).not().alias("negated"),
+        p.clone().not().or(q.not()).alias("demorgan"),
+        p.clone().or(p.clone().not()).alias("excluded"),
+        a.clone().is_null().alias("missing"), a.clone().is_not_null().alias("present"),
+        a.clone().equal_to(b.clone()).alias("ordinary"), a.eq_null_safe(move b).alias("safe"),
+        p.not().not().alias("twice"),
+    ]).order_by([spark.col("id")])
+}
+
+priv fn check_projection(mut c: spark.Client, move plan: spark.Query, label: str)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let names = ["id", "positive", "both", "either", "negated", "demorgan", "excluded",
+                 "missing", "present", "ordinary", "safe", "twice"]
+    let fields = plan.schema(mut c)?
+    if fields.len() != names.len() { fail spark.Failure.Decode("$label column count") }
+    for i in 0u64..names.len() {
+        let typed = if i == 0 { fields[i].data_type is .Long } else { fields[i].data_type is .Boolean }
+        let nullable = names[i] != "id" && names[i] != "missing" && names[i] != "present" && names[i] != "safe"
+        if !typed || fields[i].name != names[i] || fields[i].nullable != nullable {
+            fail spark.Failure.Decode("$label unexpected schema for ${names[i]}")
+        }
+    }
+
+    // Rows vary b fastest. Each axis is true, false, unknown. Columns follow
+    // names above after id. A question mark represents SQL unknown.
+    let expected = [
+        "TTTFFTFTTTT", "TFTTTTFTFFT", "T?T??TFT?FT",
+        "FFTTTTFTFFF", "FFFTTTFTTTF", "FF?TTTFT?FF",
+        "??T???TF?F?", "?F?TT?TF?F?", "??????TF?T?",
+    ]
+    let rows = plan.collect(mut c)?
+    if rows.len() != expected.len() { fail spark.Failure.Decode("$label row count") }
+    for i in 0u64..rows.len() {
+        let row = rows[i]
+        if row.len() != names.len() || !(row[0] is .I64(id) && id == i.to_i64() + 1) {
+            fail spark.Failure.Decode("$label unexpected row at $i")
+        }
+        let flags: Vec<str> = Vec.new()
+        for j in 1u64..row.len() {
+            flags.push(match row[j] {
+                .Bool(value) => if value { "T" } else { "F" },
+                .Null => "?",
+                _ => fail spark.Failure.Decode("$label expected a Boolean or null"),
+            })
+        }
+        let actual = std.text.join(flags, "")
+        if actual != expected[i] { fail spark.Failure.Decode("$label row $i expected ${expected[i]}, got $actual") }
+    }
+}
+
+priv fn check_filter(mut c: spark.Client, source: str, move condition: spark.Predicate, clause: str, move ids: Vec<i64>)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let plan = spark.query(source.clone())?.filter_expr(move condition)
+        .select_expr([spark.col("id")]).order_by([spark.col("id")])
+    let sql = spark.query("SELECT id FROM ($source) WHERE $clause ORDER BY id")?
+    spark.check_semantics(mut c, plan, sql, true, clause)?
+    // Spark distinguishes adding an alias from changing its name.
+    let renamed = spark.query("SELECT id AS kept FROM ($source) WHERE $clause ORDER BY kept")?
+    spark.check_semantics(mut c, plan, renamed, false, "added alias")?
+    let other = spark.query("SELECT id AS other FROM ($source) WHERE $clause ORDER BY other")?
+    spark.check_semantics(mut c, renamed, other, true, "different alias names")?
+    let fields = renamed.schema(mut c)?
+    if fields.len() != 1 || fields[0].name != "kept" || !(fields[0].data_type is .Long) || fields[0].nullable {
+        fail spark.Failure.Decode("unexpected alias schema for $clause")
+    }
+    let queries = [plan, sql, renamed]
+    for query in move queries {
+        let rows = query.collect(mut c)?
+        if rows.len() != ids.len() { fail spark.Failure.Decode("unexpected row count for $clause") }
+        for i in 0u64..rows.len() {
+            if rows[i].len() != 1 || !(rows[i][0] is .I64(id) && id == ids[i]) {
+                fail spark.Failure.Decode("unexpected id at $i for $clause")
+            }
+        }
+    }
+}
+
+priv fn compare<T: spark.Operand>(mut c: spark.Client, move source: str, move zero: spark.TypedExpr<T>, sql_zero: str)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let plan = projection(source.clone(), zero.clone())?
+    let p = "(a > $sql_zero)"
+    let q = "(b > $sql_zero)"
+    // Only the fixed literals below enter this SQL reference.
+    let sql = """
+SELECT id, $p AS positive, $p AND $q AS both, $p OR $q AS either,
+       NOT ($p AND $q) AS negated, NOT $p OR NOT $q AS demorgan,
+       $p OR NOT $p AS excluded, a IS NULL AS missing, a IS NOT NULL AS present,
+       a = b AS ordinary, a <=> b AS safe, NOT NOT $p AS twice
+FROM ($source)
+"""
+    let reference = spark.query("$sql ORDER BY id")?
+    spark.check_semantics(mut c, plan, reference, true, "projection")?
+    spark.check_semantics(mut c, plan, spark.query("$sql ORDER BY id DESC")?, false, "reverse order")?
+    // A redundant filter changes the analyzed plan but preserves every row.
+    let extra = spark.query("$sql WHERE true ORDER BY id")?
+    spark.check_semantics(mut c, plan, extra, false, "extra filter")?
+    check_projection(mut c, move plan, "expressions $sql_zero")?
+    check_projection(mut c, move reference, "SQL $sql_zero")?
+    check_projection(mut c, move extra, "extra filter $sql_zero")?
+
+    let a = spark.column<T>("a")
+    let positive = a.clone().gt(move zero)
+    check_filter(mut c, source, positive.clone().or(a.is_null()), "$p OR a IS NULL", [1,2,3,7,8,9])?
+    check_filter(mut c, source, positive.clone().or(positive.not()), "$p OR NOT $p", [1,2,3,4,5,6])?
+}
+
+pub fn verify_predicates(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    // #region positive-or-missing
+    let qty = spark.column<i64>("qty")
+    let keep = qty.clone().gt_value(0i64).or(qty.is_null())
+    let items = spark.query("SELECT * FROM VALUES (1L,NULL),(2L,1L),(3L,0L) AS t(id,qty)")?
+        .filter_expr(move keep).order_by([spark.col("id")])
+    // #endregion positive-or-missing
+    let rows = items.collect(mut c)?
+    if rows.len() != 2 || !(rows[0][0] is .I64(first) && first == 1) || !(rows[1][0] is .I64(second) && second == 2) {
+        fail spark.Failure.Decode("expected missing and positive quantities")
+    }
+    compare(mut c, "SELECT * FROM VALUES (1L,1L,1L),(2L,1L,0L),(3L,1L,NULL),(4L,0L,1L),(5L,0L,0L),(6L,0L,NULL),(7L,NULL,1L),(8L,NULL,0L),(9L,NULL,NULL) AS t(id,a,b)", spark.lit(0i64), "0L")?
+    compare(mut c, "SELECT * FROM VALUES (1L,'b','b'),(2L,'b','a'),(3L,'b',NULL),(4L,'a','b'),(5L,'a','a'),(6L,'a',NULL),(7L,NULL,'b'),(8L,NULL,'a'),(9L,NULL,NULL) AS t(id,a,b)", spark.lit("a"), "'a'")?
+}

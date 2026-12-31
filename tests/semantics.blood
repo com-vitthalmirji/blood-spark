@@ -1,0 +1,26 @@
+namespace spark
+
+// Compiled only in the integration workspace. Compare logical plans in the
+// same session as the reads, without adding a method to the shipped client.
+pub fn check_semantics(mut c: Client, left: Query, right: Query, expected: bool, label: str)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
+    ensure_active(c)?
+    let pair = spark.connect.AnalyzePlanRequest_SameSemantics {
+        target_plan: .Some(spark.connect.Plan { op_type: .Some(.Root(left.relation.clone())) }),
+        other_plan: .Some(spark.connect.Plan { op_type: .Some(.Root(right.relation.clone())) }),
+    }
+    let request = spark.connect.AnalyzePlanRequest {
+        user_context: .Some(spark.connect.UserContext { user_id: "blood-spark" }),
+        session_id: c.session_id.clone(),
+        client_observed_server_side_session_id: c.server_id.clone(),
+        analyze: .Some(.SameSemantics(move pair)),
+    }
+    provide { tls.Disabled } {
+        let reply = try {
+            spark.connect.SparkConnectServiceClient.analyze_plan(mut c.client, request)?
+        } catch { status => fail request_failure(mut c, status, left.sensitive || right.sensitive) }
+        observe(mut c, reply.session_id, reply.server_side_session_id)?
+        let .Some(.SameSemantics(verdict)) = reply.result else { fail Failure.Decode("missing SameSemantics result") }
+        if verdict.result != expected { fail Failure.Decode("$label expected SameSemantics=$expected") }
+    }
+}

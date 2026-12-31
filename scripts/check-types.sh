@@ -139,3 +139,27 @@ for engine in native vm; do
   refuse_totals 's/qty.sum()/spark.column<str>("shop").sum()/' \
     'type_mismatch: expected `spark.TypedExpr<i64>`, found `spark.TypedExpr<str>`'
 done
+
+# A predicate can be projected or filtered. Naming it makes it a projection.
+cat >"$work/filter" <<'BLOOD'
+namespace bspark
+test "filter needs a predicate" {
+    let _ = spark.table("items").filter_expr(spark.column<i64>("qty").is_null())
+}
+BLOOD
+caller=apps/bspark/filter_tests.blood
+for engine in native vm; do
+  cp "$work/filter" "$caller"
+  BLOOD_NO_VERDICT_CACHE=1 blood test "$caller" --engine "$engine"
+  for actual in bool spark.Expr; do
+    case "$actual" in
+      bool) sed 's/spark.column<i64>("qty").is_null()/true/' "$work/filter" >"$caller" ;;
+      spark.Expr) sed 's/is_null()/is_null().alias("missing")/' "$work/filter" >"$caller" ;;
+    esac
+    if BLOOD_NO_VERDICT_CACHE=1 blood test "$caller" --engine "$engine" >log 2>&1; then
+      echo "Unexpectedly accepted $actual in filter_expr on $engine" >&2
+      exit 1
+    fi
+    grep -Fq "type_mismatch: expected \`spark.Predicate\`, found \`$actual\`" log || { cat log; exit 1; }
+  done
+done
