@@ -1,0 +1,88 @@
+namespace bspark
+
+@derive(Eq, spark.Row)
+priv struct Adjusted { id: Option<i64>, price: Option<i64>, units: i64, fee: Option<i64> }
+
+priv fn adjusted(move orders: spark.Query, move fees: spark.Query, kind: spark.JoinKind) -> spark.Query from {} {
+    let price = spark.column<i64>("price").plus(spark.column<i64>("fee"))
+    orders.join(move fees, "id", kind)
+        .with_column("price", price.expression())
+        .order_by([spark.col("id"), spark.col("fee")])
+}
+
+test "replace the price after joining without a session" {
+    let _ = adjusted(spark.table("orders"), spark.table("fees"), .Left)
+}
+
+pub fn verify_replacement(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let orders = "SELECT * FROM VALUES (1L,10L,2L),(2L,20L,1L),(NULL,30L,3L) AS t(id,price,units)"
+    let fees = "SELECT * FROM VALUES (1L,5L),(1L,3L),(NULL,9L) AS t(id,fee)"
+    for kind in [spark.JoinKind.Inner, spark.JoinKind.Left] {
+        let join = match kind { .Inner => "INNER", .Left => "LEFT" }
+        let plan = adjusted(spark.query(orders.clone())?, spark.query(fees.clone())?, kind)
+        let sql = spark.query("""
+SELECT id, price + fee AS price, units, fee
+FROM ($orders) $join JOIN ($fees) USING (id)
+ORDER BY id, fee
+""")?
+        spark.check_semantics(mut c, plan, sql, true, join)?
+        let expected: Vec<Adjusted> = Vec.new()
+        if kind is .Left { expected.push(Adjusted { id: .None, price: .None, units: 3, fee: .None }) }
+        expected.push(Adjusted { id: .Some(1), price: .Some(13), units: 2, fee: .Some(3) })
+        expected.push(Adjusted { id: .Some(1), price: .Some(15), units: 2, fee: .Some(5) })
+        if kind is .Left { expected.push(Adjusted { id: .Some(2), price: .None, units: 1, fee: .None }) }
+        let queries = [plan, sql]
+        for query in move queries {
+            let fields = query.schema(mut c)?
+            let outer = kind is .Left
+            if fields.len() != 4 || !fields[0].nullable || fields[1].nullable != outer ||
+                fields[2].nullable || fields[3].nullable != outer {
+                fail spark.Failure.Decode("$join join nullability")
+            }
+            let rows = query.collect_into<Adjusted>(mut c)?
+            if rows != expected { fail spark.Failure.Decode("$join join replaced price") }
+        }
+    }
+}
+
+priv fn overflow(mut c: spark.Client, ansi: bool, move plan: spark.Query, move sql: str, wrapped: i64)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let reference = spark.query(sql.clone())?
+    spark.check_semantics(mut c, plan, reference, true, sql)?
+    let queries = [plan, reference]
+    for query in move queries {
+        if ansi {
+            let rejected = try {
+                let _ = query.scalar(mut c)?
+                false
+            } catch {
+                spark.Failure.Query(message) => message.contains("ARITHMETIC_OVERFLOW"),
+                _ => ?,
+            }
+            if !rejected { fail spark.Failure.Decode("expected arithmetic overflow for $sql") }
+        } else {
+            let value = query.scalar(mut c)?
+            if !(value is .Some(n) && n == wrapped) { fail spark.Failure.Decode("unexpected wrap for $sql") }
+        }
+    }
+}
+
+pub fn verify_overflow(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let high = "SELECT 9223372036854775807L AS n"
+    let low = "SELECT -9223372036854775808L AS n"
+    let n = spark.column<i64>("n")
+    for ansi in [true, false] {
+        spark.set_ansi(mut c, ansi)?
+        overflow(mut c, ansi, spark.query(high.clone())?.with_column("n", n.clone().plus(spark.lit(1i64)).expression()),
+            "SELECT n + 1L AS n FROM ($high)", -9223372036854775808i64)?
+        overflow(mut c, ansi, spark.query(low.clone())?.with_column("n", n.clone().minus(spark.lit(1i64)).expression()),
+            "SELECT n - 1L AS n FROM ($low)", 9223372036854775807i64)?
+        overflow(mut c, ansi, spark.query(high.clone())?.with_column("n", n.clone().multiply(spark.lit(2i64)).expression()),
+            "SELECT n * 2L AS n FROM ($high)", -2i64)?
+        let values = "SELECT * FROM VALUES (9223372036854775807L),(1L) AS t(n)"
+        overflow(mut c, ansi, spark.query(values.clone())?.group_by([]).agg_expr([n.clone().sum().alias("total")]),
+            "SELECT sum(n) AS total FROM ($values)", -9223372036854775808i64)?
+    }
+}

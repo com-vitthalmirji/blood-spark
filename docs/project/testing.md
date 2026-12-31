@@ -14,6 +14,20 @@ Connect process. [Scripts](/reference/scripts) lists the commands and dependenci
 | Compile-time probes | `sh scripts/check-types.sh` | Invalid typed expressions fail to compile with the expected error. | Blood |
 | Live server | `sh scripts/integration.sh` | CLI behavior, sessions, failure paths, examples and cross-client parity against a real Spark Connect server. | Blood, JDK 21, Maven, Python 3, network |
 
+## Spark compatibility
+
+The [compatibility inventory](/api/compatibility) lists the inputs checked
+against the pinned server. Run `npm run api` in `docs` to regenerate it.
+The site build reads the public client functions from `blood map --docs --json`
+and the cases from `tests/compatibility.json`. It checks declarations and
+test links. The live job runs the assertions.
+
+For a new operation, add a case with its inputs, expected outcome and live
+test, or explicitly list it as unverified. Keep distinct outcomes for
+different inputs. For example, Arrow can return binary bytes even though
+a checked text field rejects them. Recheck the cases when upgrading Blood
+or Spark.
+
 ## Unit tests, on two engines
 
 `spark/relation_tests.blood` and `spark/effects_tests.blood` run with
