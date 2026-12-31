@@ -196,6 +196,18 @@ groups in either query.
 Use `.distinct()` only when identical rows represent the same order. Two
 separate orders can have the same shop, quantity, returns and price.
 
+### Replacing a column and handling overflow
+
+`with_column("price", price.expression())` replaces the existing `price`
+in place when the name already exists. The expression reads the original
+row. After a left join, adding a missing fee makes the new price null.
+
+Spark controls integer overflow. For example, adding one to the largest
+BIGINT raises `ARITHMETIC_OVERFLOW` with ANSI mode enabled and wraps to
+the smallest BIGINT with ANSI mode disabled. Blood checks the operand
+types while you build the plan. Spark checks the values when it runs.
+See the [tested combinations](/api/compatibility).
+
 ### Split text into words
 
 The expression API (`col`, `explode`, `split`, `.alias`, `.desc`/`.asc`) builds

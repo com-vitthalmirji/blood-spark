@@ -1,0 +1,68 @@
+{
+  "blood": "0.0.28",
+  "spark": "4.1.3",
+  "cases": [
+    {
+      "test": "edges.verify_replacement",
+      "operations": ["Query.join", "Query.with_column", "TypedExpr.plus", "TypedExpr.expression"],
+      "result": "Matches",
+      "scope": "Inner and left joins on one BIGINT key. Duplicate matches survive, null keys do not match, and replacing price keeps its position."
+    },
+    {
+      "test": "edges.verify_overflow",
+      "operations": ["TypedExpr.plus", "TypedExpr.minus", "TypedExpr.multiply", "TypedExpr.sum", "Query.scalar"],
+      "result": "Matches",
+      "scope": "Signed BIGINT overflow raises ARITHMETIC_OVERFLOW in ANSI mode and wraps with ANSI disabled."
+    },
+    {
+      "test": "aggregates.verify_aggregates",
+      "operations": ["Query.union", "Query.distinct", "Query.with_column", "Query.group_by", "GroupedQuery.agg_expr", "GroupedQuery.count", "TypedExpr.minus", "TypedExpr.multiply", "TypedExpr.plus", "TypedExpr.sum", "Expr.alias", "Query.order_by", "Expr.asc", "Expr.desc"],
+      "result": "Matches",
+      "scope": "Positional union, full-row deduplication and grouped BIGINT totals. Counts include null amounts. All-null sums stay null. Empty input has no groups."
+    },
+    {
+      "test": "predicates.verify_predicates",
+      "operations": ["column", "lit", "TypedExpr.gt", "TypedExpr.equal_to", "TypedExpr.eq_null_safe", "TypedExpr.is_null", "TypedExpr.is_not_null", "Predicate.and", "Predicate.or", "Predicate.not", "Predicate.alias", "Query.filter_expr", "Query.select_expr", "Query.collect", "Query.schema"],
+      "result": "Matches",
+      "scope": "Nullable BIGINT and STRING pairs. Projections preserve unknown and filters retain only true rows."
+    },
+    {
+      "test": "batch.verify_words",
+      "operations": ["col", "split", "explode", "GroupedQuery.count", "bound"],
+      "result": "Matches",
+      "scope": "Word counts with space, dot and literal-dot patterns, including null lines, empty text and zero rows."
+    },
+    {
+      "test": "batch.verify_readings",
+      "operations": ["TypedExpr.gt_value", "Query.collect_into", "Query.collect_projected"],
+      "result": "Matches",
+      "scope": "BOOLEAN and DOUBLE fields, including false, zero, null and a typed comparison."
+    },
+    {
+      "test": "batch.verify_projection",
+      "operations": ["Query.limit", "Query.collect_projected"],
+      "result": "Matches",
+      "scope": "Literal field names containing dots or backticks, including a zero-row limit."
+    },
+    {
+      "test": "batch.verify",
+      "operations": ["query", "bound", "Query.collect_checked", "Query.collect_batches"],
+      "result": "Matches",
+      "scope": "Trusted SELECT, positional text and BIGINT parameters, checked integer pairs and raw Arrow binary bytes."
+    },
+    {
+      "test": "batch.verify",
+      "operations": ["Query.collect_into"],
+      "result": "Unsupported",
+      "scope": "BINARY cannot be decoded into a text field. Use collect_batches for raw bytes."
+    }
+  ],
+  "unverified": [
+    "Decimal.to_str", "Timestamp.to_str", "Failure.message", "WriteFailure.message",
+    "Expr.eq_null_safe", "Expr.equal_to", "Expr.gt", "GroupedQuery.agg", "Query.filter", "Query.select",
+    "Query.try_limit", "TypedExpr.alias", "call", "lit_i64", "lit_str", "read", "read_csv", "read_parquet",
+    "read_text", "values", "values_csv", "values_str", "Query.collect_as", "scalar", "derive_row",
+    "Client.close", "Client.close_quiet", "Client.config_get", "config_get", "connect", "with_client",
+    "table", "Query.write", "Writer.mode", "Writer.save"
+  ]
+}
