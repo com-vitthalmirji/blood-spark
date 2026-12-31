@@ -116,3 +116,26 @@ if blood check apps/bspark/invalid.blood >log 2>&1; then
   exit 1
 fi
 grep -q 'type_mismatch.*bspark.invalid_time' log || { cat log; exit 1; }
+
+# Exercise the guide's real caller, changing just one argument at a time.
+mv apps/bspark/invalid.blood "$work/invalid.blood"
+example=examples/orders/totals.blood
+cp "$example" "$work/totals"
+refuse_totals() {
+  sed "$1" "$work/totals" >"$example"
+  if blood test examples/orders --engine "$engine" >log 2>&1; then
+    echo "Unexpectedly accepted $1 on $engine" >&2
+    exit 1
+  fi
+  grep -Fq "$2" log || { cat log; exit 1; }
+}
+for engine in native vm; do
+  cp "$work/totals" "$example"
+  BLOOD_NO_VERDICT_CACHE=1 blood test examples/orders --engine "$engine"
+  refuse_totals '/let _ = shop_totals/s/CustomerId/OrderId/' \
+    'type_mismatch: expected `orders.totals.CustomerId`, found `orders.totals.OrderId`'
+  refuse_totals 's/gt_value(0i64)/gt_value("0")/' \
+    'type_mismatch: expected `i64`, found `str`'
+  refuse_totals 's/qty.sum()/spark.column<str>("shop").sum()/' \
+    'type_mismatch: expected `spark.TypedExpr<i64>`, found `spark.TypedExpr<str>`'
+done

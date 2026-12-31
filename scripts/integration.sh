@@ -36,6 +36,7 @@ cp -R workspace.blood package.lock apps examples spark "$work/probe/"
   cp "$ROOT/tests/batch.blood" apps/bspark/main.blood
   blood build bspark.main -o "$work/verify-batch"
 )
+blood build orders.totals.main -o "$work/shop-totals"
 blood build orders.main -o "$work/orders"
 blood build batch.main -o "$work/batch"
 blood build payout.main -o "$work/payout"
@@ -43,7 +44,7 @@ blood build bspark.main -o "$work/bspark"
 blood build job_counts.main -o "$work/job_counts"
 blood build word_count.main -o "$work/word_count"
 blood build reading_files.main -o "$work/reading_files"
-cp "$ROOT/tests/Reference.scala" "$ROOT/tests/WordCount.scala" "$ROOT/tests/wordcount.py" "$work/"
+cp "$ROOT/tests/Reference.scala" "$ROOT/tests/WordCount.scala" "$ROOT/tests/ShopTotals.scala" "$ROOT/tests/wordcount.py" "$work/"
 cp "$ROOT"/fixtures/* "$work/"
 mvn -B -f "$ROOT/tests/pom.xml" dependency:copy-dependencies -DoutputDirectory="$work/jars" >"$work/mvn.log" || {
   tail -20 "$work/mvn.log"
@@ -62,7 +63,7 @@ python3 -m venv "$work/venv"
 cd "$work"
 export SPARK_LOCAL_IP=127.0.0.1
 java -cp 'jars/*' scala.tools.nsc.Main -usejavacp Reference.scala
-java -cp 'client-jars/*' scala.tools.nsc.Main -usejavacp WordCount.scala
+java -cp 'client-jars/*' scala.tools.nsc.Main -usejavacp WordCount.scala ShopTotals.scala
 set -- java --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED \
   '-Dspark.master=local[2]' -Dspark.app.name=blood-spark-test -Dspark.ui.enabled=false -cp '.:jars/*'
 sed 's/-300/-200/;s/1300/1200/' payout.sql >match.sql
@@ -291,6 +292,22 @@ java --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/sun.nio.ch
 wordcount_expected >expected
 cmp expected actual
 echo 'The same word count from the Scala Spark Connect client passed'
+
+# Order 7 belongs to another customer. A and B tie after filtering.
+sales="SELECT * FROM VALUES
+  (7L,8L,'A',99L),(8L,7L,'B',2L),(9L,7L,'A',5L),(10L,7L,'B',3L),
+  (11L,7L,'C',8L),(12L,7L,'A',-1L),(13L,7L,'D',NULL),(14L,7L,'E',0L)
+  AS t(order_id,customer_id,shop,qty)"
+printf 'C\t8\nA\t5\nB\t5\n' >expected
+bspark sql "SELECT shop, sum(qty) AS units FROM ($sales) WHERE customer_id = 7 AND qty > 0
+  GROUP BY shop ORDER BY units DESC, shop ASC" >actual
+cmp expected actual
+java --add-opens=java.base/java.nio=ALL-UNNAMED --add-opens=java.base/sun.nio.ch=ALL-UNNAMED \
+  -cp '.:client-jars/*' ShopTotals "sc://127.0.0.1:$port" "$sales" >actual
+cmp expected actual
+./shop-totals "$port" >actual
+cmp expected actual
+echo 'Customer totals match Spark SQL and Scala with overlapping IDs, nulls and ties'
 
 ./orders "$port" >actual
 printf 'Order 2: 200 cents\nOrder 3: 300 cents\n' >expected
