@@ -152,7 +152,7 @@ pub fn values(move columns: Vec<(str, Vec<Cell>)>) -> Query fails { Failure } {
         let (array, dt, ddl) = build_column(cells)?
         arrays.push(array)
         fields.push(arrow.Field.new(name, dt, true))
-        schema_parts.push("$name:$ddl")
+        schema_parts.push(literal_identifier(name).concat(":$ddl"))
     }
     let schema = arrow.Schema.new(fields)
     let batch = try { arrow.RecordBatch.new(schema.clone(), arrays)? } catch { _ => fail Failure.Input("invalid record batch") }
