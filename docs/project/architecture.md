@@ -89,6 +89,7 @@ Keep them out of new application-facing signatures.
 |---|---|
 | `spark/relation.blood` | Query construction, typed expressions, predicates and local input conversion |
 | `spark/transform.blood` | Table reads, joins, set operations and typed column transformations |
+| `spark/statement.blood` | Telling a SQL query from a command |
 | `spark/analysis.blood` | Positional SQL values and schema inspection |
 | `spark/rows.blood` | Derived columns and checked result contracts |
 | `spark/session.blood` | Channel setup, session identity, configuration and cleanup |
@@ -121,7 +122,7 @@ where the testability comes from.
 - **Data**: `spark.Query`, `spark.GroupedQuery`, `spark.Expr`, `spark.Predicate`,
   `spark.Cell` and the generated `spark.connect.Relation` tree. They describe what to ask
   or what came back, without performing I/O.
-- **Calculations**: `query` validates the trusted `SELECT` prefix; builder methods wrap a
+- **Calculations**: `query` checks that the text is a query; builder methods wrap a
   relation in another relation; typed comparison constructors produce expressions;
   `decode_cell` turns one Arrow cell into a `Cell`; `parse_csv_values` reads local CSV
   text. Given the same inputs they produce the same outputs and need no session.
@@ -135,7 +136,7 @@ protocol framing, Arrow payloads, session release and failure after a partial ex
 
 ## The path of a query
 
-1. `spark.query(sql)?` rejects anything that does not begin with `SELECT` and stores a
+1. `spark.query(sql)?` rejects text that is clearly a command and stores a
    single `spark.connect.Relation`.
 2. `select`, `filter`, `limit`, `group_by`, `agg`, `order_by` and the typed `Expr` and
    `Predicate` builders add relation and expression nodes. Nothing leaves the process.

@@ -1,11 +1,11 @@
 namespace spark
 
-test "query accepts a trusted SELECT, case-insensitively" {
+test "query accepts SELECT in any case" {
     let _ = query("select 1")?
     let _ = query("SELECT 1")?
 }
 
-test "query rejects anything that is not a SELECT" {
+test "query rejects commands and empty text" {
     for sql in ["DROP TABLE example", "INSERT INTO t VALUES (1)", "", "   "] {
         let rejected = try {
             let _ = query(sql.clone())?

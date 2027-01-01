@@ -1,0 +1,113 @@
+namespace spark
+
+// Spark runs a command it finds inside a query, without an error and again on every
+// run. WITH can lead into an INSERT, so look past the named queries at what follows.
+
+priv enum Piece { Word(str), Open, Close, Comma, Other, End }
+
+// Where a comment that starts at `at` ends. Spark allows block comments inside each other.
+priv fn comment_end(text: [u8], at: u64) -> u64 from {} {
+    let i = at + 2
+    if text[at] == '-' {
+        while i < text.len && text[i] != '\n' { i += 1 }
+        return i
+    }
+    let depth = 1u64
+    while i < text.len && depth > 0 {
+        let pair = i + 1 < text.len
+        if pair && text[i] == '*' && text[i + 1] == '/' {
+            depth -= 1
+            i += 2
+        } else if pair && text[i] == '/' && text[i + 1] == '*' {
+            depth += 1
+            i += 2
+        } else { i += 1 }
+    }
+    i
+}
+
+// Where quoted text that starts at `at` ends. A backslash escapes, except in a `name`.
+priv fn quote_end(text: [u8], at: u64) -> u64 from {} {
+    let quote = text[at]
+    let i = at + 1
+    while i < text.len && text[i] != quote {
+        i += if text[i] == '\\' && quote != '`' { 2 } else { 1 }
+    }
+    std.num.min<u64>(i + 1, text.len)
+}
+
+priv fn is_word(c: u8) -> bool from {} {
+    c == '_' || c >= 128 || (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
+}
+
+// The next piece at or after `at`, and where to continue.
+priv fn next_piece(text: [u8], at: u64) -> (Piece, u64) from {} {
+    let i = at
+    while i < text.len {
+        let c = text[i]
+        let next = if i + 1 < text.len { text[i + 1] } else { 0u8 }
+        if c == ' ' || (c >= 9 && c <= 13) { i += 1 }
+        else if (c == '-' && next == '-') || (c == '/' && next == '*') { i = comment_end(text, i) }
+        else { break }
+    }
+    if i >= text.len { return (.End, text.len) }
+    let c = text[i]
+    if c == '(' { return (.Open, i + 1) }
+    if c == ')' { return (.Close, i + 1) }
+    if c == ',' { return (.Comma, i + 1) }
+    if c == '\'' || c == '"' || c == '`' { return (.Other, quote_end(text, i)) }
+    if !is_word(c) { return (.Other, i + 1) }
+    let end = i
+    while end < text.len && is_word(text[end]) { end += 1 }
+    (.Word(std.text.from_utf8_lossy(text[i..end]).upper()), end)
+}
+
+// What follows the named queries of a WITH. A name can have a column list before its
+// query, so `a(id) AS (SELECT 1)` has two groups and ends at the second. AS is optional.
+priv fn after_named(text: [u8], from_at: u64) -> Piece from {} {
+    let at = from_at
+    let depth = 0u64
+    let named = false
+    loop {
+        let (piece, next) = next_piece(text, at)
+        at = next
+        match piece {
+            .End => return .End,
+            .Open => depth += 1,
+            .Close => {
+                if depth == 0 { return .Other }
+                depth -= 1
+                if depth > 0 { continue }
+                let (following, after) = next_piece(text, at)
+                match following {
+                    .Comma => {
+                        at = after
+                        named = false
+                    },
+                    .Open | .Word("AS") | .Word("MAX") | .Word("NOT") | .Word("MATERIALIZED") =>
+                        if named { return following },
+                    _ => return following,
+                }
+            },
+            .Word(word) => if depth == 0 && word == "AS" { named = true },
+            _ => {},
+        }
+    }
+}
+
+/// Refuse text that is clearly not a query. This catches mistakes. It is not a
+/// security boundary, so enforce permissions at the server.
+priv fn check_query(sql: str) from {} fails { Failure } {
+    let text: [u8] = sql
+    let (first, next) = next_piece(text, 0)
+    let with = first is .Word("WITH")
+    let start = if with { after_named(text, next) } else { first }
+    let found = match start {
+        .Open | .Word("SELECT") | .Word("VALUES") | .Word("TABLE") => return,
+        .Word(word) => word,
+        .End => "nothing",
+        _ => "other text",
+    }
+    let place = if with { " after WITH" } else { "" }
+    fail Failure.Input("expected a query starting with SELECT, WITH, VALUES or TABLE, found $found$place")
+}

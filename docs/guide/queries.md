@@ -5,8 +5,13 @@ description: Build typed Spark queries in Blood, collect rows or Arrow batches, 
 
 # Running queries
 
-A query starts with `spark.query(sql)?`, which wraps one trusted `SELECT` and builds a
+A query starts with `spark.query(sql)?`, which wraps one trusted SQL query and builds a
 `spark.connect.Relation` locally. Nothing leaves Blood until you run the plan.
+
+The text can start with `SELECT`, `WITH`, `VALUES`, `TABLE` or a parenthesis, after any
+comments. Commands are refused, including an `INSERT` after `WITH`, because Spark would run
+it again each time you collect. `FROM` at the start is refused for the same reason. Write
+`SELECT * FROM` instead.
 
 | Step | Calls |
 | --- | --- |

@@ -364,6 +364,14 @@ check() {
 check total 45
 check payout 2
 check match 0
+# Spark must agree that each of these is a query.
+for sql in 'WITH a(id) AS (SELECT 7L), b AS (TABLE a) SELECT id FROM b' 'VALUES (7L)' '(SELECT 7L)' \
+  '-- note
+/* outer /* inner */ */ SELECT 7L' "WITH a AS (SELECT ') INSERT' AS x, 7L AS id) (SELECT id FROM a)"; do
+  bspark scalar -- "$sql" >out
+  test "$(cat out)" = 7
+  one_fresh_session seen
+done
 check gap 3
 echo 'SELECT CAST(NULL AS BIGINT)' >null.sql
 check null NULL
@@ -382,7 +390,12 @@ status=0
 ./bspark --port 0 scalar 'DROP TABLE example' >out 2>err || status=$?
 test "$status" = 1
 test ! -s out
-grep -q '^bspark: input: expected a trusted SELECT' err || { cat err; exit 1; }
+grep -q '^bspark: input: expected a query .* found DROP$' err || { cat err; exit 1; }
+status=0
+./bspark --port 0 scalar 'WITH a AS (SELECT 1L) INSERT INTO t SELECT * FROM a' >out 2>err || status=$?
+test "$status" = 1
+test ! -s out
+grep -q '^bspark: input: expected a query .* found INSERT after WITH$' err || { cat err; exit 1; }
 refuse 'SELECT 1 WHERE false' '^bspark: decode: expected exactly one row and one column'
 refuse 'SELECT * FROM range(2)' '^bspark: decode: expected exactly one row and one column'
 refuse 'SELECT 1,2' '^bspark: decode: expected exactly one row and one column'

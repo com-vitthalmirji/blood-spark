@@ -84,7 +84,7 @@ the schema and raw Arrow columns when you need more.
   is noticed after about a minute.
 - **Local or cluster-internal only.** Do not point `connect` at a public endpoint without
   a protected transport in front of it.
-- **SQL is not sanitized.** The trusted `SELECT` check is input validation for the CLI and
+- **SQL is not sanitized.** The check for commands is input validation for the CLI and
   `query`, not a SQL sanitizer, authorization layer or read-only guarantee. Enforce
   permissions on the server. Do not interpolate untrusted values into SQL; use the typed
   expression API where the shape is known.
