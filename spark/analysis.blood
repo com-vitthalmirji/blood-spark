@@ -97,7 +97,7 @@ pub fn Query.schema(q: Query, mut c: Client) -> Vec<SchemaField>
         ensure_active(c)?
         let request = schema_request(q, c.session_id.clone(), c.server_id.clone())
         let reply = try {
-            spark.connect.SparkConnectServiceClient.analyze_plan(mut c.client, request)?
+            spark.connect.SparkConnectServiceClient.analyze_plan_with(mut c.client, request, wait_options(c))?
         } catch { status => fail request_failure(mut c, status, q.sensitive) }
         observe(mut c, reply.session_id, reply.server_side_session_id)?
         schema_fields(reply)?
