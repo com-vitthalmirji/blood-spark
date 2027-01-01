@@ -574,6 +574,12 @@ pub fn TypedExpr.ge<T>(move left: TypedExpr<T>, move right: TypedExpr<T>) -> Pre
     left.expr.ge(right.expr)
 }
 
+/// Sort this column ascending in Query.order_by, with nulls first.
+pub fn TypedExpr.asc<T>(move value: TypedExpr<T>) -> Expr from {} { value.expr.asc() }
+
+/// Sort this column descending in Query.order_by, with nulls last.
+pub fn TypedExpr.desc<T>(move value: TypedExpr<T>) -> Expr from {} { value.expr.desc() }
+
 /// A condition for filter_expr. Spark resolves column names and operand types.
 pub struct Predicate {
     priv expr: Expr,

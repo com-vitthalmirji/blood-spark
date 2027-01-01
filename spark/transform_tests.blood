@@ -129,3 +129,12 @@ test "range comparisons keep operand order and type" {
         assert right.literal_type is .Some(.Long(5))
     }
 }
+
+test "typed sort keys encode the same plan as converted columns" {
+    let typed = table("sales").order_by([column<i64>("qty").desc(), column<str>("shop").asc()])
+    let explicit = table("sales").order_by([col("qty").desc(), col("shop").asc()])
+    let a = typed.relation.encode()
+    let b = explicit.relation.encode()
+    assert a.len() == b.len()
+    for i in 0u64..a.len() { assert a[i] == b[i] }
+}
