@@ -33,7 +33,10 @@ priv fn release_operation(mut c: Client, move id: str, sensitive: bool)
         }
         let reply = try {
             spark.connect.SparkConnectServiceClient.release_execute(mut c.client, request)?
-        } catch { status => fail Failure.Release(request_failure(mut c, status, sensitive).message()) }
+        } catch { status => {
+            if status.code is .DeadlineExceeded { c.lost = .Some("Spark stopped answering") }
+            fail Failure.Release(request_failure(mut c, status, sensitive).message())
+        } }
         observe(mut c, reply.session_id, reply.server_side_session_id)?
         if reply.operation_id is .Some(actual) && actual != id {
             fail Failure.Release("unexpected operation release response")

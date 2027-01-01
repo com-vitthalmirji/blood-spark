@@ -38,8 +38,9 @@ priv fn wait_options(c: Client) -> grpc.CallOptions needs { std.sys.Clock } {
 
 // #region within
 /// Stop waiting once `limit` has passed, counted from now and covering everything
-/// in the block. Nested limits keep the earliest. The client stays usable, and
-/// Spark is asked to stop the work, but it may already have finished a write.
+/// in the block. Nested limits keep the earliest. Spark is asked to stop the work,
+/// but a write may still run or may already have finished. The client stays usable
+/// unless the limit passed halfway through sending a request.
 @inline
 pub fn Client.within<T>(mut c: Client, limit: std.time.Duration, body: (mut Client) -> T from { body } fails E) -> T
     needs { std.sys.Clock } fails E {
@@ -94,7 +95,9 @@ priv fn next_reply(mut r: Replies, mut c: Client) -> Option<spark.connect.Execut
             // The final status can still fail after Spark marks the result complete,
             // so a wait that ran out is resumed even then.
             .Ok(.None) => if r.complete { return .None },
-            .Err(status) => if !(status.code is .DeadlineExceeded) {
+            // Spark keeps its own clock for the same wait. When that runs out first it
+            // resets the stream, which arrives here as a cancellation.
+            .Err(status) => if !(status.code is .DeadlineExceeded | .Cancelled) {
                 fail request_failure(mut c, status, r.sensitive)
             },
         }
@@ -123,6 +126,8 @@ priv fn resume(mut r: Replies, mut c: Client)
     if waited < HASTY_NS {
         if r.hasty_ends == HASTY_ENDS { fail Failure.Query("missing ResultComplete") }
         r.hasty_ends += 1
+    } else {
+        r.hasty_ends = 0
     }
     close_replies(mut r, mut c)
     let request = spark.connect.ReattachExecuteRequest {
