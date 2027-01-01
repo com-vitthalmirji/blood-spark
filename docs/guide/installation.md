@@ -53,8 +53,11 @@ install, and places the license beside the binary under the prefix.
 
 ## Build from source
 
-Install [Blood 0.0.28](https://github.com/anomalyco/blood/releases/tag/v0.0.28) and put
-it on your `PATH` or in `$HOME/.blood/bin`. Then clone the repository and build the CLI:
+Install [Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30) and put
+it on your `PATH` or in `$HOME/.blood/bin`. On Linux arm64 use Clang 18 or newer.
+On macOS arm64 use Apple Clang 17 or newer, or upstream Clang 18 or newer.
+
+Clone the repository and build the CLI:
 
 ```sh
 git clone https://github.com/com-vitthalmirji/blood-spark.git

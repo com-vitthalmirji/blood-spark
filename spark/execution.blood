@@ -109,7 +109,7 @@ priv fn execute(mut client: Client, move plan: spark.connect.Plan_OpType, sensit
                         max_decompressed_bytes: IPC_BYTES,
                     }
                     let (schema, batches) = try {
-                        arrow.read_stream_with(batch.data.view_of(), options)?
+                        arrow.read_stream(batch.data.view_of(), options)?
                     } catch { _ => fail Failure.Decode("invalid or oversized Arrow batch") }
                     if batches.is_empty() {
                         let empty = try { arrow.RecordBatch.new_empty(move schema)? }

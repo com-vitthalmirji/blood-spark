@@ -38,11 +38,11 @@ Homebrew and Linux release packages install `bspark` without a local build; see
 standalone Blood example.
 :::
 
-If `blood --version` already reports 0.0.28, skip the installer.
+If `blood --version` already reports 0.0.30, skip the installer.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.28/tools/install/install.sh -o install-blood.sh
-sh install-blood.sh --version 0.0.28
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.30/tools/install/install.sh -o install-blood.sh
+sh install-blood.sh --version 0.0.30
 export PATH="$HOME/.blood/bin:$PATH"
 ```
 
@@ -81,8 +81,9 @@ The first column is the ID from `range(3)`. The second is the expression `id * 1
 ## 4. Run the same query in Blood {#first-query}
 
 Use the starter from the `main` checkout in step 2. It pins the Spark library to
-v0.3.0. The starter bundled inside the v0.3.0 source archive still points to
-v0.1.0 and uses an older manifest format.
+v0.3.0. That tag uses an Arrow function renamed in Blood 0.0.29. Install
+0.0.28 alongside 0.0.30 and select it only for the starter. The starter bundled
+inside the v0.3.0 source archive still points to v0.1.0 and uses an older manifest format.
 
 From the checkout root, copy both files into a new directory beside the
 repository. This gives your program its own package and lock file.
@@ -91,8 +92,9 @@ repository. This gives your program its own package and lock file.
 mkdir ../first_query &&
   cp examples/first_query/*.blood ../first_query/ &&
   cd ../first_query &&
-  blood pkg lock &&
-  blood run
+  blood toolchain install 0.0.28 &&
+  BLOOD_TOOLCHAIN=0.0.28 blood pkg lock &&
+  BLOOD_TOOLCHAIN=0.0.28 blood run
 ```
 
 You should see the same three rows as before.
@@ -124,7 +126,7 @@ In your copy of `main.blood`, add this line between `spark.query(...)?` and
 .filter("id % 2 = 0")
 ```
 
-Run `blood run` again. Spark filters the rows before returning them.
+Run `BLOOD_TOOLCHAIN=0.0.28 blood run` again. Spark filters the rows before returning them.
 
 ```text
 0   0
@@ -142,7 +144,7 @@ Run `blood run` again. Spark filters the rows before returning them.
 | A dependency is missing from the cache | Run `blood pkg fetch` in the checkout, then repeat the build. |
 | The container name is taken | Run `docker ps -a --filter name=bspark-demo`. Reuse your running demo if it already serves port 15002. |
 | Connection refused or an HTTP/2 error during startup | Check `docker logs bspark-demo` and `docker port bspark-demo`. Retry `./bspark scalar 'SELECT 1'` from the checkout when Spark is ready. |
-| Blood asks for dependency grants | Check that you copied both starter files, including `package.blood`, into a directory outside the workspace. Run `blood pkg lock` there. |
+| Blood asks for dependency grants | Check that you copied both starter files, including `package.blood`, into a directory outside the workspace. Run `BLOOD_TOOLCHAIN=0.0.28 blood pkg lock` there. |
 
 ## Finish or keep exploring
 

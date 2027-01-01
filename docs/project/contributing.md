@@ -13,7 +13,7 @@ closes (`Closes #123`).
 
 ## Setting up
 
-You need [Blood](https://blood-lang.org) 0.0.28 on your `PATH` or in `$HOME/.blood/bin`.
+You need [Blood](https://blood-lang.org) 0.0.30 on your `PATH` or in `$HOME/.blood/bin`.
 The full check also needs JDK 21, Maven and Python 3.
 
 ```sh
@@ -104,8 +104,9 @@ daily `latest` check does not use the committed checksums.
   Blood or reported unchanged inputs. Only a successful live run can save
   a new cache marker.
 - PRs changing setup actions or `workspace.blood` also check the installation on Windows.
-- `blood-compat.yml` runs the same checks against Blood's latest release daily and flags
-  a break in one tracking issue without blocking merges.
+- `blood-compat.yml` refreshes the package lock in a temporary checkout and runs the same
+  checks against the latest Blood release daily. A failure opens a tracking issue
+  without blocking merges.
 - `docs.yml` builds the VitePress site and deploys it to GitHub Pages from `main`.
 - `auto-tag.yml` creates semantic version tags from Conventional Commits.
 - `release.yml` builds `bspark` packages and example binaries from source for a tag, then

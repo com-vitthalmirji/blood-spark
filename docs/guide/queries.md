@@ -29,7 +29,7 @@ The source puts cents before id. The struct asks for id first.
 
 <<< @/../examples/orders/main.blood#read{blood}
 
-With the [demo server](./getting-started) running, use Blood 0.0.28 from the
+With the [demo server](./getting-started) running, use Blood 0.0.30 from the
 root of a checkout of `main`. This example is newer than v0.3.0.
 
 ```sh
