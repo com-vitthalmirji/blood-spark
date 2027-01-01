@@ -56,7 +56,9 @@ with tempfile.TemporaryDirectory() as root:
             "id AS order_id", "id % 150 AS customer_id", "2L AS qty", "id + 1L AS price")
         invalid = spark.sql("SELECT * FROM VALUES (300L,0L,-1L,5L),(301L,1L,1L,NULL) AS t(order_id,customer_id,qty,price)")
         orders.where("order_id < 175").write.parquet(root + "/orders")
-        orders.where("order_id >= 150").union(invalid).write.parquet(root + "/late")
+        # Swapping two BIGINT columns silently corrupts a positional union.
+        late = orders.where("order_id >= 150").union(invalid)
+        late.select("customer_id", "order_id", "qty", "price").write.parquet(root + "/late")
         cmd = [binary, root, port]
         result = subprocess.run(cmd, capture_output=True, timeout=120)
         assert result.returncode == 0 and result.stdout == b"c000: 304\nc001: 308\n", result

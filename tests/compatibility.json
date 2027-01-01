@@ -40,9 +40,9 @@
     },
     {
       "test": "aggregates.verify_aggregates",
-      "operations": ["Query.union", "Query.distinct", "Query.with_column", "Query.group_by", "GroupedQuery.agg_expr", "GroupedQuery.count", "TypedExpr.minus", "TypedExpr.multiply", "TypedExpr.plus", "TypedExpr.sum", "Expr.alias", "Query.order_by", "Expr.asc", "Expr.desc"],
+      "operations": ["Query.union", "Query.union_by_name", "Query.distinct", "Query.with_column", "Query.group_by", "GroupedQuery.agg_expr", "GroupedQuery.count", "TypedExpr.minus", "TypedExpr.multiply", "TypedExpr.plus", "TypedExpr.sum", "Expr.alias", "Query.order_by", "Expr.asc", "Expr.desc"],
       "result": "Matches",
-      "scope": "Positional union, full-row deduplication and grouped BIGINT totals. Counts include null amounts. All-null sums stay null. Empty input has no groups."
+      "scope": "Positional and name-based union with explicit null padding, full-row deduplication and grouped BIGINT totals. Counts include null amounts. All-null sums stay null. Empty input has no groups."
     },
     {
       "test": "predicates.verify_predicates",
