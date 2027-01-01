@@ -131,3 +131,31 @@ pub fn verify_predicates(mut c: spark.Client)
     compare(mut c, "SELECT * FROM VALUES (1L,1L,1L),(2L,1L,0L),(3L,1L,NULL),(4L,0L,1L),(5L,0L,0L),(6L,0L,NULL),(7L,NULL,1L),(8L,NULL,0L),(9L,NULL,NULL) AS t(id,a,b)", spark.lit(0i64), "0L")?
     compare(mut c, "SELECT * FROM VALUES (1L,'b','b'),(2L,'b','a'),(3L,'b',NULL),(4L,'a','b'),(5L,'a','a'),(6L,'a',NULL),(7L,NULL,'b'),(8L,NULL,'a'),(9L,NULL,NULL) AS t(id,a,b)", spark.lit("a"), "'a'")?
 }
+
+// Each pair of plans checks one operator for both typed and dynamic columns.
+priv fn check_comparison(mut c: spark.Client, source: str, move typed: spark.Predicate, move dynamic: spark.Predicate, clause: str, ids: Vec<i64>)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    check_filter(mut c, source, move typed, clause, ids.clone())?
+    check_filter(mut c, source, move dynamic, clause, ids.clone())?
+}
+
+priv fn compare_ranges<T: spark.Operand>(mut c: spark.Client, source: str)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let a = spark.column<T>("a")
+    let b = spark.column<T>("b")
+    let x = spark.col("a")
+    let y = spark.col("b")
+    check_comparison(mut c, source, a.clone().lt(b.clone()), x.clone().lt(y.clone()), "a < b", [1])?
+    check_comparison(mut c, source, a.clone().le(b.clone()), x.clone().le(y.clone()), "a <= b", [1, 2])?
+    check_comparison(mut c, source, a.clone().ge(b.clone()), x.clone().ge(y.clone()), "a >= b", [2, 3])?
+    check_comparison(mut c, source, a.clone().not_equal_to(b.clone()), x.clone().not_equal_to(y.clone()), "a <> b", [1, 3])?
+    // Negation must not turn an unknown comparison into a match.
+    check_comparison(mut c, source, a.clone().lt(b.clone()).not(), x.clone().lt(y.clone()).not(), "NOT (a < b)", [2, 3])?
+}
+
+pub fn verify_comparisons(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    // Below, equal, above, then a null on the right, the left and both sides.
+    compare_ranges<i64>(mut c, "SELECT * FROM VALUES (1L,1L,2L),(2L,2L,2L),(3L,3L,2L),(4L,3L,NULL),(5L,NULL,2L),(6L,NULL,NULL) AS t(id,a,b)")?
+    compare_ranges<str>(mut c, "SELECT * FROM VALUES (1L,'a','b'),(2L,'b','b'),(3L,'c','b'),(4L,'c',NULL),(5L,NULL,'b'),(6L,NULL,NULL) AS t(id,a,b)")?
+}

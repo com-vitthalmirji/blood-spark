@@ -114,3 +114,18 @@ test "bound values on either side keep downstream diagnostics private" {
     assert table("archive").union(history).join(table("customers"), "id", .Left).sensitive
     assert !table("archive").union(table("orders")).sensitive
 }
+
+test "range comparisons keep operand order and type" {
+    for (condition, name) in [
+        (column<i64>("qty").lt(lit(5)), "<"),
+        (column<i64>("qty").le(lit(5)), "<="),
+        (column<i64>("qty").ge(lit(5)), ">="),
+    ] {
+        let .Some(.UnresolvedFunction(op)) = condition.expr.inner.expr_type else { assert false; return }
+        assert op.function_name == name
+        let .Some(.UnresolvedAttribute(left)) = op.arguments[0].expr_type else { assert false; return }
+        assert left.unparsed_identifier == "qty"
+        let .Some(.Literal(right)) = op.arguments[1].expr_type else { assert false; return }
+        assert right.literal_type is .Some(.Long(5))
+    }
+}

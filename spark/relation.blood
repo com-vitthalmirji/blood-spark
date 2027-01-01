@@ -554,6 +554,26 @@ pub fn TypedExpr.gt<T>(move left: TypedExpr<T>, move right: TypedExpr<T>) -> Pre
     left.expr.gt(right.expr)
 }
 
+/// SQL inequality between matching types. A null on either side yields unknown.
+pub fn TypedExpr.not_equal_to<T>(move left: TypedExpr<T>, move right: TypedExpr<T>) -> Predicate from {} {
+    left.expr.not_equal_to(right.expr)
+}
+
+/// True when left is below right. Use spark.lit for a plain value.
+pub fn TypedExpr.lt<T>(move left: TypedExpr<T>, move right: TypedExpr<T>) -> Predicate from {} {
+    left.expr.lt(right.expr)
+}
+
+/// True when left is at most right.
+pub fn TypedExpr.le<T>(move left: TypedExpr<T>, move right: TypedExpr<T>) -> Predicate from {} {
+    left.expr.le(right.expr)
+}
+
+/// True when left is at least right.
+pub fn TypedExpr.ge<T>(move left: TypedExpr<T>, move right: TypedExpr<T>) -> Predicate from {} {
+    left.expr.ge(right.expr)
+}
+
 /// A condition for filter_expr. Spark resolves column names and operand types.
 pub struct Predicate {
     priv expr: Expr,
@@ -572,6 +592,27 @@ pub fn Expr.eq_null_safe(move left: Expr, move right: Expr) -> Predicate {
 /// Strict greater-than comparison in Spark.
 pub fn Expr.gt(move left: Expr, move right: Expr) -> Predicate {
     Predicate { expr: call(">", [left, right]) }
+}
+
+/// SQL inequality. A null on either side yields unknown.
+pub fn Expr.not_equal_to(move left: Expr, move right: Expr) -> Predicate from {} {
+    // Spark SQL parses <> into the same negated equality.
+    left.equal_to(right).not()
+}
+
+/// Strict less-than comparison in Spark.
+pub fn Expr.lt(move left: Expr, move right: Expr) -> Predicate from {} {
+    Predicate { expr: call("<", [left, right]) }
+}
+
+/// Less-than-or-equal comparison in Spark.
+pub fn Expr.le(move left: Expr, move right: Expr) -> Predicate from {} {
+    Predicate { expr: call("<=", [left, right]) }
+}
+
+/// Greater-than-or-equal comparison in Spark.
+pub fn Expr.ge(move left: Expr, move right: Expr) -> Predicate from {} {
+    Predicate { expr: call(">=", [left, right]) }
 }
 
 /// Require both conditions to hold.
