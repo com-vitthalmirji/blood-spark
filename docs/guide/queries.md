@@ -85,7 +85,8 @@ and the result is `flat = 7` and `nested = 99`. If the header field is missing,
 Spark rejects the query. A literal `*` selects just that field. Pass the original
 name, including any backticks. Spark still controls case sensitivity.
 
-`values_csv` reads a small file on the client and sends text columns as Arrow.
+`values_csv` reads a [bounded local file](/project/limits#local-csv-input)
+and sends text columns as Arrow when you run the plan.
 `read_csv` builds a plan for files the server can see. Pass `[("header", "true")]`
 to use the first row as names. Keep codes like `007` as text by leaving type
 inference off. The type on a column checks your Blood comparisons and does

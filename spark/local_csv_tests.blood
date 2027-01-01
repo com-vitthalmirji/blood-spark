@@ -1,0 +1,59 @@
+namespace spark
+
+// A valid prefix must never become a query if the file changed during the read.
+priv layer ChangedLength: std.sys.Fs needs { std.sys.Fs } {
+    fn stat_fd(fd: std.os.Fd) -> std.sys.Stat fails { std.sys.IoError } {
+        let st = std.sys.Fs.stat_fd(fd)?
+        st.len = 4
+        st
+    }
+    fn close(move fd: std.os.Fd) fails { std.sys.IoError } {
+        std.sys.Fs.close(move fd)?
+        std.sys.Fs.write("closed", b"yes")?
+    }
+    ..
+}
+
+@tag("native")
+test "short and growing CSV files fail and release the same descriptor" {
+    provide { std.sys.MemFs } {
+        for text in ["x\na", "x\na\nb\n"] {
+            std.sys.Fs.write("input.csv", std.bytes.of_str(text))?
+            let rejected = provide { ChangedLength } {
+                try { let _ = values_csv("input.csv")?; false }
+                catch { Failure.Input(message) => message.contains("changed"), _ => ? }
+            }
+            assert rejected
+            assert std.sys.Fs.read_text("closed")? == "yes"
+            std.sys.Fs.remove("closed")?
+        }
+    }
+}
+
+test "the CSV parser bounds header width before allocating columns" {
+    let header = std.text.repeat("x,", 1023).concat("x\n")
+    let _ = parse_csv_values(header.concat(header))?
+    let refused = try {
+        let _ = parse_csv_values("extra,".concat(header))?
+        false
+    } catch { Failure.Limit(message) => message.contains("1024 columns"), _ => ? }
+    assert refused
+}
+
+@tag("native")
+test "CSV bytes are counted before decoding and invalid UTF-8 is never replaced" {
+    provide { std.sys.MemFs } {
+        std.sys.Fs.write("large.csv", Vec.filled(1_048_577, 255u8))?
+        let large = try {
+            let _ = values_csv("large.csv")?
+            false
+        } catch { Failure.Limit(message) => message.contains("1048576 bytes"), _ => ? }
+        assert large
+        std.sys.Fs.write("bad.csv", [120u8, 10u8, 255u8])?
+        let invalid = try {
+            let _ = values_csv("bad.csv")?
+            false
+        } catch { Failure.Input(message) => message.contains("UTF-8"), _ => ? }
+        assert invalid
+    }
+}

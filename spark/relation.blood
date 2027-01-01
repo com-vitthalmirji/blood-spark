@@ -175,6 +175,10 @@ pub fn values_str(move column: str, move rows: Vec<str>) -> Query fails { Failur
     values([(column, cells)])?
 }
 
+priv const CSV_BYTES: u64 = 1_048_576
+priv const CSV_COLUMNS: u64 = 1_024
+priv const CSV_CELLS: u64 = 131_072
+
 /// Parses already-read CSV `text` into `values`'s column shape - the pure half of
 /// `values_csv`, kept separate from the file read so it needs no capability and is callable
 /// directly on text from anywhere (a test, a string already in memory), not only a file.
@@ -189,9 +193,14 @@ priv fn parse_csv_values(text: str) -> Query fails { Failure } {
     let cursor = csv.Cursor.new(0, 1)
     let rec = csv.OwnedRecord.new()
     let opts = csv.Options.rfc4180()
+    opts.max_fields_per_row = CSV_COLUMNS
+    let remaining = CSV_CELLS
     loop {
         let line = cursor.line
-        let next = cursor.next_record(text, opts, mut rec) catch { _ => fail Failure.Input("invalid CSV at line $line") }
+        let next = cursor.next_record(text, opts, mut rec) catch {
+            csv.Error.TooManyFields { .. } => fail Failure.Limit("local CSV exceeds $CSV_COLUMNS columns at line $line"),
+            _ => fail Failure.Input("invalid CSV at line $line"),
+        }
         if next is .None { break }
         if named.is_empty() {
             for i in 0..rec.len() {
@@ -201,6 +210,8 @@ priv fn parse_csv_values(text: str) -> Query fails { Failure } {
             if rec.len() != named.len() {
                 fail Failure.Input("line $line: expected ${named.len()} fields, found ${rec.len()}")
             }
+            if rec.len() > remaining { fail Failure.Limit("local CSV exceeds $CSV_CELLS data cells at line $line") }
+            remaining -= rec.len()
             for i in 0..rec.len() {
                 named[i].1.push(.Str(std.text.from_utf8_lossy(rec.field(i))))
             }
@@ -209,12 +220,30 @@ priv fn parse_csv_values(text: str) -> Query fails { Failure } {
     values(named)?
 }
 
-/// Start a query from a local CSV file read on this machine - `pkg/csv`, not the server -
-/// then sent as a `LocalRelation` via `values`. A narrower tool than `read_csv`: use it only
-/// when the file has to be read from this machine rather than wherever Spark itself runs.
+// A byte cap alone accepts truncated CSV when a file shrinks. Read the
+// observed length plus one byte on the same descriptor to detect both changes.
+priv fn local_csv_text(path: str) -> str needs { std.sys.Fs } fails { Failure, std.sys.IoError } {
+    let fd = std.sys.Fs.open(path, .ReadNonBlock)?
+    defer std.sys.Fs.close(move fd)?
+    let file = std.sys.Fs.stat_fd(fd)?
+    if !(file.kind is .File) { fail Failure.Input("expected a regular CSV file: $path") }
+    if file.len > CSV_BYTES { fail Failure.Limit("local CSV exceeds $CSV_BYTES bytes: $path") }
+    let bytes = std.bytes.Bytes.with_capacity(file.len + 1)
+    let count = std.sys.Fs.read_at(fd, 0, file.len + 1, mut bytes)?
+    if count != file.len { fail Failure.Input("CSV length changed while reading '$path'") }
+    bytes.into_str() catch { _ => fail Failure.Input("invalid UTF-8 in '$path'") }
+}
+
+/// Read a small local UTF-8 CSV with a header and send text columns as Arrow.
+/// A regular file may contain at most 1 MiB, 1024 columns and 131072 data cells.
+/// Exceeding a budget fails with Failure.Limit before returning a plan.
+/// Keep the file stable during the read. Use read_csv for server-visible paths.
 pub fn values_csv(move path: str) -> Query
     needs { std.sys.Fs } fails { Failure } {
-    let text = try { std.sys.Fs.read_text(path)? } catch { _ => fail Failure.Input("could not read '$path'") }
+    let text = try { local_csv_text(path)? } catch {
+        std.sys.IoError { .. } => fail Failure.Input("could not read '$path'"),
+        _ => ?,
+    }
     try { parse_csv_values(text)? } catch { Failure.Input(reason) => fail Failure.Input("invalid CSV in '$path': $reason"), _ => ? }
 }
 // #endregion values

@@ -283,6 +283,7 @@ pub fn main() -> u8 {
             spark.with_client<u8>("127.0.0.1", port) { c =>
                 verify_ingestion(mut c)?
                 verify_files(mut c)?
+                verify_local_csv(mut c)?
                 verify_csv(mut c)?
                 verify(mut c)?
                 0u8
