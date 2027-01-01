@@ -12,7 +12,7 @@ A query starts with `spark.query(sql)?`, which wraps one trusted `SELECT` and bu
 | --- | --- |
 | Start | `table`, `bound`, `query`, `values`, `values_str`, `values_csv`, `read`, `read_csv`, `read_parquet`, `read_text` |
 | Shape | `join`, `union`, `distinct`, `with_column`, `select`, `filter`, `filter_expr`, `limit`, `group_by`, `agg_expr`, `agg`, `order_by` |
-| Expressions | `col`, `explode`, `split`, `.alias`, `.desc`, `.asc`, `lit`, `lit_i64`, `lit_str` |
+| Expressions | `column`, `literal_column`, `col`, `explode`, `split`, `.alias`, `.desc`, `.asc`, `lit`, `lit_i64`, `lit_str` |
 | Run | `schema`, `write(...).save`, `collect_projected`, `collect_into`, `collect_checked`, `collect`, `collect_batches`, `collect_as`, `scalar` |
 
 See [Save a batch](#save-a-batch-and-preview-two-rows) for a complete pipeline.
@@ -72,6 +72,24 @@ dots and backticks. Use an explicit selection and alias for a nested path.
 Spark resolves names and computes the result. A smaller reply does not guarantee
 a smaller storage scan. The server may still need other columns for filtering
 or sorting. Enforce access permissions on the server.
+
+## A dot in a header or a path?
+
+A CSV header can contain `a.b`. A struct called `a` can also have a field
+called `b`. Use `literal_column` for the whole header and `column` for the path.
+
+<<< @/../tests/ingestion.blood#literal-column{blood}
+
+With `7` in the header field and `99` in the struct, the filter checks `7`
+and the result is `flat = 7` and `nested = 99`. If the header field is missing,
+Spark rejects the query. A literal `*` selects just that field. Pass the original
+name, including any backticks. Spark still controls case sensitivity.
+
+`values_csv` reads a small file on the client and sends text columns as Arrow.
+`read_csv` builds a plan for files the server can see. Pass `[("header", "true")]`
+to use the first row as names. Keep codes like `007` as text by leaving type
+inference off. The type on a column checks your Blood comparisons and does
+not convert the input.
 
 ## Build a filter in Blood
 

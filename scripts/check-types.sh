@@ -188,6 +188,8 @@ for engine in native vm; do
       '`spark.TypedExpr<i64>`, found `spark.TypedExpr<str>` (bspark.net_sales)'
   done
   refuse_plan 's/spark.lit(1i64)/spark.lit("1")/' '`i64`, found `str` (bspark.net_sales)'
+  check_plan ingestion
+  refuse_plan 's/gt_value(5i64)/gt_value("5")/' '`i64`, found `str` (bspark.both_paths)'
   check_plan edges
   refuse_plan 's/"id", kind/"id", "left"/' '`spark.JoinKind`, found `str` (bspark.adjusted)'
   refuse_plan 's/price.expression()/move price/' '`spark.Expr`, found `spark.TypedExpr<i64>` (bspark.adjusted)'

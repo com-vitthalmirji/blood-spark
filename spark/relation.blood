@@ -152,7 +152,7 @@ pub fn values(move columns: Vec<(str, Vec<Cell>)>) -> Query fails { Failure } {
         let (array, dt, ddl) = build_column(cells)?
         arrays.push(array)
         fields.push(arrow.Field.new(name, dt, true))
-        schema_parts.push("$name:$ddl")
+        schema_parts.push(literal_identifier(name).concat(":$ddl"))
     }
     let schema = arrow.Schema.new(fields)
     let batch = try { arrow.RecordBatch.new(schema.clone(), arrays)? } catch { _ => fail Failure.Input("invalid record batch") }
@@ -456,6 +456,12 @@ pub struct TypedExpr<T> {
 /// Declare the expected type of a column. This neither casts nor reads the schema.
 pub fn column<T: Operand>(move name: str) -> TypedExpr<T> {
     TypedExpr<T> { expr: col(name) }
+}
+
+/// Select one top-level field by its exact spelling, including dots and backticks.
+/// Spark still resolves case and checks the actual type. Use column for nested paths.
+pub fn literal_column<T: Operand>(move name: str) -> TypedExpr<T> from {} {
+    column<T>(literal_identifier(name))
 }
 
 /// Build a literal whose type comes from its Blood value.
