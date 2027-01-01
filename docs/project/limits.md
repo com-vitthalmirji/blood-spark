@@ -28,6 +28,29 @@ are ready, but carrying the schema is not the same as supporting the operation. 
 `spark.call` for unresolved function calls; Spark checks the name and arguments during
 analysis.
 
+## Local CSV input
+
+`values_csv` reads one regular UTF-8 file on the client. Keep the file stable
+until the call finishes. The following limits apply together, before Spark runs.
+
+| Per file | Maximum |
+| --- | ---: |
+| Bytes including the header and line endings | 1 MiB (1,048,576 bytes) |
+| Columns | 1,024 |
+| Data cells, including empty fields | 131,072 |
+
+For example, two columns allow 65,536 data rows. The header uses bytes but
+does not count toward the data cells. A quoted comma stays inside one cell.
+An oversized input returns `Failure.Limit` without a partial query. Invalid
+UTF-8, a width mismatch or a detected length change returns `Failure.Input`.
+The length check cannot detect every concurrent edit.
+
+These limits apply to `values_csv` alone. Memory also depends on the shape
+of the file and Arrow encoding. Combining several accepted inputs can exceed
+the gRPC send limit. For larger inputs, put the file where Spark can read it
+and use [a server-side CSV read](/guide/queries#check-csv-headers-before-using-the-rows).
+The client never switches to a server path automatically.
+
 ## Result bounds
 
 `collect`, `collect_as`, `collect_checked`, `collect_projected`, `collect_into` and `collect_batches` share the same limits:

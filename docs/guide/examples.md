@@ -244,8 +244,8 @@ alphabetically.
 
 <<< @/../examples/reading_files/main.blood#read-text-word-count{blood}
 
-For a small local CSV, Blood reads the file and builds a local relation. Every record must
-have the same number of fields as the header; a mismatch reports the starting line and
+For a [small local CSV](/project/limits#local-csv-input), Blood builds a local relation.
+Every record must have the same number of fields as the header. A mismatch reports the starting line and
 both counts. A Spark connection is still required to run the query.
 
 <<< @/../examples/reading_files/main.blood#values-csv{blood}

@@ -326,6 +326,12 @@ printf 'customer,amount,"bank,code"\n99,bad,007\n' >malformed.csv
 mkdir -p incomplete/customer=81 complete/customer=81
 cp ordered.csv complete/customer=81/rows.csv
 printf 'amount,"bank,code"\n7,007\n' >incomplete/customer=81/rows.csv
+python3 - <<'CSV'
+from pathlib import Path
+Path("wide.csv").write_bytes(b"code\n" + b"x" * 1048570 + b"\n")
+Path("pairs.csv").write_bytes(b"a,b\n" + b'"a,""b""",007\n' * 65536)
+Path("extra.csv").write_bytes(b"x\n" + b"z\n" * 131073)
+CSV
 ./verify-batch "$port"
 "$work/venv/bin/python" "$ROOT/tests/batch.py" "$port" "$work/batch" "$work/joins"
 echo 'Verified typed queries and all 150 saved totals'

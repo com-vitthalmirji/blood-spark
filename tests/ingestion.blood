@@ -101,3 +101,20 @@ pub fn verify_files(mut c: spark.Client)
     ]
     if lines.collect_into<Line>(mut c)? != words { fail spark.Failure.Decode("text lines") }
 }
+
+pub fn verify_local_csv(mut c: spark.Client)
+    needs { std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let wide = spark.values_csv("wide.csv")?.select(["CAST(length(code) AS BIGINT)"]).scalar(mut c)?
+    if !(wide is .Some(1048570)) { fail spark.Failure.Decode("truncated local CSV field") }
+    let local = spark.values_csv("pairs.csv")?.group_by([]).count().scalar(mut c)?
+    let remote = spark.read_csv(["pairs.csv"], [("header", "true")]).group_by([]).count().scalar(mut c)?
+    if !(local is .Some(65536)) || local != remote { fail spark.Failure.Decode("CSV row count") }
+
+    let refused = try {
+        let _ = spark.values_csv("extra.csv")?
+        false
+    } catch { spark.Failure.Limit(message) => message.contains("131072 data cells"), _ => ? }
+    if !refused { fail spark.Failure.Decode("accepted too many local cells") }
+    let all = spark.read_csv(["extra.csv"], [("header", "true")]).group_by([]).count().scalar(mut c)?
+    if !(all is .Some(131073)) { fail spark.Failure.Decode("server CSV row count") }
+}
