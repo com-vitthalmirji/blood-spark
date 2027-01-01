@@ -34,10 +34,19 @@ priv fn limited(mut client: spark.Client, path: str) -> bool
         spark.WriteFailure.Invalid(_) => true,
         _ => false,
     }
+    let stopped_write = try {
+        client.within(std.time.seconds(2)) { c =>
+            slow(10)?.write("parquet").save(mut c, "$path-stopped")?
+        }
+        false
+    } catch {
+        spark.WriteFailure.Unknown => true,
+        _ => false,
+    }
     let quick = client.within(std.time.seconds(60)) { c => spark.scalar("SELECT 7L", mut c)? }
     let after = slow(0)?.collect(mut client)?
     let waited = (std.sys.Clock.now() - start) / 1_000_000_000
-    inner && outer && unsent && quick is .Some(7) && after.len() == 4 && waited < 30
+    inner && outer && unsent && stopped_write && quick is .Some(7) && after.len() == 4 && waited < 30
 }
 
 pub fn main() -> u8 {

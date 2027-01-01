@@ -159,8 +159,11 @@ class Resumable(Peer):
 
     def ExecutePlan(self, request, context):
         self.events.append(request)
-        if self.mode in ("resumed", "gone", "quiet"):
+        if self.mode in ("resumed", "gone", "quiet", "cancelled"):
             yield self.rows(request, "first", 0)
+        if self.mode == "cancelled":
+            # Spark's own timer can run out before the client's.
+            context.abort(grpc.StatusCode.CANCELLED, "reset")
         if self.mode == "quiet_end":
             yield self.rows(request, "first", 0)
             yield self.done(request)
@@ -175,9 +178,9 @@ class Resumable(Peer):
 
     def ReattachExecute(self, request, context):
         self.events.append(request)
-        if self.mode == "gone":
+        if self.mode in ("gone", "gone_write"):
             context.abort(grpc.StatusCode.NOT_FOUND, "INVALID_HANDLE.OPERATION_NOT_FOUND")
-        if self.mode in ("resumed", "quiet"):
+        if self.mode in ("resumed", "quiet", "cancelled"):
             assert request.last_response_id == "first"
             yield self.rows(request, "second", 1)
         elif self.mode == "quiet_end":
@@ -199,7 +202,7 @@ def check_resume(mode, sent, output=b"", error=None, seconds=(0, 20)):
         server.start()
         start = time.monotonic()
         try:
-            args = [sys.argv[2], "ignored", str(port)] if mode == "write" else [
+            args = [sys.argv[2], "ignored", str(port)] if mode in ("write", "gone_write") else [
                 sys.argv[1], "--port", str(port), "sql", "SELECT 0L"]
             result = subprocess.run(args, capture_output=True, close_fds=False, timeout=110)
         finally:
@@ -324,6 +327,8 @@ released = ["ReleaseExecute", "ReleaseSession"]
 check_resume("resumed", ["ExecutePlan", "ReattachExecute", *released], b"0\n0\n")
 check_resume("unstarted", ["ExecutePlan", "ReattachExecute", *released], b"0\n")
 check_resume("write", ["ExecutePlan", "ReattachExecute", "ReleaseExecute"])
+check_resume("cancelled", ["ExecutePlan", "ReattachExecute", *released], b"0\n0\n")
+check_resume("gone_write", ["ExecutePlan", "ReattachExecute", *released], error=b"unknown")
 check_resume("gone", ["ExecutePlan", "ReattachExecute", *released], error=b"OPERATION_NOT_FOUND")
 # These wait for a real 30 second pause, so run them side by side.
 asked = ["ExecutePlan", "Config", "ReattachExecute", *released]

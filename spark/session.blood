@@ -29,6 +29,10 @@ priv fn observe(mut c: Client, session: str, server: str) fails { Failure } {
 }
 
 priv fn request_failure(mut c: Client, status: grpc.Status, sensitive: bool) -> Failure needs { std.sys.Clock } {
+    // A connection that failed while sending cannot carry another request.
+    if c.lost is .None && grpc.Channel.failure(c.client.channel) is .Some(_) {
+        c.lost = .Some("connection to Spark lost")
+    }
     if status.code is .DeadlineExceeded {
         try { check_limit(c.limit, std.sys.Clock.now())? } catch { reason => return reason }
     }

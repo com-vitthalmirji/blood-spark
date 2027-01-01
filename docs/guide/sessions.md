@@ -71,7 +71,9 @@ let totals = client.within(std.time.seconds(300)) { c =>
 The limit counts from that point and covers everything in the block. If you nest
 blocks, the earliest limit wins. When it passes, a read fails with `Failure.Limit`,
 which names the limit. The client asks Spark to stop, and you can keep using the
-session. A write reports an unknown outcome, because Spark may already have finished it.
+session. The exception is a limit that passes halfway through sending a large request,
+which closes the connection. A write reports an unknown outcome, because it may still
+run or may already have finished.
 If the limit passed before the write was sent, the write is reported as invalid instead.
 
 Behind this, no single wait lasts longer than 30 seconds:
