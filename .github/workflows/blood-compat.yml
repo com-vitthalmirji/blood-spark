@@ -1,10 +1,7 @@
 name: Blood compatibility
 
-# Blood ships a new release roughly daily. This tracks Blood's latest release against
-# blood-spark's current main - separate from ci.yml, which stays on the Blood version
-# workspace.blood pins for reproducible, non-flaky PR checks. A failure here means
-# Blood's latest release broke something, not blood-spark's own change did; it
-# doesn't block merges, it only flags.
+# Only this disposable job refreshes the lock for the latest compiler.
+# Pull requests and releases keep the versions checked into the repository.
 
 on:
   schedule:
@@ -33,7 +30,8 @@ jobs:
         uses: ./.github/actions/setup-blood
         with:
           version: latest
-      - run: BLOOD_TOOLCHAIN=local blood pkg fetch
+      - name: Resolve Blood packages for the installed compiler
+        run: BLOOD_TOOLCHAIN=local blood pkg update
       - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with:
           distribution: temurin
@@ -44,7 +42,7 @@ jobs:
       - run: BLOOD_TOOLCHAIN=local sh scripts/check.sh
 
   flag:
-    name: Flag a breaking change
+    name: Report a failed compatibility check
     needs: check
     if: failure()
     runs-on: ubuntu-latest
@@ -66,7 +64,7 @@ jobs:
               state: 'open',
               labels: label,
             });
-            const body = `Blood's latest release (${bloodVersion}) broke blood-spark's main. See the failing run: ${runUrl}`;
+            const body = `The compatibility check failed with Blood ${bloodVersion}. See the run at ${runUrl}`;
             if (existing.data.length > 0) {
               await github.rest.issues.createComment({
                 owner: context.repo.owner,
@@ -78,7 +76,7 @@ jobs:
               await github.rest.issues.create({
                 owner: context.repo.owner,
                 repo: context.repo.repo,
-                title: 'Blood compatibility: latest release breaks main',
+                title: 'Check the failed build with the latest Blood release',
                 body,
                 labels: [label],
               });
