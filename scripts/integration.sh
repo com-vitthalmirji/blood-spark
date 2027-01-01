@@ -35,6 +35,8 @@ cp -R workspace.blood package.lock apps examples spark "$work/probe/"
   blood build bspark.main -o "$work/session"
   cp "$ROOT/tests/joins.blood" apps/bspark/main.blood
   blood build bspark.main -o "$work/joins"
+  cp "$ROOT/tests/waiting.blood" apps/bspark/main.blood
+  blood build bspark.main -o "$work/waiting"
   # Keep the analysis helper out of the shipped library and other callers.
   cp "$ROOT/tests/semantics.blood" spark/
   cp "$ROOT/tests/predicates.blood" "$ROOT/tests/aggregates.blood" "$ROOT/tests/edges.blood" apps/bspark/
@@ -122,6 +124,17 @@ echo 'Config/Get over a pure Blood grpc.Channel, with a clean session release, p
 ./session "$port" sort
 one_fresh_session seen
 echo 'Sort keys match Spark SQL for nulls, ties and mixed directions'
+
+./waiting "$port" limit waited
+test ! -e waited-unsent
+one_fresh_session seen
+# Spark holds both jobs back for longer than any single wait.
+./waiting "$port" read &
+reading=$!
+./waiting "$port" write waited
+wait "$reading"
+fresh_sessions seen 2
+echo 'Jobs longer than one wait finish, and a limit leaves the session usable'
 
 bspark sql 'SELECT sum(id) AS total FROM range(10)' >actual
 printf '45\n' >expected

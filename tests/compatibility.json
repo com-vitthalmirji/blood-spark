@@ -92,7 +92,7 @@
     "Expr.eq_null_safe", "Expr.equal_to", "Expr.gt", "GroupedQuery.agg", "Query.filter",
     "Query.try_limit", "call", "lit_i64", "lit_str",
     "Query.collect_as", "scalar", "derive_row",
-    "Client.close", "Client.close_quiet", "Client.config_get", "config_get", "connect", "with_client",
+    "Client.close", "Client.close_quiet", "Client.config_get", "Client.within", "config_get", "connect", "with_client",
     "table", "Query.write", "Writer.mode", "Writer.save"
   ]
 }

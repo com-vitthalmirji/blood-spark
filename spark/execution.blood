@@ -23,7 +23,7 @@ priv fn check_offset(batch: spark.connect.ExecutePlanResponse_ArrowBatch, accept
 priv fn release_operation(mut c: Client, move id: str, sensitive: bool)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
     provide { tls.Disabled } {
-        if !c.active { return }
+        if c.lost is .Some(_) { return }
         let request = spark.connect.ReleaseExecuteRequest {
             client_observed_server_side_session_id: c.server_id.clone(),
             session_id: c.session_id.clone(),
@@ -56,6 +56,7 @@ priv fn execute(mut client: Client, move plan: spark.connect.Plan_OpType, sensit
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
     provide { tls.Disabled } {
         ensure_active(client)?
+        check_limit(client.limit, std.sys.Clock.now())?
         let writing = plan is .Command(_)
 
         let id = client.next_operation.text()
@@ -82,22 +83,13 @@ priv fn execute(mut client: Client, move plan: spark.connect.Plan_OpType, sensit
             unknown: proto.UnknownFields.empty(),
         }
         defer release_operation(mut client, id.clone(), sensitive)?
-        let stream = try {
-            spark.connect.SparkConnectServiceClient.execute_plan(mut client.client, request)?
-        } catch { status => fail request_failure(mut client, status, sensitive) }
-        defer spark.connect.SparkConnectServiceExecutePlanStream.close(mut stream, mut client.client)
-        let complete = false
+        let replies = submit(mut client, request, id.clone(), sensitive)?
+        defer close_replies(mut replies, mut client)
         let result: Vec<arrow.RecordBatch> = Vec.new()
         let remaining = IPC_BYTES
         let row_count = 0u64
         loop {
-            let next = try {
-                spark.connect.SparkConnectServiceExecutePlanStream.recv(mut stream, mut client.client)?
-            } catch { status => fail request_failure(mut client, status, sensitive) }
-            let resp = match next { .Some(r) => r, .None => break }
-            observe(mut client, resp.session_id, resp.server_side_session_id)?
-            if resp.operation_id != id { fail Failure.Query("unexpected Spark operation") }
-            if complete { fail Failure.Query("unexpected response after ResultComplete") }
+            let .Some(resp) = next_reply(mut replies, mut client)? else { break }
             match resp.response_type {
                 .Some(.ArrowBatch(batch)) => {
                     if writing { fail Failure.Query("unexpected rows in a write response") }
@@ -125,12 +117,9 @@ priv fn execute(mut client: Client, move plan: spark.connect.Plan_OpType, sensit
                         fail Failure.Decode("unexpected Arrow batch row count")
                     }
                 },
-                // The final gRPC status can still fail after Spark marks the result complete.
-                .Some(.ResultComplete(_)) => { complete = true },
                 _ => {},
             }
         }
-        if !complete { fail Failure.Query("missing ResultComplete") }
         result
     }
 }

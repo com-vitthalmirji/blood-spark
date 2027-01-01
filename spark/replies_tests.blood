@@ -1,0 +1,40 @@
+namespace spark
+
+priv const SECOND: u64 = 1_000_000_000u64
+
+test "a run without a limit still waits for one reply at a time" {
+    assert wait_ns(.None, 7) == WAIT_NS
+    check_limit(.None, std.u64.MAX)?
+}
+
+test "a limit shortens the last wait and never lengthens one" {
+    let limit: Option<TimeLimit> = .Some(tighter(.None, std.time.seconds(45), SECOND))
+    assert wait_ns(limit, SECOND) == WAIT_NS
+    assert wait_ns(limit, 41 * SECOND) == 5 * SECOND
+    assert wait_ns(limit, 46 * SECOND) == 0
+    assert wait_ns(limit, 99 * SECOND) == 0
+}
+
+test "the earliest of two nested limits wins and keeps its own name" {
+    let outer = tighter(.None, std.time.seconds(5), 0)
+    let wider = tighter(.Some(outer), std.time.seconds(60), SECOND)
+    assert wider.at == 5 * SECOND && wider.ms == 5_000
+    let narrower = tighter(.Some(outer), std.time.seconds(2), SECOND)
+    assert narrower.at == 3 * SECOND && narrower.ms == 2_000
+}
+
+test "a limit passes exactly at its end and says how long it was" {
+    let limit: Option<TimeLimit> = .Some(tighter(.None, std.time.millis(1500), 0))
+    check_limit(limit, 1_499_999_999)?
+    let reason = try {
+        check_limit(limit, 1_500_000_000)?
+        ""
+    } catch { e => e.message() }
+    assert reason == "limit: stopped waiting after 1500 ms, Spark may still be working"
+}
+
+test "a zero, negative or huge limit is safe" {
+    assert tighter(.None, std.time.seconds(0), 9).at == 9
+    assert tighter(.None, std.time.seconds(-4), 9).at == 9
+    assert tighter(.None, std.time.nanos(std.u64.MAX), std.u64.MAX - 1).at == std.u64.MAX
+}

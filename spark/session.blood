@@ -7,28 +7,33 @@ linear struct Client {
     priv client: spark.connect.SparkConnectServiceClient,
     priv session_id: str,
     priv server_id: Option<str> = .None,
-    priv active: bool = true,
+    /// Why this session can no longer be used, once that is known.
+    priv lost: Option<str> = .None,
+    priv limit: Option<TimeLimit> = .None,
     priv next_operation: std.Uuid,
 }
 
 // A changed session cannot safely receive even ReleaseSession, which carries
 // no observed server ID. Closing the local channel still consumes the client.
 priv fn ensure_active(c: Client) fails { Failure } {
-    if !c.active { fail Failure.Query("Spark session changed") }
+    if c.lost is .Some(why) { fail Failure.Query(why.clone()) }
 }
 
 priv fn observe(mut c: Client, session: str, server: str) fails { Failure } {
     ensure_active(c)?
     if session != c.session_id || (c.server_id is .Some(known) && known != server) {
-        c.active = false
+        c.lost = .Some("Spark session changed")
         fail Failure.Query("Spark session changed")
     }
     if server != "" && c.server_id is .None { c.server_id = .Some(server.clone()) }
 }
 
-priv fn request_failure(mut c: Client, status: grpc.Status, sensitive: bool) -> Failure {
+priv fn request_failure(mut c: Client, status: grpc.Status, sensitive: bool) -> Failure needs { std.sys.Clock } {
+    if status.code is .DeadlineExceeded {
+        try { check_limit(c.limit, std.sys.Clock.now())? } catch { reason => return reason }
+    }
     if status.message.contains("INVALID_HANDLE.SESSION_CHANGED") {
-        c.active = false
+        c.lost = .Some("Spark session changed")
         return Failure.Query("Spark session changed")
     }
     if sensitive { return Failure.Query("Spark request failed") }
@@ -55,7 +60,7 @@ priv fn open_channel_once(host: str, port: u16) -> Result<grpc.Channel, grpc.Sta
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock, std.sys.Random, http.HostLookup } {
     provide { tls.Disabled } {
         try {
-            let cfg = grpc.ChannelConfig.cleartext(host, port)?.with_private_ips().with_default_timeout_ms(30_000)
+            let cfg = grpc.ChannelConfig.cleartext(host, port)?.with_private_ips().with_default_timeout_ms(WAIT_NS / 1_000_000)
             .Ok(grpc.Channel.open(move cfg)?)
         } catch { status => .Err(status) }
     }
@@ -109,8 +114,8 @@ pub fn connect(host: str, port: u16) -> Client
 /// reported, but the channel still closes either way, so the connection never leaks.
 pub fn Client.close(move c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
     provide { tls.Disabled } {
-        let Client { client, session_id, active, server_id, .. } = c
-        if !active {
+        let Client { client, session_id, lost, server_id, .. } = c
+        if lost is .Some(_) {
             spark.connect.SparkConnectServiceClient.close(move client)
             return
         }
@@ -164,31 +169,25 @@ pub fn config_get(host: str, port: u16, key: str) -> spark.connect.ConfigRespons
     }?
 }
 
+priv fn config_request(c: Client, move keys: Vec<str>) -> spark.connect.ConfigRequest from {} {
+    spark.connect.ConfigRequest {
+        session_id: c.session_id.clone(),
+        client_observed_server_side_session_id: c.server_id.clone(),
+        user_context: .Some(spark.connect.UserContext { user_id: "blood-spark" }),
+        operation: .Some(spark.connect.ConfigRequest_Operation {
+            op_type: .Some(.Get(spark.connect.ConfigRequest_Get { keys })),
+        }),
+    }
+}
+
 /// Read a setting without opening or closing a connection.
 pub fn Client.config_get(mut c: Client, key: str) -> spark.connect.ConfigResponse
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
     provide { tls.Disabled } {
         ensure_active(c)?
-        let keys: Vec<str> = Vec.new()
-        keys.push(key.clone())
-        let request = spark.connect.ConfigRequest {
-            session_id: c.session_id.clone(),
-            client_observed_server_side_session_id: c.server_id.clone(),
-            user_context: .Some(spark.connect.UserContext {
-                user_id: "blood-spark",
-                user_name: "",
-                extensions: Vec.new(),
-                unknown: proto.UnknownFields.empty(),
-            }),
-            operation: .Some(spark.connect.ConfigRequest_Operation {
-                op_type: .Some(.Get(spark.connect.ConfigRequest_Get { keys: keys, unknown: proto.UnknownFields.empty() })),
-                unknown: proto.UnknownFields.empty(),
-            }),
-            client_type: .None,
-            unknown: proto.UnknownFields.empty(),
-        }
+        let request = config_request(c, [key.clone()])
         let reply = try {
-            spark.connect.SparkConnectServiceClient.config(mut c.client, request)?
+            spark.connect.SparkConnectServiceClient.config_with(mut c.client, request, wait_options(c))?
         } catch { status => fail request_failure(mut c, status, false) }
         observe(mut c, reply.session_id, reply.server_side_session_id)?
         reply

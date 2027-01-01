@@ -1,6 +1,8 @@
 """Exercise the CLI against controlled Spark Connect stream endings."""
 import subprocess
 import sys
+import threading
+import time
 import uuid
 from concurrent.futures import ThreadPoolExecutor
 
@@ -118,6 +120,11 @@ class Peer(rpc.SparkConnectServiceServicer):
         if self.mode == "late":
             context.abort(grpc.StatusCode.UNAVAILABLE, "lost final status")
 
+    def ReattachExecute(self, request, context):
+        self.events.append(request)
+        # An empty stream never makes progress, so the client must give up.
+        return iter(())
+
     def ReleaseExecute(self, request, context):
         self.events.append(request)
         if self.mode in ("release", "decode", "cleanup_write"):
@@ -130,6 +137,95 @@ class Peer(rpc.SparkConnectServiceServicer):
         self.events.append(request)
         return pb.ReleaseSessionResponse(session_id=request.session_id,
                                          server_side_session_id="server" if self.mode == "twice" else "")
+
+
+class Resumable(Peer):
+    """End or stall the first stream, then continue it on request."""
+
+    def __init__(self, mode):
+        super().__init__(mode)
+        self.finished = threading.Event()
+
+    def reply(self, request, response_id, **kind):
+        return pb.ExecutePlanResponse(session_id=request.session_id, operation_id=request.operation_id,
+                                      response_id=response_id, **kind)
+
+    def rows(self, request, response_id, offset):
+        chunk = pb.ExecutePlanResponse.ArrowBatch(row_count=1, start_offset=offset, data=batch(1))
+        return self.reply(request, response_id, arrow_batch=chunk)
+
+    def done(self, request):
+        return self.reply(request, "done", result_complete=pb.ExecutePlanResponse.ResultComplete())
+
+    def ExecutePlan(self, request, context):
+        self.events.append(request)
+        if self.mode in ("resumed", "gone", "quiet"):
+            yield self.rows(request, "first", 0)
+        if self.mode == "quiet_end":
+            yield self.rows(request, "first", 0)
+            yield self.done(request)
+        if self.mode in ("quiet", "quiet_end", "dead"):
+            self.finished.wait(120)
+
+    def Config(self, request, context):
+        self.events.append(request)
+        if self.mode == "dead":
+            self.finished.wait(120)
+        return pb.ConfigResponse(session_id=request.session_id)
+
+    def ReattachExecute(self, request, context):
+        self.events.append(request)
+        if self.mode == "gone":
+            context.abort(grpc.StatusCode.NOT_FOUND, "INVALID_HANDLE.OPERATION_NOT_FOUND")
+        if self.mode in ("resumed", "quiet"):
+            assert request.last_response_id == "first"
+            yield self.rows(request, "second", 1)
+        elif self.mode == "quiet_end":
+            assert request.last_response_id == "done"
+            return
+        else:
+            assert not request.HasField("last_response_id")
+            if self.mode == "unstarted":
+                yield self.rows(request, "second", 0)
+        yield self.done(request)
+
+
+def check_resume(mode, sent, output=b"", error=None, seconds=(0, 20)):
+    peer = Resumable(mode)
+    with ThreadPoolExecutor(max_workers=4) as pool:
+        server = grpc.server(pool)
+        rpc.add_SparkConnectServiceServicer_to_server(peer, server)
+        port = server.add_insecure_port("127.0.0.1:0")
+        server.start()
+        start = time.monotonic()
+        try:
+            args = [sys.argv[2], "ignored", str(port)] if mode == "write" else [
+                sys.argv[1], "--port", str(port), "sql", "SELECT 0L"]
+            result = subprocess.run(args, capture_output=True, close_fds=False, timeout=110)
+        finally:
+            peer.finished.set()
+            server.stop(0).wait()
+    taken = time.monotonic() - start
+    assert seconds[0] <= taken <= seconds[1], (mode, taken)
+    if mode == "write":
+        # The example reads its output back only after the write succeeded.
+        plans = [e.plan for e in peer.events if isinstance(e, pb.ExecutePlanRequest)]
+        assert [p.WhichOneof("op_type") for p in plans] == ["command", "root"], plans
+        peer.events = peer.events[:len(sent)]
+    assert [type(e).__name__.removesuffix("Request") for e in peer.events] == sent, (mode, peer.events)
+    if mode == "write":
+        print("Spark resume check passed", mode)
+        return
+    if error:
+        assert result.returncode == 1 and not result.stdout and error in result.stderr, (mode, result)
+    else:
+        assert result.returncode == 0 and result.stdout == output, (mode, result)
+    plan = peer.events[0]
+    for event in peer.events:
+        assert event.session_id == plan.session_id and event.user_context == plan.user_context
+        if hasattr(event, "operation_id"):
+            assert event.operation_id == plan.operation_id
+    print("Spark resume check passed", mode)
 
 
 def check(mode, error=None):
@@ -176,6 +272,9 @@ def check(mode, error=None):
         project = peer.events[0].plan.root.limit.input.project
         assert [e.unresolved_attribute.unparsed_identifier for e in project.expressions] == ["`id`", "`cents`"]
         assert project.input.HasField("sort")
+    resumed = [e for e in peer.events if isinstance(e, pb.ReattachExecuteRequest)]
+    assert len(resumed) == (5 if mode == "prefix" else 0), mode
+    peer.events = [e for e in peer.events if e not in resumed]
     session = peer.events.pop()
     assert isinstance(session, pb.ReleaseSessionRequest)
     assert len(peer.events) == (4 if mode == "twice" else 2), mode
@@ -220,3 +319,18 @@ check("projected", b"missing column: cents")
 check("join_inner")
 check("join_left")
 check("join_no_schema", b"missing result schema")
+
+released = ["ReleaseExecute", "ReleaseSession"]
+check_resume("resumed", ["ExecutePlan", "ReattachExecute", *released], b"0\n0\n")
+check_resume("unstarted", ["ExecutePlan", "ReattachExecute", *released], b"0\n")
+check_resume("write", ["ExecutePlan", "ReattachExecute", "ReleaseExecute"])
+check_resume("gone", ["ExecutePlan", "ReattachExecute", *released], error=b"OPERATION_NOT_FOUND")
+# These wait for a real 30 second pause, so run them side by side.
+asked = ["ExecutePlan", "Config", "ReattachExecute", *released]
+with ThreadPoolExecutor() as waiting:
+    for outcome in [
+        waiting.submit(check_resume, "quiet", asked, b"0\n0\n", None, (29, 45)),
+        waiting.submit(check_resume, "quiet_end", asked, b"0\n", None, (29, 45)),
+        waiting.submit(check_resume, "dead", ["ExecutePlan", "Config"], b"", b"Spark stopped answering", (59, 75)),
+    ]:
+        outcome.result()

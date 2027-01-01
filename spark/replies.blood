@@ -1,0 +1,156 @@
+namespace spark
+
+// A quiet stream and a dead connection look the same, and this transport sends
+// no pings. So no single wait is longer than this, however long the job takes.
+priv const WAIT_NS: u64 = 30_000_000_000u64
+
+// Spark may end a stream at any time and expect to be asked again. Give up only
+// when it does so at once, this many times in a row, without sending anything new.
+priv const HASTY_NS: u64 = 1_000_000_000u64
+priv const HASTY_ENDS: u64 = 5u64
+
+/// The latest moment a block of work may wait for, and the limit it came from.
+@derive(Copy)
+priv struct TimeLimit { priv at: u64, priv ms: i64 }
+
+// The earlier of two limits wins, so an inner block can never extend an outer one.
+priv fn tighter(outer: Option<TimeLimit>, limit: std.time.Duration, now: u64) -> TimeLimit from {} {
+    let at = now.saturating_add(std.num.max<i64>(limit.ns, 0).to_u64())
+    if outer is .Some(known) && known.at <= at { return known }
+    TimeLimit { at, ms: limit.ns / 1_000_000 }
+}
+
+// Nanoseconds one request may wait.
+priv fn wait_ns(limit: Option<TimeLimit>, now: u64) -> u64 from {} {
+    let .Some(known) = limit else { return WAIT_NS }
+    std.num.min<u64>(WAIT_NS, known.at.saturating_sub(now))
+}
+
+priv fn check_limit(limit: Option<TimeLimit>, now: u64) from {} fails { Failure } {
+    if limit is .Some(known) && now >= known.at {
+        fail Failure.Limit("stopped waiting after ${known.ms} ms, Spark may still be working")
+    }
+}
+
+priv fn wait_options(c: Client) -> grpc.CallOptions needs { std.sys.Clock } {
+    grpc.CallOptions.default().with_timeout_ns(wait_ns(c.limit, std.sys.Clock.now()))
+}
+
+// #region within
+/// Stop waiting once `limit` has passed, counted from now and covering everything
+/// in the block. Nested limits keep the earliest. The client stays usable, and
+/// Spark is asked to stop the work, but it may already have finished a write.
+@inline
+pub fn Client.within<T>(mut c: Client, limit: std.time.Duration, body: (mut Client) -> T from { body } fails E) -> T
+    needs { std.sys.Clock } fails E {
+    let outer = c.limit
+    c.limit = .Some(tighter(outer, limit, std.sys.Clock.now()))
+    defer c.limit = outer
+    body(mut c)?
+}
+// #endregion within
+
+/// The replies to one submitted plan, in order, across as many streams as it takes.
+/// Callers never see where one stream ended and the next began.
+priv struct Replies {
+    priv id: str,
+    priv sensitive: bool,
+    priv stream: grpc.Receiver<spark.connect.ExecutePlanResponse, spark.connect.ExecutePlanResponseDecoder>,
+    /// When the current stream was opened.
+    priv opened: u64,
+    /// The last accepted reply. Spark continues after it.
+    priv last: Option<str> = .None,
+    priv hasty_ends: u64 = 0,
+    priv complete: bool = false,
+}
+
+// Submit once. Nothing after this sends the plan again.
+priv fn submit(mut c: Client, request: spark.connect.ExecutePlanRequest, move id: str, sensitive: bool) -> Replies
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { Failure } {
+    let opened = std.sys.Clock.now()
+    let stream = try {
+        spark.connect.SparkConnectServiceClient.execute_plan_with(mut c.client, request, wait_options(c))?
+    } catch { status => fail request_failure(mut c, status, sensitive) }
+    Replies { id, sensitive, opened, stream: stream.receiver() }
+}
+
+priv fn close_replies(mut r: Replies, mut c: Client) needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } {
+    grpc.Receiver.close(mut r.stream, mut c.client.channel)
+}
+
+/// The next reply, or none once Spark has both marked the result complete and
+/// ended the stream cleanly. Any other ending is resumed or fails.
+priv fn next_reply(mut r: Replies, mut c: Client) -> Option<spark.connect.ExecutePlanResponse>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { Failure } {
+    loop {
+        let step: Result<Option<spark.connect.ExecutePlanResponse>, grpc.Status> = try {
+            .Ok(grpc.Receiver.recv(mut r.stream, mut c.client.channel)?)
+        } catch { status => .Err(status) }
+        match step {
+            .Ok(.Some(reply)) => {
+                accept(mut r, mut c, reply)?
+                return .Some(reply)
+            },
+            // The final status can still fail after Spark marks the result complete,
+            // so a wait that ran out is resumed even then.
+            .Ok(.None) => if r.complete { return .None },
+            .Err(status) => if !(status.code is .DeadlineExceeded) {
+                fail request_failure(mut c, status, r.sensitive)
+            },
+        }
+        resume(mut r, mut c)?
+    }
+}
+
+// Check who sent a reply before it can move the position Spark resumes from.
+priv fn accept(mut r: Replies, mut c: Client, reply: spark.connect.ExecutePlanResponse) fails { Failure } {
+    observe(mut c, reply.session_id, reply.server_side_session_id)?
+    if reply.operation_id != r.id { fail Failure.Query("unexpected Spark operation") }
+    if r.complete { fail Failure.Query("unexpected response after ResultComplete") }
+    r.complete = reply.response_type is .Some(.ResultComplete(_))
+    r.last = .Some(reply.response_id.clone())
+    r.hasty_ends = 0
+}
+
+// Continue the same operation after the last accepted reply. This never submits
+// the plan again, so it is safe for a write.
+priv fn resume(mut r: Replies, mut c: Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { Failure } {
+    let now = std.sys.Clock.now()
+    check_limit(c.limit, now)?
+    let waited = now.saturating_sub(r.opened)
+    if waited >= WAIT_NS { check_answering(mut c)? }
+    if waited < HASTY_NS {
+        if r.hasty_ends == HASTY_ENDS { fail Failure.Query("missing ResultComplete") }
+        r.hasty_ends += 1
+    }
+    close_replies(mut r, mut c)
+    let request = spark.connect.ReattachExecuteRequest {
+        session_id: c.session_id.clone(),
+        client_observed_server_side_session_id: c.server_id.clone(),
+        user_context: .Some(spark.connect.UserContext { user_id: "blood-spark" }),
+        operation_id: r.id.clone(),
+        last_response_id: r.last.clone(),
+    }
+    r.opened = std.sys.Clock.now()
+    let stream = try {
+        spark.connect.SparkConnectServiceClient.reattach_execute_with(mut c.client, request, wait_options(c))?
+    } catch { status => fail request_failure(mut c, status, r.sensitive) }
+    r.stream = stream.receiver()
+}
+
+// A working server answers this at once, even while a job has nothing to report.
+// After silence here the connection is gone, so later calls fail without waiting.
+priv fn check_answering(mut c: Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock, tls.Tls } fails { Failure } {
+    let request = config_request(c, [])
+    let reply = try {
+        spark.connect.SparkConnectServiceClient.config_with(mut c.client, request, wait_options(c))?
+    } catch { status => {
+        check_limit(c.limit, std.sys.Clock.now())?
+        if status.code is .DeadlineExceeded { c.lost = .Some("Spark stopped answering") }
+        ensure_active(c)?
+        fail request_failure(mut c, status, false)
+    } }
+    observe(mut c, reply.session_id, reply.server_side_session_id)?
+}

@@ -50,7 +50,11 @@ priv fn write_plan(move writer: Writer, move path: str) -> spark.connect.Plan_Op
 pub fn Writer.save(move writer: Writer, mut client: Client, move path: str)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { WriteFailure } {
     let plan = write_plan(move writer, move path)?
-    if !client.active { fail WriteFailure.Invalid("Spark session changed") }
+    // Nothing has been sent yet, so neither case leaves the destination in doubt.
+    if client.lost is .Some(why) { fail WriteFailure.Invalid(why.clone()) }
+    try { check_limit(client.limit, std.sys.Clock.now())? } catch {
+        _ => fail WriteFailure.Invalid("the time limit passed before the write was sent"),
+    }
     try {
         let _ = execute(mut client, move plan, true)?
     } catch {
