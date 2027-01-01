@@ -15,6 +15,8 @@ covered and what's next.
   so `spark` supplies Blood's fail-closed `tls.Disabled` layer itself.
 - Reads and writes no longer fail after 30 seconds. They run until Spark finishes, and the
   client continues the same operation when a stream ends early.
+- `query`, `bound` and `bspark sql` accept queries that start with `WITH`, `VALUES`, `TABLE`,
+  a parenthesis or a comment. An `INSERT` after `WITH` is still refused.
 
 ### Added
 

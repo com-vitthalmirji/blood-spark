@@ -6,13 +6,10 @@ pub enum Param {
     Long(i64),
 }
 
-/// Build a trusted SELECT with positional literals. Spark parses the markers,
+/// Build a trusted SQL query with positional literals. Spark parses the markers,
 /// including any question marks inside quoted strings and comments.
 pub fn bound(move sql: str, move params: Vec<Param>) -> Query from {} fails { Failure } {
-    let words = sql.split_whitespace()
-    if words.is_empty() || !words[0].eq_ignore_ascii_case("select") {
-        fail Failure.Input("expected a trusted SELECT")
-    }
+    check_query(sql)?
     let sensitive = !params.is_empty()
     let args: Vec<spark.connect.Expression> = Vec.new()
     for arg in move params {

@@ -40,16 +40,16 @@ priv struct GlobalOpts {
 
 @derive(cli.Command)
 priv enum SubCmd {
-    @cli.Command(help: "Run one trusted SELECT expected to return exactly one row and one integer or null column")
+    @cli.Command(help: "Run one trusted query expected to return exactly one row and one integer or null column")
     Scalar {
-        @cli.Command(positional: true, value_name: "SQL", help: "The SELECT to run")
+        @cli.Command(positional: true, value_name: "SQL", help: "The query to run, starting with SELECT, WITH, VALUES or TABLE")
         sql: str,
     },
-    @cli.Command(help: "Run one trusted SELECT and print every row, column-ordered as selected")
+    @cli.Command(help: "Run one trusted query and print every row, column-ordered as selected")
     Sql {
         @cli.Command(long: "limit", last_wins: true, value_name: "N", help: "Cap the result at N rows with a typed Query.limit, on top of the 100-row bound collect always enforces")
         limit: Option<u32>,
-        @cli.Command(positional: true, value_name: "SQL", help: "The SELECT to run")
+        @cli.Command(positional: true, value_name: "SQL", help: "The query to run, starting with SELECT, WITH, VALUES or TABLE")
         sql: str,
     },
     @cli.Command(help: "Run a scalar read, then one that depends on its answer, in one session")

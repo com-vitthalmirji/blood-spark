@@ -1,0 +1,39 @@
+namespace spark
+
+priv fn refusal(sql: str) -> str {
+    try {
+        check_query(sql)?
+        "accepted"
+    } catch { e => e.message() }
+}
+
+test "every way to start a query is accepted" {
+    for sql in [
+        "select 1", "SELECT* FROM t", "values (1L)", "TABLE t", "(SELECT 1) UNION (SELECT 2)",
+        "-- daily check\n  /* by shop /* nested */ */ SELECT 1",
+        "WITH a AS (SELECT 1) SELECT * FROM a",
+        "with a(id) as (select 1), b as (select * from a) select * from b",
+        "WITH a (SELECT 1) SELECT * FROM a",
+        "WITH RECURSIVE r(n) AS (VALUES (1) UNION ALL SELECT n + 1 FROM r) (SELECT * FROM r)",
+        "WITH a AS (SELECT ') INSERT' AS x, \"(\" AS y, 'it\\'s (' AS z /* ( */) -- )\n SELECT * FROM a",
+        "WITH `a)` AS (SELECT 1 AS insert) SELECT insert FROM `a)`",
+    ] { assert refusal(sql) == "accepted" }
+}
+
+test "a command is refused even when WITH hides it" {
+    let wanted = "input: expected a query starting with SELECT, WITH, VALUES or TABLE, found "
+    assert refusal("drop table t") == "${wanted}DROP"
+    assert refusal("-- SELECT\nDELETE FROM t") == "${wanted}DELETE"
+    assert refusal("FROM a INSERT INTO t SELECT *") == "${wanted}FROM"
+    assert refusal("WITH a AS (SELECT 1) INSERT INTO t SELECT * FROM a") == "${wanted}INSERT after WITH"
+    assert refusal("WITH a(id) AS (SELECT 1), b AS (SELECT 2) /* x */ insert into t table b") == "${wanted}INSERT after WITH"
+    assert refusal("WITH a (SELECT 1) INSERT INTO t TABLE a") == "${wanted}INSERT after WITH"
+    assert refusal("WITH a AS (SELECT 1) FROM a INSERT INTO t SELECT *") == "${wanted}FROM after WITH"
+}
+
+test "text that stops early is refused without reading past its end" {
+    for sql in ["", "   ", "-", "--", "/*", "/* /* */", "'", "'\\", "`", ";", "WITH", "WITH a AS", "WITH a AS (", "WITH a AS (SELECT 1)",
+        "WITH a AS (SELECT 1),", "WITH a AS (SELECT '", "WITH )", "WITH a AS (SELECT 1) ;"] {
+        assert refusal(sql).starts_with("input: expected a query")
+    }
+}

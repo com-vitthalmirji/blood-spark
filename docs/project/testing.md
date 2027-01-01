@@ -33,7 +33,7 @@ or Spark.
 `spark/relation_tests.blood` and `spark/effects_tests.blood` run with
 `scripts/test.sh`. They cover:
 
-- `query` accepting a case-insensitive trusted `SELECT` and rejecting anything else;
+- `query` accepting every way to start a query and rejecting commands, also after `WITH`;
 - `decode_cell` over every supported Arrow type and its rejection of unsupported types;
 - the 100-row bound, the 1 MiB cumulative Arrow IPC bound, and exact-limit acceptance;
 - row decoding preserving order and treating empty results separately from null cells;

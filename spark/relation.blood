@@ -41,9 +41,9 @@ priv fn string_expr(move expr: str) -> spark.connect.Expression {
 }
 
 // #region plan
-/// Start a lazy query from one trusted SELECT. An action runs the plan. The
-/// SELECT-only check is a mistake check, not a security boundary; enforce permissions
-/// at the server.
+/// Start a lazy query from one trusted SQL query. An action runs the plan. The text
+/// may start with SELECT, WITH, VALUES, TABLE or a parenthesis, after any comments.
+/// This is a mistake check, not a security boundary; enforce permissions at the server.
 pub fn query(move sql: str) -> Query fails { Failure } {
     bound(move sql, [])?
 }
