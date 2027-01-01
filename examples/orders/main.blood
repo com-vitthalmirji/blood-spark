@@ -7,7 +7,7 @@ priv struct Order { id: i64, cents: i64 }
 priv fn large_orders(move orders: spark.Query, minimum: i64) -> spark.Query from {} {
     let order = Order.columns()
     orders.filter_expr(order.cents.gt_value(minimum))
-        .order_by([order.id.expression().asc()])
+        .order_by([order.id.asc()])
 }
 // #endregion order
 

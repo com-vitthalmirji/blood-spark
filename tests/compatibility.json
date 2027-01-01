@@ -52,9 +52,9 @@
     },
     {
       "test": "predicates.verify_comparisons",
-      "operations": ["TypedExpr.lt", "TypedExpr.le", "TypedExpr.ge", "TypedExpr.not_equal_to", "Expr.lt", "Expr.le", "Expr.ge", "Expr.not_equal_to"],
+      "operations": ["TypedExpr.lt", "TypedExpr.le", "TypedExpr.ge", "TypedExpr.not_equal_to", "TypedExpr.asc", "TypedExpr.desc", "Expr.lt", "Expr.le", "Expr.ge", "Expr.not_equal_to"],
       "result": "Matches",
-      "scope": "BIGINT and STRING pairs below, equal, above and with a null on either or both sides. Negation keeps unknown out of a filter."
+      "scope": "BIGINT and STRING pairs below, equal, above and with a null on either or both sides. Negation keeps unknown out of a filter. Sorting covers both directions, nulls and ties."
     },
     {
       "test": "batch.verify_words",
