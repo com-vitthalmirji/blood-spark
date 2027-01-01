@@ -10,7 +10,7 @@ priv struct Total { country: Option<str>, total: Option<i64> }
 priv fn totals(root: str) -> spark.Query from {} {
     let order = Order.columns()
     spark.read_parquet(["$root/orders"])
-        .union(spark.read_parquet(["$root/late"]))
+        .union_by_name(spark.read_parquet(["$root/late"]))
         .distinct()
         .filter_expr(order.qty.clone().gt_value(0i64).and(order.price.clone().is_not_null()))
         .join(spark.table("default.customers"), "customer_id", .Inner)

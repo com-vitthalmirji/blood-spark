@@ -11,7 +11,7 @@ A query starts with `spark.query(sql)?`, which wraps one trusted `SELECT` and bu
 | Step | Calls |
 | --- | --- |
 | Start | `table`, `bound`, `query`, `values`, `values_str`, `values_csv`, `read`, `read_csv`, `read_csv_checked`, `read_parquet`, `read_text` |
-| Shape | `join`, `union`, `distinct`, `with_column`, `select`, `filter`, `filter_expr`, `limit`, `group_by`, `agg_expr`, `agg`, `order_by` |
+| Shape | `join`, `union`, `union_by_name`, `distinct`, `with_column`, `select`, `filter`, `filter_expr`, `limit`, `group_by`, `agg_expr`, `agg`, `order_by` |
 | Expressions | `column`, `literal_column`, `col`, `explode`, `split`, `.alias`, `.desc`, `.asc`, `lit`, `lit_i64`, `lit_str` |
 | Run | `schema`, `write(...).save`, `collect_projected`, `collect_into`, `collect_checked`, `collect`, `collect_batches`, `collect_as`, `scalar` |
 
@@ -255,7 +255,19 @@ ones, use `orders.group_by(["shop"]).count()`. Empty input produces no
 groups in either query.
 
 `orders.union(late)` pairs columns by position and keeps duplicate rows.
-Use `.distinct()` only when identical rows represent the same order. Two
+
+When two files contain the same columns in different orders, use
+`orders.union_by_name(late)`. Swapping two BIGINT columns such as
+`order_id` and `customer_id` can otherwise change the meaning of a row
+without a type error. Spark resolves names using the session settings
+and rejects missing columns during analysis.
+
+If a missing column really means an unknown value, use
+`orders.union_by_name(late, .FillNull)`. Spark keeps the left column order,
+appends names found only on the right and fills missing values on either
+side with null. Use optional fields for those values in a typed result.
+
+Both forms keep duplicates. Use `.distinct()` only when identical rows represent the same order. Two
 separate orders can have the same shop, quantity, returns and price.
 
 ### Replacing a column and handling overflow
@@ -379,8 +391,8 @@ need an explicit business rule before you can use this example.
 
 <<< @/../examples/batch/main.blood#totals{blood}
 
-`union` appends by position and keeps duplicates. Keep both schemas in the same
-order. `distinct` compares the whole row. The [inner join](#join-on-one-shared-key)
+`union_by_name` matches the late file by name even if its ID columns switch
+positions. `distinct` compares the whole row. The [inner join](#join-on-one-shared-key)
 keeps only orders with matching customers. `with_column` replaces an existing
 column of the same name.
 
