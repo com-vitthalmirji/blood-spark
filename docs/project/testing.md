@@ -41,6 +41,7 @@ or Spark.
 - typed column comparisons preserving unresolved names and literal kinds;
 - local CSV row-width and quoting errors, including the filename and record line;
 - transient dial error classification and the close helper;
+- time limits, including nested, zero and very large ones;
 - with host services replaced in memory, a refused dial advancing virtual time and leaving
   no open socket.
 

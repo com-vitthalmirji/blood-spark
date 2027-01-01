@@ -43,8 +43,8 @@ the same session as your query. The standalone
 
 Each read asks Spark for a reattachable operation. Blood waits for both
 `ResultComplete` and a successful end to the gRPC stream before returning rows.
-An early end, a missing marker or a late error fails the whole read. The client
-does not resume interrupted streams. Servers must support reattachable execution.
+A missing marker or a late error fails the whole read. Servers must support
+reattachable execution.
 
 Blood closes the stream and asks Spark to release the operation on success or
 failure. This costs one extra request per read. A lost connection can prevent
@@ -57,6 +57,38 @@ changes or a known server ID disappears, the client closes the channel and skips
 remote cleanup to avoid touching a different session. Open a fresh client and
 restore any session settings before continuing.
 
+## Long jobs and time limits
+
+A read or a write has no time limit of its own. How long it takes depends on your
+data, so you decide when to stop waiting:
+
+```blood
+let totals = client.within(std.time.seconds(300)) { c =>
+    orders.collect(mut c)?
+}
+```
+
+The limit counts from that point and covers everything in the block. If you nest
+blocks, the earliest limit wins. When it passes, a read fails with `Failure.Limit`,
+which names the limit. The client asks Spark to stop, and you can keep using the
+session. A write reports an unknown outcome, because Spark may already have finished it.
+If the limit passed before the write was sent, the write is reported as invalid instead.
+
+Behind this, no single wait lasts longer than 30 seconds:
+
+| What happens | What the client does |
+| --- | --- |
+| Spark ends a stream before the result is complete. | Continues the same operation after the last reply it accepted. |
+| Nothing completes for 30 seconds. | Sends a small settings request. If Spark answers, it continues the same operation. |
+| Spark does not answer that request within 30 seconds. | Fails with `Spark stopped answering` and skips cleanup on that connection. |
+| Spark ends six streams in a row at once with nothing new. | Fails with `missing ResultComplete`. |
+
+Continuing never submits the plan again, so it is safe for writes. A lost connection is
+not reopened. The read then fails, and a write reports an unknown outcome.
+
+Settings and schema requests still have 30 seconds to answer. `within` can shorten that
+but not extend it. Cleanup has its own 30 seconds after a limit passes.
+
 ## Handling failures
 
 Each `spark.Failure` variant carries a message. Use `e.message()` for a readable stage and
@@ -68,7 +100,7 @@ description, or match the variant to decide what to do.
 | `Connect` | Session setup or opening the channel failed. |
 | `Query` | A Spark request or response stream failed, including a rejected plan or a lost connection. |
 | `Decode` | Arrow decoding failed or the result had the wrong shape or type. |
-| `Limit` | The result exceeded 100 rows or 1 MiB of cumulative Arrow IPC data. |
+| `Limit` | The result exceeded 100 rows or 1 MiB of cumulative Arrow IPC data, or the time given to `within` passed. |
 | `Release` | Spark did not confirm operation or session release after success. |
 
 `with_client` attempts release once and closes the channel even if release fails. If both
