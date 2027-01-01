@@ -3,6 +3,12 @@
   "spark": "4.1.3",
   "cases": [
     {
+      "test": "checked_csv.verify_csv",
+      "operations": ["read_csv_checked"],
+      "result": "Matches",
+      "scope": "Ordered nullable BIGINT and STRING fields, quoted comma, leading zeros, session case rules and multiple files. Rejects reversed or short headers even under projection. A directory cannot supply a missing field. Unused values and skipped files can escape validation."
+    },
+    {
       "test": "ingestion.verify_ingestion",
       "operations": ["literal_column", "column", "TypedExpr.alias", "values", "values_str"],
       "result": "Matches",

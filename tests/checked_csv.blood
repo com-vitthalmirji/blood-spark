@@ -1,0 +1,90 @@
+namespace bspark
+
+// #region checked-csv
+@derive(Eq, spark.Row)
+priv struct Payment {
+    customer: Option<i64>,
+    amount: Option<i64>,
+    @spark.Row(column: "bank,code")
+    code: Option<str>,
+}
+
+priv fn payments(move paths: Vec<str>) -> spark.Query from {} fails { spark.Failure } {
+    spark.read_csv_checked<Payment>(move paths)?
+}
+// #endregion checked-csv
+
+test "build the CSV plan without filesystem or network access" {
+    let _ = payments(["payments.csv"])?
+}
+
+@derive(spark.Row)
+priv struct RequiredId { id: i64 }
+
+@derive(spark.Row)
+priv struct Ratio { fraction: Option<f64> }
+
+test "reject invalid paths and incompatible declarations before execution" {
+    let empty = try { let _ = payments([])?; false } catch { spark.Failure.Input(_) => true, _ => ? }
+    assert empty
+    let blank = try { let _ = payments(["ok.csv", " "])?; false } catch { spark.Failure.Input(_) => true, _ => ? }
+    assert blank
+    let required = try {
+        let _ = spark.read_csv_checked<RequiredId>(["orders.csv"])?
+        false
+    } catch { spark.Failure.Input(message) => message.contains("Option"), _ => ? }
+    assert required
+    let unsupported = try {
+        let _ = spark.read_csv_checked<Ratio>(["orders.csv"])?
+        false
+    } catch { spark.Failure.Input(message) => message.contains("BIGINT or STRING"), _ => ? }
+    assert unsupported
+}
+
+priv fn expect_csv_error(mut c: spark.Client, move plan: spark.Query, label: str)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let rejected = try {
+        let _ = plan.collect(mut c)?
+        false
+    } catch { spark.Failure.Query(message) => {
+        if message != "Spark request failed" { fail spark.Failure.Decode("unexpected CSV error for $label") }
+        true
+    }, _ => ? }
+    if !rejected { fail spark.Failure.Decode("accepted $label") }
+}
+
+pub fn verify_csv(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let expected: Vec<Payment> = [Payment { customer: .Some(99), amount: .Some(7), code: .Some("007") }]
+    for path in ["ordered.csv", "complete", "complete/customer=81/rows.csv"] {
+        let rows = payments([path.clone()])?.collect_into<Payment>(mut c)?
+        if rows != expected { fail spark.Failure.Decode("CSV field order or code in $path") }
+    }
+    let code = Payment.columns().code
+    let projected = payments(["ordered.csv"])?.select_expr([code.clone().expression()]).collect(mut c)?
+    if projected.len() != 1 || projected[0].len() != 1 || !(projected[0][0] is .Str("007")) {
+        fail spark.Failure.Decode("CSV code projection")
+    }
+    for path in ["swapped.csv", "short.csv", "incomplete"] {
+        expect_csv_error(mut c, payments([path.clone()])?, path)?
+        expect_csv_error(mut c, payments([path.clone()])?.select_expr([code.clone().expression()]), path)?
+    }
+    expect_csv_error(mut c, payments(["ordered.csv", "swapped.csv"])?, "mixed headers")?
+    expect_csv_error(mut c, payments(["malformed.csv"])?, "malformed amount")?
+    // Spark converts only requested values. A preview cannot validate a whole file.
+    let skipped = payments(["malformed.csv"])?.select_expr([code.expression()]).collect(mut c)?
+    if skipped.len() != 1 || skipped[0].len() != 1 || !(skipped[0][0] is .Str("007")) {
+        fail spark.Failure.Decode("unrequested CSV value")
+    }
+    let empty = payments(["swapped.csv"])?.limit(0).collect(mut c)?
+    if !empty.is_empty() { fail spark.Failure.Decode("zero limit read CSV rows") }
+    spark.set_flag(mut c, "spark.sql.caseSensitive", true)?
+    expect_csv_error(mut c, payments(["case.csv"])?, "case mismatch")?
+    spark.set_flag(mut c, "spark.sql.caseSensitive", false)?
+    let both = payments(["ordered.csv", "case.csv"])?.order_by([spark.col("customer")]).collect_into<Payment>(mut c)?
+    let wanted: Vec<Payment> = [
+        Payment { customer: .Some(42), amount: .None, code: .Some("003") },
+        Payment { customer: .Some(99), amount: .Some(7), code: .Some("007") },
+    ]
+    if both != wanted { fail spark.Failure.Decode("case insensitive CSV files") }
+}

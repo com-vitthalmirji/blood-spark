@@ -26,10 +26,9 @@ pub fn check_semantics(mut c: Client, left: Query, right: Query, expected: bool,
 }
 
 // Only change the integration caller's own session, never server defaults.
-pub fn set_ansi(mut c: Client, enabled: bool)
+pub fn set_flag(mut c: Client, key: str, enabled: bool)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
     ensure_active(c)?
-    let key = "spark.sql.ansi.enabled"
     let request = spark.connect.ConfigRequest {
         user_context: .Some(spark.connect.UserContext { user_id: "blood-spark" }),
         session_id: c.session_id.clone(),
@@ -48,6 +47,6 @@ pub fn set_ansi(mut c: Client, enabled: bool)
     }
     let result = c.config_get(key)?
     if result.pairs.len() != 1 || !(result.pairs[0].value is .Some(value) && value == "$enabled") {
-        fail Failure.Decode("unexpected ANSI setting")
+        fail Failure.Decode("unexpected setting for $key")
     }
 }

@@ -74,7 +74,7 @@ pub fn verify_overflow(mut c: spark.Client)
     let low = "SELECT -9223372036854775808L AS n"
     let n = spark.column<i64>("n")
     for ansi in [true, false] {
-        spark.set_ansi(mut c, ansi)?
+        spark.set_flag(mut c, "spark.sql.ansi.enabled", ansi)?
         overflow(mut c, ansi, spark.query(high.clone())?.with_column("n", n.clone().plus(spark.lit(1i64)).expression()),
             "SELECT n + 1L AS n FROM ($high)", -9223372036854775808i64)?
         overflow(mut c, ansi, spark.query(low.clone())?.with_column("n", n.clone().minus(spark.lit(1i64)).expression()),
