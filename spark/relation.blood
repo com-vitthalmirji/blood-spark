@@ -285,6 +285,10 @@ pub fn Query.limit(move q: Query, n: RowLimit) -> Query {
 /// "json", "orc", "avro", "text"). `read_csv` and `read_parquet` below are named wrappers
 /// over this, the same shape `explode`/`split` are named wrappers over `call`.
 pub fn read(move format: str, move paths: Vec<str>, move options: Vec<(str, str)>) -> Query {
+    file_source(move format, move paths, move options, .None)
+}
+
+priv fn file_source(move format: str, move paths: Vec<str>, move options: Vec<(str, str)>, move schema: Option<str>) -> Query from {} {
     let entries: Vec<spark.connect.Read_DataSource_OptionsEntry> = Vec.new()
     for (key, value) in move options {
         entries.push(spark.connect.Read_DataSource_OptionsEntry { key: move key, value: move value, unknown: proto.UnknownFields.empty() })
@@ -294,7 +298,7 @@ pub fn read(move format: str, move paths: Vec<str>, move options: Vec<(str, str)
         rel_type: .Some(.Read(spark.connect.Read {
             read_type: .Some(.DataSource(spark.connect.Read_DataSource {
                 format: .Some(format),
-                schema: .None,
+                schema: schema,
                 options: entries,
                 paths: paths,
                 predicates: Vec.new(),
@@ -313,6 +317,43 @@ pub fn read(move format: str, move paths: Vec<str>, move options: Vec<(str, str)
 /// `("header", "true")`, `("inferSchema", "true")`).
 pub fn read_csv(move paths: Vec<str>, move options: Vec<(str, str)>) -> Query {
     read("csv", paths, options)
+}
+
+/// Read server CSV files with a header in the exact field order of T.
+/// Directories include nested files. Partition folders never supply fields.
+/// Pass individual files to restrict the scan. Use read_csv for partition discovery.
+/// Declare Option<i64> or Option<str> for every column. Spark checks scanned
+/// headers using session case rules. Only requested values may be converted.
+/// Invalid declarations fail locally. A scan error fails the action. A limit
+/// may skip files entirely, so a successful preview cannot validate a dataset.
+pub fn read_csv_checked<T: Row>(move paths: Vec<str>) -> Query from {} fails { Failure } {
+    if paths.is_empty() { fail Failure.Input("expected at least one CSV path") }
+    for path in paths {
+        if std.text.trim(path) == "" { fail Failure.Input("blank CSV path") }
+    }
+    let fields = T.fields()
+    if fields.is_empty() { fail Failure.Input("expected at least one CSV column") }
+    check_names(fields)?
+    let columns: Vec<str> = Vec.new()
+    for field in fields {
+        if !field.nullable { fail Failure.Input("CSV column must use Option: ${field.name}") }
+        let kind = match field.kind {
+            .BigInt => "BIGINT",
+            .Text => "STRING",
+            _ => fail Failure.Input("expected BIGINT or STRING for CSV column: ${field.name}"),
+        }
+        columns.push(literal_identifier(field.name).concat(" $kind"))
+    }
+    // A projection can otherwise hide a mismatched header outside its columns.
+    let plan = file_source("csv", move paths, [
+        ("header", "true"), ("enforceSchema", "false"), ("columnPruning", "false"),
+        // Disable partition discovery so folder names cannot supply missing fields.
+        ("recursiveFileLookup", "true"),
+        ("mode", "FAILFAST"), ("ignoreCorruptFiles", "false"), ("ignoreMissingFiles", "false"),
+    ], .Some(std.text.join(columns, ", ")))
+    // FAILFAST messages can include the entire offending record.
+    plan.sensitive = true
+    plan
 }
 
 /// Start a query over one or more Parquet files/directories. Parquet carries its own

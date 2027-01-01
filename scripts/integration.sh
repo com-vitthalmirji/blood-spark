@@ -38,7 +38,7 @@ cp -R workspace.blood package.lock apps examples spark "$work/probe/"
   # Keep the analysis helper out of the shipped library and other callers.
   cp "$ROOT/tests/semantics.blood" spark/
   cp "$ROOT/tests/predicates.blood" "$ROOT/tests/aggregates.blood" "$ROOT/tests/edges.blood" apps/bspark/
-  cp "$ROOT/tests/ingestion.blood" apps/bspark/
+  cp "$ROOT/tests/ingestion.blood" "$ROOT/tests/checked_csv.blood" apps/bspark/
   cp "$ROOT/tests/batch.blood" apps/bspark/main.blood
   blood build bspark.main -o "$work/verify-batch"
 )
@@ -318,6 +318,14 @@ echo 'Customer totals match Spark SQL and Scala with overlapping IDs, nulls and 
 ./orders "$port" >actual
 printf 'Order 2: 200 cents\nOrder 3: 300 cents\n' >expected
 cmp expected actual
+printf 'customer,amount,"bank,code"\n99,7,007\n' >ordered.csv
+printf 'amount,customer,"bank,code"\n7,99,007\n' >swapped.csv
+printf 'customer,amount\n99,7\n' >short.csv
+printf 'CUSTOMER,amount,"bank,code"\n42,,003\n' >case.csv
+printf 'customer,amount,"bank,code"\n99,bad,007\n' >malformed.csv
+mkdir -p incomplete/customer=81 complete/customer=81
+cp ordered.csv complete/customer=81/rows.csv
+printf 'amount,"bank,code"\n7,007\n' >incomplete/customer=81/rows.csv
 ./verify-batch "$port"
 "$work/venv/bin/python" "$ROOT/tests/batch.py" "$port" "$work/batch" "$work/joins"
 echo 'Verified typed queries and all 150 saved totals'

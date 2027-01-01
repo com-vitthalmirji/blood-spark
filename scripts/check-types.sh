@@ -179,7 +179,7 @@ refuse_plan() {
     echo "Unexpectedly accepted $1 on $engine" >&2
     exit 1
   fi
-  grep -Fq "type_mismatch: expected $2" log || { cat log; exit 1; }
+  grep -Fq "${3:-type_mismatch: expected} $2" log || { cat log; exit 1; }
 }
 for engine in native vm; do
   check_plan aggregates
@@ -188,6 +188,8 @@ for engine in native vm; do
       '`spark.TypedExpr<i64>`, found `spark.TypedExpr<str>` (bspark.net_sales)'
   done
   refuse_plan 's/spark.lit(1i64)/spark.lit("1")/' '`i64`, found `str` (bspark.net_sales)'
+  check_plan checked_csv
+  refuse_plan 's/read_csv_checked<Payment>/read_csv_checked<str>/' 'no impl of `spark.Row` for `str` (bspark.payments)' 'trait_impl:'
   check_plan ingestion
   refuse_plan 's/gt_value(5i64)/gt_value("5")/' '`i64`, found `str` (bspark.both_paths)'
   check_plan edges

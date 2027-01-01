@@ -10,7 +10,7 @@ A query starts with `spark.query(sql)?`, which wraps one trusted `SELECT` and bu
 
 | Step | Calls |
 | --- | --- |
-| Start | `table`, `bound`, `query`, `values`, `values_str`, `values_csv`, `read`, `read_csv`, `read_parquet`, `read_text` |
+| Start | `table`, `bound`, `query`, `values`, `values_str`, `values_csv`, `read`, `read_csv`, `read_csv_checked`, `read_parquet`, `read_text` |
 | Shape | `join`, `union`, `distinct`, `with_column`, `select`, `filter`, `filter_expr`, `limit`, `group_by`, `agg_expr`, `agg`, `order_by` |
 | Expressions | `column`, `literal_column`, `col`, `explode`, `split`, `.alias`, `.desc`, `.asc`, `lit`, `lit_i64`, `lit_str` |
 | Run | `schema`, `write(...).save`, `collect_projected`, `collect_into`, `collect_checked`, `collect`, `collect_batches`, `collect_as`, `scalar` |
@@ -90,6 +90,49 @@ name, including any backticks. Spark still controls case sensitivity.
 to use the first row as names. Keep codes like `007` as text by leaving type
 inference off. The type on a column checks your Blood comparisons and does
 not convert the input.
+
+## Check CSV headers before using the rows
+
+If `customer` and `amount` trade places, both can still look like valid integers.
+Use `read_csv_checked` when the file has a header and you know its order.
+For example, save this as `payments.csv` where Spark can read it.
+
+```csv
+customer,amount,"bank,code"
+99,7,007
+```
+
+Declare every column in file order. The same row supplies the input schema,
+typed column handles and result decoder.
+
+<<< @/../tests/checked_csv.blood#checked-csv{blood}
+
+With an open client `c`, collect the rows in a function that can fail with
+`spark.Failure`.
+
+```blood
+let rows = payments(["payments.csv"])?.collect_into<Payment>(mut c)?
+```
+
+The row contains customer `99`, amount `7` and text `"007"`. An empty amount
+decodes as `.None`. Use `Option<i64>` and `Option<str>`. Other declarations
+and empty or blank paths fail locally with `Failure.Input`.
+
+**Choose paths carefully.** Pass individual files to restrict the read.
+Directories include nested files. A folder like `customer=81` cannot supply
+a missing CSV column. Use `read_csv` for Spark partition discovery, other
+formats of CSV or custom options.
+
+Spark checks each scanned header by position using the session's case rules.
+It rejects reversed or missing fields even if you select only the bank code.
+Checking the whole header can cost extra parsing on wide files. If a scan
+fails, collection returns a failure without partial rows. The client hides
+remote error text because it can contain the offending record.
+
+A preview cannot certify the dataset. A zero limit can skip a bad file.
+Spark rejects a malformed integer when it converts the value, but selecting
+just the code can skip that conversion. A correct header cannot reveal values
+swapped within a row.
 
 ## Build a filter in Blood
 
