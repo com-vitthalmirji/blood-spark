@@ -35,6 +35,23 @@ test "union appends by position and distinct uses all output columns" {
     assert op.view().set_op_type is .Union
     assert op.view().is_all is .Some(true)
     assert op.view().by_name is .None
+    assert op.view().allow_missing_columns is .None
+}
+
+test "union by name keeps duplicates and requires explicit null padding" {
+    let secret = bound("SELECT ? AS id", [.Long(1)])?
+    let strict = table("west").union_by_name(secret.clone())
+    let padded = secret.union_by_name(table("west"), .FillNull)
+    assert strict.sensitive && padded.sensitive
+    for (q, fill) in [(strict, false), (padded, true)] {
+        let bytes = q.relation.encode()
+        let plan = spark.connect.Relation.decode(bytes.view_of(), proto.Options {})?
+        let .Some(.SetOp(op)) = plan.rel_type else { assert false; return }
+        assert op.view().set_op_type is .Union
+        assert op.view().is_all is .Some(true)
+        assert op.view().by_name is .Some(true)
+        assert op.view().allow_missing_columns == .Some(fill)
+    }
 }
 
 test "with_column keeps integer arithmetic in the expression tree" {

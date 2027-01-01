@@ -32,11 +32,30 @@ pub fn Query.join(move left: Query, move right: Query, move key: str, kind: Join
 
 /// Append rows by column position, preserving duplicates. Spark checks type compatibility.
 pub fn Query.union(move left: Query, move right: Query) -> Query from {} {
+    union_plan(move left, move right, .None)
+}
+
+/// Decide how Spark handles a name present on only one side of a union.
+pub enum MissingColumns { Reject, FillNull }
+
+/// Append by name, keeping duplicates. Spark resolves names and checks types.
+/// FillNull appends right-only columns and pads absent values on either side.
+pub fn Query.union_by_name(move left: Query, move right: Query, move missing: MissingColumns = .Reject) -> Query from {} {
+    union_plan(move left, move right, .Some(missing))
+}
+
+priv fn union_plan(move left: Query, move right: Query, missing: Option<MissingColumns>) -> Query from {} {
     let op = spark.connect.SetOperation {
         left_input: .Some(std.Box.new(left.relation)),
         right_input: .Some(std.Box.new(right.relation)),
         set_op_type: .Union,
         is_all: .Some(true),
+        by_name: match missing { .None => .None, .Some(_) => .Some(true) },
+        allow_missing_columns: match missing {
+            .None => .None,
+            .Some(.Reject) => .Some(false),
+            .Some(.FillNull) => .Some(true),
+        },
     }
     Query {
         sensitive: left.sensitive || right.sensitive,

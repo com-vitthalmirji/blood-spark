@@ -25,7 +25,7 @@ priv struct ShopCount { shop: Option<str>, count: i64 }
 
 // collect_into verifies names and types. Here even a nullable declaration
 // must match Spark exactly, including when there are no output rows.
-priv fn check_groups<T: spark.Row + Eq>(mut c: spark.Client, move queries: Vec<spark.Query>, expected: Vec<T>, label: str)
+priv fn check_rows<T: spark.Row + Eq>(mut c: spark.Client, move queries: Vec<spark.Query>, expected: Vec<T>, label: str)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
     let contract = spark.Row.fields<T>()
     for query in move queries {
@@ -37,9 +37,9 @@ priv fn check_groups<T: spark.Row + Eq>(mut c: spark.Client, move queries: Vec<s
             }
         }
         let rows = query.collect_into<T>(mut c)?
-        if rows.len() != expected.len() { fail spark.Failure.Decode("$label unexpected number of groups") }
+        if rows.len() != expected.len() { fail spark.Failure.Decode("$label unexpected row count") }
         for i in 0u64..rows.len() {
-            if rows[i] != expected[i] { fail spark.Failure.Decode("$label unexpected group at $i") }
+            if rows[i] != expected[i] { fail spark.Failure.Decode("$label unexpected row at $i") }
         }
     }
 }
@@ -52,7 +52,7 @@ priv fn check_counts(mut c: spark.Client, move orders: spark.Query, source: str,
     // The builder counts a BIGINT literal. Spark distinguishes that plan from count(*).
     spark.check_semantics(mut c, plan, sql, same, "count(1L)")?
     spark.check_semantics(mut c, plan, star, false, "count(*)")?
-    check_groups(mut c, [plan, sql, star], expected, "shop counts")?
+    check_rows(mut c, [plan, sql, star], expected, "shop counts")?
 }
 
 priv fn check_totals(mut c: spark.Client, move plan: spark.Query, move source: str, move expected: Vec<ShopTotal>, same: bool, label: str)
@@ -63,11 +63,40 @@ FROM (SELECT *, (qty - returned) * price + 1L AS amount FROM ($source))
 GROUP BY shop ORDER BY total DESC, shop ASC
 """)?
     spark.check_semantics(mut c, plan, sql, same, label)?
-    check_groups(mut c, [plan, sql], expected, label)?
+    check_rows(mut c, [plan, sql], expected, label)?
+}
+
+@derive(Eq, spark.Row)
+priv struct Sale { id: i64, qty: Option<i64>, price: Option<i64> }
+
+priv fn check_named_union(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let orders = spark.query("SELECT 1L AS id, 7L AS qty")?
+    let late = spark.query("SELECT 12L AS price, 2L AS id")?
+    let rejected = try {
+        let _ = orders.clone().union_by_name(late.clone()).schema(mut c)?
+        false
+    } catch { spark.Failure.Query(_) => true, _ => ? }
+    if !rejected { fail spark.Failure.Decode("expected missing column rejection") }
+
+    let repeat = spark.query("SELECT 7L AS qty, 1L AS id")?
+    let plan = orders.union_by_name(move repeat).union_by_name(move late, .FillNull)
+        .order_by([spark.col("id")])
+    let sql = spark.query("""
+SELECT 1L AS id, 7L AS qty, CAST(NULL AS BIGINT) AS price
+UNION ALL SELECT 1L, 7L, NULL
+UNION ALL SELECT 2L, NULL, 12L
+ORDER BY id
+""")?
+    let first = Sale { id: 1, qty: .Some(7), price: .None }
+    check_rows<Sale>(mut c, [plan, sql], [
+        first.clone(), first, Sale { id: 2, qty: .None, price: .Some(12) },
+    ], "union by name")?
 }
 
 pub fn verify_aggregates(mut c: spark.Client)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    check_named_union(mut c)?
     let orders = """
 SELECT * FROM VALUES ('A',3L,1L,4L),('A',1L,0L,NULL),('A',2L,0L,3L),('B',3L,0L,5L),
                      ('C',1L,0L,NULL),(NULL,1L,2L,3L) AS t(shop,qty,returned,price)
