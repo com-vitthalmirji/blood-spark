@@ -13,9 +13,12 @@ covered and what's next.
 
 - Blood 0.0.30 is required. Client signatures are unchanged: connections are cleartext,
   so `spark` supplies Blood's fail-closed `tls.Disabled` layer itself.
+- Reads and writes no longer fail after 30 seconds. They run until Spark finishes, and the
+  client continues the same operation when a stream ends early.
 
 ### Added
 
+- `Client.within`, a time limit for everything in a block. The session stays usable after it.
 - `spark/`: a pure-Blood Spark Connect client over gRPC - `connect`, `query` / `select` /
   `filter` / `limit` / `group_by` / `agg` / `order_by` building a real
   `spark.connect.Relation` tree, `collect` over `ExecutePlan` with Arrow decoding, and

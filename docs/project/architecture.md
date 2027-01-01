@@ -92,7 +92,8 @@ Keep them out of new application-facing signatures.
 | `spark/analysis.blood` | Positional SQL values and schema inspection |
 | `spark/rows.blood` | Derived columns and checked result contracts |
 | `spark/session.blood` | Channel setup, session identity, configuration and cleanup |
-| `spark/execution.blood` | `ExecutePlan`, stream completion, batch limits, offsets and operation release |
+| `spark/execution.blood` | `ExecutePlan`, batch limits, offsets and operation release |
+| `spark/replies.blood` | Waiting for replies, continuing an operation, stream completion and time limits |
 | `spark/results.blood` | Cell decoding, bounded collection and scalar checks |
 | `spark/write.blood` | Write plans, save modes and outcome reporting |
 | `spark/effects_tests.blood` | Host-layer tests for local CSV errors and virtual-time dial failure |
@@ -142,7 +143,8 @@ protocol framing, Arrow payloads, session release and failure after a partial ex
    and attempts to release the session when the closure succeeds or fails.
 4. Collection sends one reattachable `ExecutePlanRequest` with a fresh operation ID.
    The client rejects results above 100 rows or 1 MiB of cumulative Arrow IPC data.
-   Success requires both `ResultComplete` and a successful final gRPC status.
+   Success requires both `ResultComplete` and a successful final gRPC status. If a stream
+   ends sooner, `ReattachExecute` continues the same operation after the last accepted reply.
 5. The client closes the stream and attempts `ReleaseExecute` while the session identity remains valid.
    A failed read returns no rows. See [session failures](/guide/sessions#handling-failures).
 6. `collect_batches` returns the Arrow batches with their schemas. `collect` converts

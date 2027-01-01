@@ -11,9 +11,10 @@ configuration, and `scripts/integration.sh` exercises it against a real server.
 | Setting | Current behavior |
 | --- | --- |
 | Endpoint | Plaintext connection to a local or cluster-internal Spark Connect server. |
-| Deadline | 30 seconds on calls that do not set their own. |
+| Job time | No limit unless you set one with [`within`](./sessions#long-jobs-and-time-limits). |
+| Settings, schema and cleanup requests | 30 seconds each. |
 | TLS | Not exposed through `connect` yet. |
-| Timeout and message size | Not configurable through `connect` yet. |
+| Message size | Not configurable through `connect` yet. |
 
 ::: warning Keep Spark Connect private
 Do not point `connect` at a public endpoint without a protected transport in front of it.

@@ -77,9 +77,11 @@ the schema and raw Arrow columns when you need more.
 
 ## Transport and security
 
-- **Plaintext connection.** `connect` uses a plaintext connection with a 30-second
-  deadline. TLS-terminated endpoints, custom timeouts and message-size configuration are
-  not exposed through `connect` today.
+- **Plaintext connection.** `connect` uses a plaintext connection. TLS-terminated
+  endpoints and message-size configuration are not exposed through `connect` today.
+- **No job time limit.** Reads and writes run until Spark finishes unless you
+  [set a limit](/guide/sessions#long-jobs-and-time-limits). A server that stops answering
+  is noticed after about a minute.
 - **Local or cluster-internal only.** Do not point `connect` at a public endpoint without
   a protected transport in front of it.
 - **SQL is not sanitized.** The trusted `SELECT` check is input validation for the CLI and
@@ -87,7 +89,8 @@ the schema and raw Arrow columns when you need more.
   permissions on the server. Do not interpolate untrusted values into SQL; use the typed
   expression API where the shape is known.
 - **No request replay.** Only transient dial failures are retried with backoff and jitter.
-  A request is never replayed after it was sent, and a failed release is not retried.
+  A plan is never submitted twice, and a failed release is not retried. A long job
+  continues its original operation instead.
 - **Local versus server reads.** `values_csv` reads a local file through Blood's `pkg/csv`;
   `read`, `read_csv`, `read_parquet` and `read_text` make Spark open the path instead.
 
