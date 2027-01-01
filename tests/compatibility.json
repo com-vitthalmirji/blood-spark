@@ -51,6 +51,12 @@
       "scope": "Nullable BIGINT and STRING pairs. Projections preserve unknown and filters retain only true rows."
     },
     {
+      "test": "predicates.verify_comparisons",
+      "operations": ["TypedExpr.lt", "TypedExpr.le", "TypedExpr.ge", "TypedExpr.not_equal_to", "Expr.lt", "Expr.le", "Expr.ge", "Expr.not_equal_to"],
+      "result": "Matches",
+      "scope": "BIGINT and STRING pairs below, equal, above and with a null on either or both sides. Negation keeps unknown out of a filter."
+    },
+    {
       "test": "batch.verify_words",
       "operations": ["col", "split", "explode", "GroupedQuery.count", "bound"],
       "result": "Matches",

@@ -24,7 +24,11 @@ for condition in \
   'spark.column<i64>("id").gt(spark.lit("2"))' \
   'spark.column<str>("name").equal_to(spark.lit(2i64))' \
   'spark.column<i64>("id").eq_null_safe(spark.column<str>("name"))' \
-  'spark.column<i64>("id").gt(spark.lit_i64(1))'
+  'spark.column<i64>("id").gt(spark.lit_i64(1))' \
+  'spark.column<i64>("id").lt(spark.lit("2"))' \
+  'spark.column<str>("name").le(spark.lit(2))' \
+  'spark.column<i64>("id").ge(spark.column<str>("name"))' \
+  'spark.column<i64>("id").not_equal_to(spark.lit("2"))'
 do
   cat >apps/bspark/invalid.blood <<EOF
 namespace bspark

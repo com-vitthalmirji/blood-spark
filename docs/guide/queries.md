@@ -12,7 +12,7 @@ A query starts with `spark.query(sql)?`, which wraps one trusted `SELECT` and bu
 | --- | --- |
 | Start | `table`, `bound`, `query`, `values`, `values_str`, `values_csv`, `read`, `read_csv`, `read_csv_checked`, `read_parquet`, `read_text` |
 | Shape | `join`, `union`, `union_by_name`, `distinct`, `with_column`, `select`, `filter`, `filter_expr`, `limit`, `group_by`, `agg_expr`, `agg`, `order_by` |
-| Expressions | `column`, `literal_column`, `col`, `explode`, `split`, `.alias`, `.desc`, `.asc`, `lit`, `lit_i64`, `lit_str` |
+| Expressions | `column`, `literal_column`, `col`, `explode`, `split`, `.equal_to`, `.not_equal_to`, `.lt`, `.le`, `.gt`, `.ge`, `.alias`, `.desc`, `.asc`, `lit`, `lit_i64`, `lit_str` |
 | Run | `schema`, `write(...).save`, `collect_projected`, `collect_into`, `collect_checked`, `collect`, `collect_batches`, `collect_as`, `scalar` |
 
 See [Save a batch](#save-a-batch-and-preview-two-rows) for a complete pipeline.
@@ -335,6 +335,9 @@ opening a session. Changing just the customer number to 8 returns A with 99 unit
 
 The filter consumes its expression, so the example clones the quantity handle
 for reuse in the sum. Use `qty.gt(other_qty)` for another typed column.
+The other comparisons are `lt`, `le`, `ge`, `equal_to` and `not_equal_to`. Wrap
+a plain value in `spark.lit`, as in `qty.ge(spark.lit(10))`. Blood takes the
+number's type from the column. A null on either side never passes the filter.
 Blood checks the operand types and restricts this sum to `i64`. Spark resolves
 the actual column names and types when the plan runs. A misspelled column
 or a valid ID assigned to the wrong field still needs a data check.
