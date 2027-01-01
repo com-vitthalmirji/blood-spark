@@ -281,6 +281,8 @@ pub fn main() -> u8 {
         try {
             let port = std.num.parse_u16(std.sys.Env.arg(0) ?? "") catch { _ => fail spark.Failure.Input("invalid port") }
             spark.with_client<u8>("127.0.0.1", port) { c =>
+                verify_ingestion(mut c)?
+                verify_files(mut c)?
                 verify(mut c)?
                 0u8
             }?

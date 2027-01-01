@@ -3,6 +3,18 @@
   "spark": "4.1.3",
   "cases": [
     {
+      "test": "ingestion.verify_ingestion",
+      "operations": ["literal_column", "column", "TypedExpr.alias", "values", "values_str"],
+      "result": "Matches",
+      "scope": "A literal a.b and nested a.b in the same row. Local Arrow names include spaces, commas, dots, backticks and a literal star."
+    },
+    {
+      "test": "ingestion.verify_files",
+      "operations": ["read", "read_csv", "values_csv", "read_text", "read_parquet"],
+      "result": "Matches",
+      "scope": "CSV text with quoted commas and leading zeros, sorted text lines and Parquet STRING and BIGINT columns on a shared filesystem. Parquet rows match SQL even though Spark reports different plans."
+    },
+    {
       "test": "edges.verify_replacement",
       "operations": ["Query.join", "Query.with_column", "TypedExpr.plus", "TypedExpr.expression"],
       "result": "Matches",
@@ -60,8 +72,8 @@
   "unverified": [
     "Decimal.to_str", "Timestamp.to_str", "Failure.message", "WriteFailure.message",
     "Expr.eq_null_safe", "Expr.equal_to", "Expr.gt", "GroupedQuery.agg", "Query.filter", "Query.select",
-    "Query.try_limit", "TypedExpr.alias", "call", "lit_i64", "lit_str", "read", "read_csv", "read_parquet",
-    "read_text", "values", "values_csv", "values_str", "Query.collect_as", "scalar", "derive_row",
+    "Query.try_limit", "call", "lit_i64", "lit_str",
+    "Query.collect_as", "scalar", "derive_row",
     "Client.close", "Client.close_quiet", "Client.config_get", "config_get", "connect", "with_client",
     "table", "Query.write", "Writer.mode", "Writer.save"
   ]

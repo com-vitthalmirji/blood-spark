@@ -1,0 +1,103 @@
+namespace bspark
+
+@derive(Eq, spark.Row)
+priv struct Paths { flat: i64, nested: i64 }
+
+// #region literal-column
+priv fn both_paths(move input: spark.Query) -> spark.Query from {} {
+    input.filter_expr(spark.literal_column<i64>("a.b").gt_value(5i64))
+        .select_expr([
+            spark.literal_column<i64>("a.b").alias("flat"),
+            spark.column<i64>("a.b").alias("nested"),
+        ])
+}
+// #endregion literal-column
+
+test "build literal and nested selections without a session" {
+    let _ = both_paths(spark.table("events"))
+}
+
+pub fn verify_ingestion(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let source = "SELECT 7L AS `a.b`, named_struct('b', 99L) AS a UNION ALL SELECT 1L, named_struct('b', 98L)"
+    let plan = both_paths(spark.query(source.clone())?)
+    let sql = spark.query("SELECT `a.b` AS flat, a.b AS nested FROM ($source) WHERE `a.b` > 5L")?
+    spark.check_semantics(mut c, plan, sql, true, "literal and nested fields")?
+    let expected: Vec<Paths> = [Paths { flat: 7, nested: 99 }]
+    let queries = [plan, sql]
+    for q in move queries {
+        if q.collect_into<Paths>(mut c)? != expected { fail spark.Failure.Decode("wrong field") }
+    }
+    let missing = try {
+        let _ = both_paths(spark.query("SELECT named_struct('b', 99L) AS a")?).schema(mut c)?
+        false
+    } catch { spark.Failure.Query(_) => true, _ => ? }
+    if !missing { fail spark.Failure.Decode("missing literal field resolved as a path") }
+
+    let local = spark.values([("a.b", [.I64(7)]), ("a`b", [.I64(8)]), ("a b", [.I64(9)]),
+        ("*", [.I64(10)]), ("plain", [.I64(11)]), ("a,b", [.I64(12)])])?
+    let names = ["a.b", "a`b", "a b", "*", "plain", "a,b"]
+    let fields = local.schema(mut c)?
+    if fields.len() != names.len() { fail spark.Failure.Decode("local field count") }
+    let selection: Vec<spark.Expr> = Vec.new()
+    for name in names {
+        if fields[selection.len()].name != name { fail spark.Failure.Decode("local field name") }
+        selection.push(spark.literal_column<i64>(name.clone()).expression())
+    }
+    let rows = local.select_expr(move selection).collect(mut c)?
+    if rows.len() != 1 || rows[0].len() != names.len() { fail spark.Failure.Decode("local shape") }
+    let next = 7i64
+    for cell in rows[0] {
+        let .I64(value) = cell else { fail spark.Failure.Decode("local type") }
+        if value != next { fail spark.Failure.Decode("local column value") }
+        next += 1
+    }
+    let one = spark.values_str("a.b", ["seven"])?.collect(mut c)?
+    if one.len() != 1 || one[0].len() != 1 || !(one[0][0] is .Str("seven")) {
+        fail spark.Failure.Decode("local string")
+    }
+}
+
+@derive(Eq, spark.Row)
+priv struct Header {
+    @spark.Row(column: "a.b")
+    code: Option<str>,
+    @spark.Row(column: "a,b")
+    label: Option<str>,
+}
+
+@derive(Eq, spark.Row)
+priv struct Person { name: Option<str>, age: Option<i64> }
+
+@derive(Eq, spark.Row)
+priv struct Line { value: Option<str> }
+
+pub fn verify_files(mut c: spark.Client)
+    needs { std.sys.Fs, std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let csv = spark.read_csv(["headers.csv"], [("header", "true")])
+    let reference = spark.read("csv", ["headers.csv"], [("header", "true")])
+    spark.check_semantics(mut c, csv, reference, true, "CSV header")?
+    let inputs = [csv, reference, spark.values_csv("headers.csv")?]
+    let expected: Vec<Header> = [Header { code: .Some("007"), label: .Some("a,b") }]
+    for input in move inputs {
+        if input.collect_into<Header>(mut c)? != expected { fail spark.Failure.Decode("CSV header or text changed") }
+    }
+    let people = spark.read_parquet(["people.parquet"]).order_by([spark.col("name")])
+    let sql = spark.query("SELECT name, age FROM parquet.`people.parquet` ORDER BY name")?
+    let generic = spark.read("parquet", ["people.parquet"], []).order_by([spark.col("name")])
+    spark.check_semantics(mut c, people, generic, true, "Parquet reader")?
+    // Spark 4.1.3 distinguishes the SQL file relation even when the rows agree.
+    spark.check_semantics(mut c, people, sql, false, "Parquet SQL")?
+    let sources = [people, generic, sql]
+    let ages: Vec<Person> = [Person { name: .Some("alice"), age: .Some(30) }, Person { name: .Some("bob"), age: .Some(40) }]
+    for source in move sources {
+        if source.collect_into<Person>(mut c)? != ages { fail spark.Failure.Decode("Parquet names or ages") }
+    }
+    let lines = spark.read_text(["lines.txt"]).order_by([spark.col("value")])
+    let words: Vec<Line> = [
+        Line { value: .Some("the fox jumps over the lazy dog") },
+        Line { value: .Some("the lazy dog") },
+        Line { value: .Some("the quick brown fox") },
+    ]
+    if lines.collect_into<Line>(mut c)? != words { fail spark.Failure.Decode("text lines") }
+}

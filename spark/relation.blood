@@ -458,6 +458,12 @@ pub fn column<T: Operand>(move name: str) -> TypedExpr<T> {
     TypedExpr<T> { expr: col(name) }
 }
 
+/// Select one top-level field by its exact spelling, including dots and backticks.
+/// Spark still resolves case and checks the actual type. Use column for nested paths.
+pub fn literal_column<T: Operand>(move name: str) -> TypedExpr<T> from {} {
+    column<T>(literal_identifier(name))
+}
+
 /// Build a literal whose type comes from its Blood value.
 pub fn lit<T: Operand>(move value: T) -> TypedExpr<T> {
     TypedExpr<T> { expr: Operand.literal(move value) }
