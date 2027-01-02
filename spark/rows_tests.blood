@@ -124,3 +124,24 @@ test "a checked decoder keeps its own failure on a later row" {
     } catch { InvalidId.WrongType => true, _ => ? }
     assert rejected
 }
+
+test "a text field reads both Arrow string sizes and still refuses bytes" {
+    let values = arrow.LargeStringBuilder.with_capacity(3, 16)
+    values.append("")
+    values.append_null()
+    values.append("Zoë")
+    let schema = arrow.Schema.new([arrow.Field.new("name", .LargeUtf8, true)])
+    let large = arrow.RecordBatch.new(schema.clone(), [values.finish()])?
+    let fields: Vec<RowField> = [RowField { name: "name", kind: .Text, nullable: true }]
+    let names = checked_rows<Option<str>>([large, arrow.RecordBatch.new_empty(move schema)?], fields) { row =>
+        row_text_at(row, 0, 1, "name")?
+    }?
+    assert names.len() == 3
+    assert names[0] is .Some("") && names[1] is .None && names[2] is .Some("Zoë")
+
+    let refused = try {
+        check_fields(fields, arrow.Schema.new([arrow.Field.new("name", .LargeBinary, true)]))?
+        ""
+    } catch { e => e.message() }
+    assert refused == "decode: unsupported BINARY column"
+}

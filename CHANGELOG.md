@@ -17,6 +17,7 @@ covered and what's next.
   client continues the same operation when a stream ends early.
 - `query`, `bound` and `bspark sql` accept queries that start with `WITH`, `VALUES`, `TABLE`,
   a parenthesis or a comment. An `INSERT` after `WITH` is still refused.
+- Typed rows read text from servers that set `spark.sql.execution.arrow.useLargeVarTypes`.
 
 ### Added
 
