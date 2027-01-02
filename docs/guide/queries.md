@@ -24,6 +24,7 @@ it again each time you collect. `FROM` at the start is refused for the same reas
 | Start | `table`, `bound`, `query`, `values`, `values_str`, `values_csv`, `read`, `read_csv`, `read_csv_checked`, `read_parquet`, `read_text` |
 | Shape | `alias`, `join`, `join_on`, `cross_join`, `union`, `union_by_name`, `distinct`, `with_column`, `select`, `filter`, `filter_expr`, `limit`, `group_by`, `agg_expr`, `agg`, `order_by` |
 | Expressions | `column`, `literal_column`, `col`, `explode`, `split`, `.equal_to`, `.not_equal_to`, `.lt`, `.le`, `.gt`, `.ge`, `.alias`, `.desc`, `.asc`, `lit`, `lit_i64`, `lit_str` |
+| Text | `.trim`, `.lower`, `.upper`, `.substring`, `.length`, `.regexp_replace`, `concat`, `concat_ws` |
 | Run | `schema`, `write(...).save`, `collect_projected`, `collect_into`, `collect_checked`, `collect`, `collect_batches`, `collect_as`, `scalar`, `count`, `is_empty` |
 
 See [Save a batch](#save-a-batch-and-preview-two-rows) for a complete pipeline.
@@ -292,6 +293,32 @@ BIGINT raises `ARITHMETIC_OVERFLOW` with ANSI mode enabled and wraps to
 the smallest BIGINT with ANSI mode disabled. Blood checks the operand
 types while you build the plan. Spark checks the values when it runs.
 See the [tested combinations](/api/compatibility).
+
+### Clean up text
+
+Email addresses arrive with spaces and mixed case. Clean them once and use the result like any
+other text column:
+
+```blood
+let email = spark.column<str>("email").trim().lower()
+let people = spark.table("signups").select_expr([
+    spark.concat_ws(" ", [spark.column<str>("first_name"), spark.column<str>("last_name")]).alias("name"),
+    spark.column<str>("phone").regexp_replace("[^0-9]", "").alias("phone"),
+    email.clone().alias("email"),
+    email.length().alias("email_length"),
+])
+```
+
+Calling these on an `i64` column does not compile. A few results can surprise you:
+
+- `trim` removes spaces only. Use `regexp_replace` for tabs and line breaks.
+- `substring(1, 3)` takes the first three characters, because Spark counts from 1.
+  `substring(-4, 4)` takes the last four.
+- In a `regexp_replace` replacement, write `"$$1"` for the first group. Blood uses a single
+  `$` to insert a variable.
+- `concat` is null if any part is null. `concat_ws` skips nulls and needs a separator.
+
+Use `spark.call` with a name for every other Spark function.
 
 ### Split text into words
 

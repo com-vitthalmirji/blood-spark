@@ -25,6 +25,8 @@ The API may change before 1.0.0.
 
 ### Added
 
+- Text functions for `str` columns: `trim`, `lower`, `upper`, `substring`, `length`,
+  `regexp_replace`, `concat` and `concat_ws`.
 - `Query.join_on` joins on columns with different names, using the names given with
   `Query.alias`. `JoinKind` has `Right` and `Full`, and `Query.cross_join` pairs all rows.
 - `Query.count` and `Query.is_empty`, which are not limited to 100 rows.

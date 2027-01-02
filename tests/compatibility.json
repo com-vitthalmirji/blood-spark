@@ -57,6 +57,12 @@
       "scope": "Inner, left, right and full joins on a condition and on a shared key, plus a cross join. Both sides have an id column, with repeated, null and unmatched keys and an empty right side. Also a self join, and a bare name that both sides have."
     },
     {
+      "test": "edges.verify_text",
+      "operations": ["TypedExpr.trim", "TypedExpr.lower", "TypedExpr.upper", "TypedExpr.substring", "TypedExpr.length", "TypedExpr.regexp_replace", "concat", "concat_ws"],
+      "result": "Matches",
+      "scope": "Null and empty text, spaces, a tab, accented letters and letters that change length with case. A substring from the start and from the end. Spark returns INT for length, and the client widens it to BIGINT."
+    },
+    {
       "test": "edges.verify_overflow",
       "operations": ["TypedExpr.plus", "TypedExpr.minus", "TypedExpr.multiply", "TypedExpr.sum", "Query.scalar"],
       "result": "Matches",

@@ -160,3 +160,15 @@ test "typed sort keys encode the same plan as converted columns" {
     assert a.len() == b.len()
     for i in 0u64..a.len() { assert a[i] == b[i] }
 }
+
+test "a substring count beyond the largest Spark integer is capped" {
+    for (count, sent) in [(0u32, 0i32), (2147483647, 2147483647), (4294967295, 2147483647)] {
+        let e = column<str>("a").substring(-4, count).expression()
+        let .Some(.UnresolvedFunction(f)) = e.inner.expr_type else { assert false; return }
+        assert f.function_name == "substring" && f.arguments.len() == 3
+        let .Some(.Literal(start)) = f.arguments[1].expr_type else { assert false; return }
+        let .Some(.Literal(most)) = f.arguments[2].expr_type else { assert false; return }
+        assert start.literal_type is .Some(.Integer(-4))
+        assert most.literal_type is .Some(.Integer(n)) && n == sent
+    }
+}
