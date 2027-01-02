@@ -5,8 +5,9 @@ description: Job counts, word count and reading CSV or Parquet with Blood, Pytho
 
 # Examples
 
-These examples are built and run against one Spark Connect server by
-`scripts/integration.sh` on every change.
+Run these examples from the root of a [source checkout](./installation#build-from-source)
+with Blood 0.0.30. Keep the [demo server](./getting-started) running.
+The integration suite checks the results against Spark Connect.
 
 ## Which two jobs failed most often?
 
@@ -149,16 +150,16 @@ Try adding a second `fox` to the end of the first line in `LINES` in
 `fox` moves into second place with three occurrences. The plan is built
 locally until `collect_as` sends it to Spark.
 
-From the checkout, `./bspark groupby` returns the same counts in unspecified order.
+From the checkout, `bspark groupby` returns the same counts in unspecified order.
 
 ```sh
-./bspark groupby --by word --agg "count(*) AS n" "$(cat fixtures/wordcount_base.sql)"
+bspark groupby --by word --agg "count(*) AS n" "$(cat fixtures/wordcount_base.sql)"
 ```
 
 For the same ordering as the Blood program, run the SQL fixture with its explicit `ORDER BY`.
 
 ```sh
-./bspark sql "$(cat fixtures/wordcount.sql)"
+bspark sql "$(cat fixtures/wordcount.sql)"
 ```
 
 `bspark sql --limit 5 SQL` composes a typed limit on top of SQL-sourced output, and the

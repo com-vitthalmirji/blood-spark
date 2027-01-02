@@ -24,10 +24,10 @@ hero:
 
 features:
   - title: Direct from Blood
-    details: One client process, one gRPC connection. The spark library speaks Spark Connect itself; point bspark at a server and run SQL.
+    details: Run SQL from your terminal with bspark. A single Blood process talks directly to Spark Connect over gRPC.
     link: /guide/getting-started
     linkText: Run your first query
-  - title: Queries you build, not paste
+  - title: Build a query step by step
     details: Join tables, filter rows and build typed expressions locally. Ask Spark for the schema, collect a preview or save the full result.
     link: /guide/queries
     linkText: Build a query
@@ -37,48 +37,22 @@ features:
     linkText: Try the orders example
 ---
 
-::: warning Pre-alpha
-Written against Blood 0.0.30, with no compatibility promise before 1.0.0. See the [roadmap](/project/roadmap) for what is covered and what comes next.
-:::
-
 ## Try it in 5 minutes
 
-### 1. Start Spark
+What is the sum of the numbers from 0 to 9? Let Spark generate the data
+and send the answer back to your terminal.
+
+[Install bspark and start Spark locally](/guide/getting-started). If both
+are ready, run
 
 ```sh
-docker run -d --rm --name bspark-demo -p 127.0.0.1:15002:15002 \
-  -e SPARK_NO_DAEMONIZE=true apache/spark:4.1.3-java21-python3 \
-  /opt/spark/sbin/start-connect-server.sh
+bspark scalar "SELECT sum(id) FROM range(10)"
 ```
 
-Wait for `Spark Connect server started` in `docker logs bspark-demo`.
-
-### 2. Install Blood and build bspark
-
-Already have `bspark` from a package? [Install it with Homebrew or a release archive](/guide/installation) and skip to step 3.
+You should see **45**. Now ask for two columns.
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.30/tools/install/install.sh -o install-blood.sh
-sh install-blood.sh --version 0.0.30
-export PATH="$HOME/.blood/bin:$PATH"
-
-git clone --depth 1 https://github.com/com-vitthalmirji/blood-spark.git
-cd blood-spark
-blood pkg fetch
-blood build bspark.main -o ./bspark
-```
-
-### 3. Run a query
-
-```sh
-./bspark scalar "SELECT sum(id) FROM range(10)"
-```
-
-Spark generates the integers 0 through 9. Their sum is **45**.
-Use `sql` to see several rows and columns.
-
-```sh
-./bspark sql "SELECT id, id * 10 AS v FROM range(3)"
+bspark sql "SELECT id, id * 10 AS v FROM range(3) ORDER BY id"
 ```
 
 ```text
@@ -87,15 +61,19 @@ Use `sql` to see several rows and columns.
 2   20
 ```
 
-Build the same two columns in Blood.
+Here is the same query in Blood. Build the plan locally and send it with
+`collect`.
 
 <<< @/../examples/first_query/main.blood#query{blood}
 
-[Run the complete Blood program](/guide/getting-started#first-query).
+[Run the program and filter the rows](/guide/getting-started#first-query).
+The standalone starter uses v0.3.0 with Blood 0.0.28. Typed rows and joins
+use [the source build](/guide/installation#build-from-source) with Blood 0.0.30.
+The API is pre-alpha and may change before 1.0.
 
 ## Word count, the same server, three clients
 
-One query, one Spark Connect server, built in Blood, Python and Scala:
+Count the same words on one Spark Connect server from Blood, Python and Scala.
 
 ::: code-group
 

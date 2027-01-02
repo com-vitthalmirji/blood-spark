@@ -5,8 +5,11 @@ description: What connect assumes about the Spark Connect server it reaches, and
 
 # Configuration
 
-`connect` is deliberately narrow today. Every example in the guide runs with this
-configuration, and `scripts/integration.sh` exercises it against a real server.
+The [source build](./installation#build-from-source) uses these settings.
+The [quick start](./getting-started) uses the default `127.0.0.1:15002`.
+For a different trusted server, put `--host HOST --port PORT` before the
+subcommand, for example `bspark --host 127.0.0.1 --port 15002 scalar "SELECT 1"`.
+In Blood, pass the host and port to `spark.with_client`.
 
 | Setting | Current behavior |
 | --- | --- |

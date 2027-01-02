@@ -10,15 +10,14 @@
 # blood-spark
 
 Talk to [Apache Spark](https://spark.apache.org) from [Blood](https://blood-lang.org), entirely
-in Blood. `spark/` is the first Spark Connect client written for Blood. It opens a real gRPC
-connection straight to a Spark Connect server and speaks the protocol itself, with no
-subprocess in the path. `bspark` is its command line.
+in Blood. `spark/` opens a real gRPC connection straight to a Spark Connect server
+and speaks the protocol itself, with no subprocess in the path. `bspark` is its command line.
 
 [![Docs](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/docs.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/docs.yml)
 [![CI](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml/badge.svg?branch=main)](https://github.com/com-vitthalmirji/blood-spark/actions/workflows/ci.yml)
 [![Release](https://img.shields.io/github/v/release/com-vitthalmirji/blood-spark?color=ed1525)](https://github.com/com-vitthalmirji/blood-spark/releases/latest)
 [![License: MIT](https://img.shields.io/badge/license-MIT-ed1525)](LICENSE)
-[![Blood 0.0.30](https://img.shields.io/badge/Blood-0.0.30-ed1525)](https://github.com/anomalyco/blood)
+[![Blood on main 0.0.30](https://img.shields.io/badge/Blood_on_main-0.0.30-ed1525)](https://github.com/anomalyco/blood)
 [![HOL Blood scan](https://img.shields.io/endpoint?url=https%3A%2F%2Fhol.org%2Fapi%2Fregistry%2Fbadges%2Fblood%2Fawesome-blood-spark)](https://hol.org/registry/blood-lang/awesome-blood-spark/trust?utm_source=hol_marketplace&utm_medium=blood_badge&utm_campaign=blood&utm_content=awesome-blood-spark&utm_term=awesome_blood)
 [![Listed on blood.so](https://blood.so/badges/com-vitthalmirji--blood-spark.svg)](https://blood.so/project/com-vitthalmirji--blood-spark/?utm_source=github&utm_medium=badge)
 
@@ -28,63 +27,29 @@ subprocess in the path. `bspark` is its command line.
 
 </div>
 
-## Install
+## Try it in 5 minutes
 
-### Homebrew
+Add ten numbers, then build a small table and filter it. Spark generates
+the data, so you can start without a file or a cloud account.
 
-Use this repository as the tap on **Apple silicon with macOS 15 or later** or
-**Linux x86_64**:
+You need Docker and a terminal. The prebuilt CLI runs without a Blood
+compiler or local JVM. The first image download can take longer than five minutes.
+
+### 1. Install bspark
+
+Use Homebrew on Apple silicon with macOS 15 or later, or Linux x86-64.
 
 ```sh
 brew tap com-vitthalmirji/blood-spark https://github.com/com-vitthalmirji/blood-spark.git
 brew install com-vitthalmirji/blood-spark/bspark
 ```
 
-This installs `bspark` and leaves any existing Blood installation in place.
+Already have `bspark` and Spark Connect? [Run the first query](#3-get-your-first-result). For [Linux without Homebrew](https://blood-spark.dev/guide/installation#linux-without-homebrew)
+or a [source build](https://blood-spark.dev/guide/installation#build-from-source), follow the installation guide and come back here.
 
-### Linux without Homebrew
+### 2. Start Spark
 
-Download and verify the release package in a fresh directory. The installer uses
-`~/.local` by default.
-
-```sh
-base=https://github.com/com-vitthalmirji/blood-spark/releases/latest/download
-file=bspark-linux-x86_64.tar.gz
-curl -fLO "$base/$file"
-curl -fLO "$base/$file.sha256"
-sha256sum -c "$file.sha256" &&
-  tar -xzf "$file" &&
-  ./bspark-linux-x86_64/install.sh
-export PATH="$HOME/.local/bin:$PATH"
-```
-
-Set `PREFIX` to change the install directory. Run
-`./bspark-linux-x86_64/install.sh --remove` to uninstall a matching release.
-
-### Build from source
-
-Install [Blood 0.0.30](https://github.com/anomalyco/blood/releases/tag/v0.0.30). Keep
-it on your `PATH` or in `$HOME/.blood/bin`.
-
-```sh
-git clone https://github.com/com-vitthalmirji/blood-spark.git
-cd blood-spark
-blood pkg fetch
-mkdir -p build
-blood build bspark.main --release -o build/bspark
-export PATH="$PWD/build:$PATH"
-```
-
-## Try it in 5 minutes
-
-Spark can generate the data for your first query. If you already have
-`bspark` and a running Spark Connect server, [skip to the queries](#run-sql).
-
-### 1. Start Spark
-
-Use a terminal on macOS with Apple silicon or Linux on x86-64 or ARM64.
-You'll need Docker, Git, curl and a working C toolchain. Skip the Docker
-command if you already have Spark Connect at `127.0.0.1:15002`.
+Skip this step if you already have Spark Connect at `127.0.0.1:15002`.
 
 ```sh
 docker run -d --rm --name bspark-demo -p 127.0.0.1:15002:15002 \
@@ -92,40 +57,20 @@ docker run -d --rm --name bspark-demo -p 127.0.0.1:15002:15002 \
   /opt/spark/sbin/start-connect-server.sh
 ```
 
-### 2. Build bspark
+Check `docker logs bspark-demo` for `Spark Connect server started`. The client
+uses plaintext, so keep the demo on localhost.
 
-If you installed `bspark` with Homebrew or a release package above, skip to
-[Run SQL](#run-sql). Otherwise keep the same terminal open. Skip the first three
-lines if Blood 0.0.30 is already on your PATH. The first setup downloads the
-packages listed in the lock file.
-
-```sh
-curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.30/tools/install/install.sh -o install-blood.sh
-sh install-blood.sh --version 0.0.30
-export PATH="$HOME/.blood/bin:$PATH"
-
-git clone --depth 1 https://github.com/com-vitthalmirji/blood-spark.git
-cd blood-spark
-blood pkg fetch
-mkdir -p build
-blood build bspark.main -o build/bspark
-export PATH="$PWD/build:$PATH"
-```
-
-### Run SQL
-
-Wait for `Spark Connect server started` in `docker logs bspark-demo` if
-you used Docker.
+### 3. Get your first result
 
 ```sh
 bspark scalar "SELECT sum(id) FROM range(10)"
 ```
 
-Spark generates the integers 0 through 9. Their sum is **45**.
-Use `sql` to see several rows and columns.
+Expect **45**. Spark adds 0 through 9. Use `scalar` for one integer or null.
+Switch to `sql` for rows.
 
 ```sh
-bspark sql "SELECT id, id * 10 AS v FROM range(3)"
+bspark sql "SELECT id, id * 10 AS v FROM range(3) ORDER BY id"
 ```
 
 ```text
@@ -134,10 +79,25 @@ bspark sql "SELECT id, id * 10 AS v FROM range(3)"
 2   20
 ```
 
-### Run the same query in Blood
+### 4. Make it yours
 
-Build the same two columns in Blood. Spark runs the query when you call
-`collect`. The result comes back as rows of `spark.Cell` values.
+Which row disappears if you keep only the even IDs?
+
+```sh
+bspark sql "SELECT id, id * 10 AS v FROM range(3) WHERE id % 2 = 0 ORDER BY id"
+```
+
+```text
+0   0
+2   20
+```
+
+You just ran a filter, a calculation and a sort on Spark. If you started the
+demo, run `docker stop bspark-demo` to remove it, or leave it running for Blood.
+
+## Run the same query in Blood
+
+Build the plan locally. Only `collect` sends this query to Spark.
 
 ```blood
 let rows = spark.with_client<Vec<Vec<spark.Cell>>>("127.0.0.1", 15002u16) { client =>
@@ -149,103 +109,31 @@ let rows = spark.with_client<Vec<Vec<spark.Cell>>>("127.0.0.1", 15002u16) { clie
 ```
 
 [Run the complete program](https://blood-spark.dev/guide/getting-started#first-query)
-or [open the source](examples/first_query/main.blood). Keep the demo server running.
+and add the filter with one line. The [starter](examples/first_query) uses
+**blood-spark v0.3.0 and Blood 0.0.28**.
 
-### Let the row choose the columns
+## Where next?
 
-From a checkout of `main` with the demo server running, try an order whose
-payload alone exceeds the 1 MiB read limit. Ask Spark for just two fields.
+- [Count words in Blood, Python and Scala](https://blood-spark.dev/#word-count-the-same-server-three-clients) on one Spark Connect server.
+- [Rank failed jobs](https://blood-spark.dev/guide/examples#which-two-jobs-failed-most-often) from a CSV.
+- [Try typed rows](https://blood-spark.dev/guide/queries#let-the-row-choose-the-columns) to read two fields from an order with a large payload.
 
-```blood
-@derive(spark.Row)
-priv struct Order { id: i64, cents: i64 }
+The [API reference](https://blood-spark.dev/api/) and workspace examples follow
+`main` (Blood 0.0.30). Features such as `collect_projected` and `union_by_name`
+need a [source checkout](https://blood-spark.dev/guide/installation#build-from-source).
+The project is pre-alpha. Check [limits](https://blood-spark.dev/project/limits)
+before choosing a workload.
 
-// Inside a client session
-let rows = orders.filter_expr(Order.columns().cents.gt_value(100i64))
-    .collect_projected<Order>(mut client)?
-```
+## How it works
 
-```sh
-blood run orders.main
-```
+The Blood client sends a query plan over gRPC. Spark runs it and returns
+Arrow batches. Reads stop with an error above 100 rows or 1 MiB of Arrow IPC
+data. For larger results, [save the full batch on Spark](https://blood-spark.dev/guide/queries#save-a-batch-and-preview-two-rows)
+and collect a small preview.
 
-```text
-Order 2: 200 cents
-Order 3: 300 cents
-```
-
-[Try changing the threshold](examples/orders/main.blood). The example needs
-Blood 0.0.30 and is newer than v0.3.0. Use `collect_into` when you want extra
-or reordered columns to fail the read.
-
-When you are done, run `docker stop bspark-demo`.
-
-## Architecture
-
-blood-spark is the client side. Apache Spark is the engine that does the actual work.
-
-```mermaid
-flowchart LR
-    subgraph client["Your side (Blood process)"]
-        q["Query intent<br/>SQL or DataFrame-style API"]
-        sdk["🩸 blood-spark client<br/>(API / SDK in Blood)"]
-    end
-    subgraph server["Apache Spark server"]
-        sc["Spark Connect endpoint<br/>(protocol boundary)"]
-        eng["Spark engine<br/>(plans, optimizes, runs)"]
-    end
-
-    q --> sdk
-    sdk <-->|"Spark Connect over gRPC<br/>plan out, Arrow back"| sc
-    sc <--> eng
-```
-
-The query is expressed in Blood, either as SQL text or as DataFrame-style steps like
-`select`, `filter` and `group_by`. blood-spark turns that intent into a Spark Connect plan
-and sends it over gRPC. The Spark Connect endpoint is the boundary on the Spark side;
-behind it sits the Spark engine that plans, optimizes and runs the work. Results come back
-as Apache Arrow batches, which blood-spark decodes into Blood values.
-
-Everything inside `spark/` and `apps/bspark` is Blood: `pkg/grpc` for HTTP/2 and gRPC
-framing, `pkg/proto` and `apps/bproto` for Protobuf code generated straight from Spark
-Connect's real schema, and `pkg/arrow` for decoding the Arrow batches Spark sends back.
-
-## Repository layout
-
-| Path | What it is |
-|---|---|
-| `spark/` | The `spark` library: `relation.blood`, generated protocol code under `src/generated/`, Spark Connect's `.proto` schema and colocated `*_tests.blood` tests |
-| `apps/bspark/` | The `bspark` command line over the `spark` library |
-| `examples/` | Standalone Blood programs including [batch](examples/batch/main.blood), `first_query`, `job_counts`, `orders`, `payout`, `reading_files` and `word_count` |
-| `fixtures/` | SQL, CSV and text inputs for the integration suite |
-| `tests/` | Integration harness assets: Scala and Python reference clients, the session helper and Maven poms |
-| `scripts/` | Focused checks: lint, unit tests on both engines, type-rejection probes and the live-server suite |
-| `packaging/` | Release archive, standalone installer and Homebrew formula update scripts |
-| `Formula/` | Homebrew formula updated with each release |
-| `docs/` | The VitePress site. `docs/api/` is generated and not checked in |
-| `.github/` | CI workflows, the Blood setup action and the Dependabot config |
-
-See [Architecture](https://blood-spark.dev/project/architecture),
-[Testing](https://blood-spark.dev/project/testing),
-[Limits](https://blood-spark.dev/project/limits) and
-[Scripts](https://blood-spark.dev/reference/scripts) for the details.
-
-## API reference
-
-The published [API reference](https://blood-spark.dev/api/) is
-generated straight from the same doc comments on every push, so it never drifts from the
-code. The public API is the `spark` library (`spark/relation.blood`) and the `bspark` CLI
-(`apps/bspark/main.blood`); everything under `spark/src/generated/` is generated and not
-meant to be read directly. Working from a local checkout, Blood's own convention is to
-query live docs instead of hand-maintaining a copy, so do the same here:
-
-```sh
-blood map spark/relation.blood apps/bspark/main.blood --docs
-blood show --docs spark.Query.collect
-```
-
-The [Guide](https://blood-spark.dev/guide/getting-started) walks you through your first
-query, from the command line to a standalone Blood program.
+[Architecture](https://blood-spark.dev/project/architecture) |
+[Contributing](https://blood-spark.dev/project/contributing) |
+[Testing](https://blood-spark.dev/project/testing)
 
 ## Sponsor blood-spark
 
@@ -257,6 +145,8 @@ See [Sponsor blood-spark](https://blood-spark.dev/sponsor), or email
 hello@blood-spark.dev with the subject `Sponsoring blood-spark`.
 
 ## Run the checks
+
+From a source checkout with Blood 0.0.30 on your PATH, run
 
 ```sh
 sh scripts/lint.sh          # Blood linter
