@@ -15,7 +15,7 @@ That is enough to answer a query that depends on an earlier answer in one sessio
 <<< @/../apps/bspark/main.blood#dependent{blood}
 
 ```sh
-./bspark dependent "SELECT sum(id) FROM range(10)"
+bspark dependent "SELECT sum(id) FROM range(10)"
 ```
 
 The client reads `45` and uses it to build the next query, which returns `46`. Both
@@ -32,12 +32,15 @@ RPC. This is independent of the query plan. For connection settings (timeouts, T
 private addresses), see [Configuration](./configuration).
 
 ```sh
-./bspark config spark.app.name
+bspark config spark.app.name
 ```
 
 Inside `with_client`, use `client.config_get("spark.app.name")?` to read a setting from
 the same session as your query. The standalone
 `spark.config_get(host, port, key)?` opens and releases its own session.
+
+The sections below describe [the source checkout](./installation#build-from-source)
+with Blood 0.0.30. The released v0.3.0 client predates the long-job changes.
 
 ## When a read succeeds
 

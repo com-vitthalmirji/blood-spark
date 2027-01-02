@@ -5,10 +5,16 @@ description: Build typed Spark queries in Blood, collect rows or Arrow batches, 
 
 # Running queries
 
-A query starts with `spark.query(sql)?`, which wraps one trusted SQL query and builds a
-`spark.connect.Relation` locally. Nothing leaves Blood until you run the plan.
+Use `spark.query(sql)?` for trusted SQL or start from a table or file. Build
+the plan locally, then ask Spark for its schema, collect rows or save the result.
 
-The text can start with `SELECT`, `WITH`, `VALUES`, `TABLE` or a parenthesis, after any
+::: tip Which version?
+This page follows [the source checkout](./installation#build-from-source)
+with Blood 0.0.30. For the v0.3.0 library, start with the
+[standalone program](./getting-started#first-query).
+:::
+
+SQL can start with `SELECT`, `WITH`, `VALUES`, `TABLE` or a parenthesis, after any
 comments. Commands are refused, including an `INSERT` after `WITH`, because Spark would run
 it again each time you collect. `FROM` at the start is refused for the same reason. Write
 `SELECT * FROM` instead.
@@ -196,7 +202,7 @@ The `relation` command compares two columns using null-safe equality.
 <<< @/../apps/bspark/main.blood#relation{blood}
 
 ```sh
-./bspark relation fixtures/frame.sql
+bspark relation fixtures/frame.sql
 ```
 
 ## Keep Arrow batches or read cells
@@ -408,7 +414,7 @@ column of the same name.
 
 Run this from a `main` checkout newer than v0.3.0 against a local Spark Connect server. Use an absolute
 directory visible to Spark with `orders` and `late` Parquet directories matching
-the Order fields in order. The server needs a `default.customers` table with
+the `Order` field names and types. Column order can differ between files. The server needs a `default.customers` table with
 one BIGINT `customer_id` per customer and a STRING `country`. Grant the server
 read access to the inputs and write access to the parent directory.
 
@@ -494,10 +500,10 @@ zero rows. Use `CAST(score AS DOUBLE) AS score` to widen it explicitly.
 
 ## Read an exact decimal
 
-From a checkout of `main` newer than v0.3.0, try a price with a trailing zero.
+Use the [source build](./installation#build-from-source) of `bspark` for this example. Try a price with a trailing zero.
 
 ```sh
-./bspark sql "SELECT CAST('-123.40' AS DECIMAL(20,2)) AS amount"
+bspark sql "SELECT CAST('-123.40' AS DECIMAL(20,2)) AS amount"
 ```
 
 The result is `-123.40`. In Blood, declare both the precision and the scale.
@@ -528,11 +534,11 @@ The `scalar` command still expects an integer or null.
 
 ## Read dates and timestamps
 
-From a checkout of `main` newer than v0.3.0, try the microsecond before
+With the [source build](./installation#build-from-source), try the microsecond before
 the Unix epoch alongside the same clock reading without a zone.
 
 ```sh
-./bspark sql "SELECT DATE '1969-12-31', timestamp_micros(-1), TIMESTAMP_NTZ '1969-12-31 23:59:59.999999'"
+bspark sql "SELECT DATE '1969-12-31', timestamp_micros(-1), TIMESTAMP_NTZ '1969-12-31 23:59:59.999999'"
 ```
 
 ```text
