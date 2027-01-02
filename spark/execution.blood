@@ -95,7 +95,7 @@ priv fn execute(mut client: Client, move plan: spark.connect.Plan_OpType, sensit
             let .Some(resp) = next_reply(mut replies, mut client)? else { break }
             match resp.response_type {
                 .Some(.ArrowBatch(batch)) => {
-                    if writing { fail Failure.Query("unexpected rows in a write response") }
+                    if writing { fail query_failure("unexpected rows in a write response") }
                     check_offset(batch, row_count)?
                     let before = row_count
                     remaining = remaining_bytes(remaining, batch.data.len())?

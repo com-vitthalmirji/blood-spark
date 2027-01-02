@@ -1,0 +1,67 @@
+namespace spark
+
+priv fn entry(key: str, value: str) -> Vec<u8> {
+    let w = proto.Writer.new()
+    w.present_string(1, key)
+    w.present_string(2, value)
+    w.finish()
+}
+
+priv fn refused(domain: str, pairs: Vec<(str, str)>) -> grpc.Status fails { grpc.Status } {
+    let w = proto.Writer.new()
+    w.string(1, "org.apache.spark.sql.AnalysisException")
+    w.string(2, domain)
+    for (key, value) in pairs { w.message(3, entry(key, value)) }
+    described(grpc.ERROR_INFO_TYPE_URL, w.finish())?
+}
+
+priv fn described(type_url: str, move value: Vec<u8>) -> grpc.Status fails { grpc.Status } {
+    let detail = grpc.Status.Detail { type_url: type_url.clone(), value }
+    grpc.Status.with_details(grpc.Status.new(.Internal, "text from Spark"),
+        grpc.Status.Details { code: 13, message: "text from Spark", details: [detail] })?
+}
+
+test "the class and SQLSTATE arrive as data and the values stay out" {
+    let e = query_error(refused("org.apache.spark", [
+        ("classes", "[]"), ("messageParameters", "{\"objectName\":\"secret\"}"),
+        ("errorClass", "UNRESOLVED_COLUMN.WITH_SUGGESTION"), ("sqlState", "42703"),
+    ])?)
+    assert e.message == "text from Spark"
+    assert e.error_class is .Some("UNRESOLVED_COLUMN.WITH_SUGGESTION")
+    assert e.sql_state is .Some("42703")
+    assert e.kind() == .MissingColumn
+}
+
+test "a name this library does not know is kept" {
+    let e = query_error(refused("org.apache.spark", [("errorClass", "BRAND_NEW.IN_SPARK_9")])?)
+    assert e.error_class is .Some("BRAND_NEW.IN_SPARK_9") && e.sql_state is .None
+    assert e.kind() == .Other
+}
+
+// Spark leaves the class out when the values beside it are too large.
+test "a SQLSTATE without a class is kept" {
+    let e = query_error(refused("org.apache.spark", [("sqlState", "42P01")])?)
+    assert e.error_class is .None && e.sql_state is .Some("42P01")
+    assert e.kind() == .Other
+}
+
+test "a similar name is not mistaken for a known one" {
+    for name in ["UNRESOLVED_COLUMN_X", "UNRESOLVED", ".PATH_NOT_FOUND", "X.PATH_NOT_FOUND"] {
+        assert QueryError { message: "", error_class: .Some(name.clone()) }.kind() == .Other
+    }
+}
+
+test "missing, foreign or damaged details keep the text and add nothing" {
+    let statuses: Vec<grpc.Status> = [
+        grpc.Status.new(.Unavailable, "text from Spark"),
+        refused("example.com", [("errorClass", "PATH_NOT_FOUND"), ("sqlState", "42K03")])?,
+        refused("org.apache.spark", [("errorClass", "a secret\nvalue"), ("sqlState", "42703 or more")])?,
+        described("type.googleapis.com/google.rpc.Help", [10, 1])?,
+        described(grpc.ERROR_INFO_TYPE_URL, [18, 200, 1, 2])?,
+        grpc.Status { code: .Internal, message: "text from Spark", details_bin: .Some([255, 255]) },
+    ]
+    for status in statuses {
+        let e = query_error(status)
+        assert e.message == "text from Spark" && e.error_class is .None && e.sql_state is .None
+    }
+}

@@ -16,14 +16,14 @@ linear struct Client {
 // A changed session cannot safely receive even ReleaseSession, which carries
 // no observed server ID. Closing the local channel still consumes the client.
 priv fn ensure_active(c: Client) fails { Failure } {
-    if c.lost is .Some(why) { fail Failure.Query(why.clone()) }
+    if c.lost is .Some(why) { fail query_failure(why.clone()) }
 }
 
 priv fn observe(mut c: Client, session: str, server: str) fails { Failure } {
     ensure_active(c)?
     if session != c.session_id || (c.server_id is .Some(known) && known != server) {
         c.lost = .Some("Spark session changed")
-        fail Failure.Query("Spark session changed")
+        fail query_failure("Spark session changed")
     }
     if server != "" && c.server_id is .None { c.server_id = .Some(server.clone()) }
 }
@@ -38,10 +38,11 @@ priv fn request_failure(mut c: Client, status: grpc.Status, sensitive: bool) -> 
     }
     if status.message.contains("INVALID_HANDLE.SESSION_CHANGED") {
         c.lost = .Some("Spark session changed")
-        return Failure.Query("Spark session changed")
+        return query_failure("Spark session changed")
     }
-    if sensitive { return Failure.Query("Spark request failed") }
-    Failure.Query(status.message.clone())
+    let reason = query_error(status)
+    if sensitive { reason.message = "Spark request failed" }
+    .Query(reason)
 }
 
 /// Retry budget for one `connect`: 5 attempts, 200ms exponential backoff with full jitter -

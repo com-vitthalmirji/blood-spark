@@ -17,10 +17,13 @@ The API may change before 1.0.0.
   client continues the same operation when a stream ends early.
 - `query`, `bound` and `bspark sql` accept queries that start with `WITH`, `VALUES`, `TABLE`,
   a parenthesis or a comment. An `INSERT` after `WITH` is still refused.
+- `Failure.Query` carries a `QueryError` instead of text. Use `reason.message` where you read
+  the text before, or `Failure.message`, which is unchanged.
 - Typed rows read text from servers that set `spark.sql.execution.arrow.useLargeVarTypes`.
 
 ### Added
 
+- `QueryError` with Spark's error class and SQLSTATE, and `QueryError.kind` for common errors.
 - `Client.within`, a time limit for everything in a block. The session stays usable after it.
 - `spark/`: a pure-Blood Spark Connect client over gRPC - `connect`, `query` / `select` /
   `filter` / `limit` / `group_by` / `agg` / `order_by` building a real
