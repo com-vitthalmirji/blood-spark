@@ -23,7 +23,7 @@ it again each time you collect. `FROM` at the start is refused for the same reas
 | --- | --- |
 | Start | `table`, `bound`, `query`, `values`, `values_str`, `values_csv`, `read`, `read_csv`, `read_csv_checked`, `read_parquet`, `read_text` |
 | Shape | `alias`, `join`, `join_on`, `cross_join`, `union`, `union_by_name`, `distinct`, `with_column`, `select`, `filter`, `filter_expr`, `limit`, `group_by`, `agg_expr`, `agg`, `order_by` |
-| Expressions | `column`, `literal_column`, `col`, `explode`, `split`, `.equal_to`, `.not_equal_to`, `.lt`, `.le`, `.gt`, `.ge`, `.alias`, `.desc`, `.asc`, `lit`, `lit_i64`, `lit_str` |
+| Expressions | `column`, `literal_column`, `col`, `explode`, `split`, `.equal_to`, `.not_equal_to`, `.lt`, `.le`, `.gt`, `.ge`, `.alias`, `.desc`, `.asc`, `.nulls_first`, `.nulls_last`, `lit`, `lit_i64`, `lit_str` |
 | Text | `.trim`, `.lower`, `.upper`, `.substring`, `.length`, `.regexp_replace`, `concat`, `concat_ws` |
 | Run | `schema`, `write(...).save`, `collect_projected`, `collect_into`, `collect_checked`, `collect`, `collect_batches`, `collect_as`, `scalar`, `count`, `is_empty` |
 
@@ -251,7 +251,9 @@ grouping keys included in the output automatically.
 
 `order_by` follows Spark SQL's default null ordering for each key.
 A bare column or `.asc()` puts nulls first. Use `.desc()` for descending
-order with nulls last.
+order with nulls last. To move them, add `.nulls_first()` or `.nulls_last()` after the
+direction. `spark.col("shipped_at").desc().nulls_first()` lists orders that have not shipped
+before the newest ones.
 
 ### Count orders or sum their amounts
 
