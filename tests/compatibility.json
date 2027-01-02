@@ -3,6 +3,12 @@
   "spark": "4.1.3",
   "cases": [
     {
+      "test": "batch.verify_writes",
+      "operations": ["Writer.mode", "Writer.save"],
+      "result": "Matches",
+      "scope": "Five kinds of refused Parquet write leave three saved rows in place, four of them in overwrite mode. A failure inside a task is reported as unknown."
+    },
+    {
       "test": "batch.verify_errors",
       "operations": ["QueryError.kind"],
       "result": "Matches",
@@ -99,6 +105,6 @@
     "Query.try_limit", "call", "lit_i64", "lit_str",
     "Query.collect_as", "scalar", "derive_row",
     "Client.close", "Client.close_quiet", "Client.config_get", "Client.within", "config_get", "connect", "with_client",
-    "table", "Query.write", "Writer.mode", "Writer.save"
+    "table", "Query.write"
   ]
 }

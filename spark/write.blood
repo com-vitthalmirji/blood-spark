@@ -3,14 +3,51 @@ namespace spark
 /// Only an explicit Overwrite may replace data. Append is never retried.
 pub enum SaveMode { ErrorIfExists, Append, Overwrite }
 
-/// Unknown means the destination may have changed. Check it before retrying.
-pub enum WriteFailure { Invalid(str), Unknown, Cleanup }
+/// What a failed write left behind. Only `Unknown` may have changed the destination
+/// without finishing.
+pub enum WriteFailure {
+    /// The client found the problem and sent nothing.
+    Invalid(str),
+    /// Spark refused the plan before writing. The destination is as it was.
+    Refused(QueryError),
+    /// The destination may have changed. Check it before retrying.
+    Unknown(Failure),
+    /// The write finished, but Spark did not confirm the cleanup after it.
+    Cleanup(str),
+}
 
+/// A message that is safe to log. It has Spark's name for the error and not its text,
+/// which can contain paths and values. Read the text from the failure itself.
 pub fn WriteFailure.message(reason: WriteFailure) -> str {
     match reason {
         .Invalid(detail) => "write rejected: $detail",
-        .Unknown => "write outcome unknown, check the destination before retrying",
-        .Cleanup => "write completed but operation cleanup failed",
+        .Refused(e) => "write refused${named(e)}, nothing was written",
+        .Unknown(.Query(e)) => "write outcome unknown${named(e)}, check the destination before retrying",
+        .Unknown(_) => "write outcome unknown, check the destination before retrying",
+        .Cleanup(_) => "write completed but operation cleanup failed",
+    }
+}
+
+priv fn named(e: QueryError) -> str from {} {
+    if e.error_class is .Some(name) { " ($name)" } else { "" }
+}
+
+// Spark raises these while it checks the plan and the path, before it deletes or writes
+// anything. Calling a half-finished write refused would be worse than calling it unknown,
+// so a new kind has to be decided here and is never refused by default.
+priv fn refused_before_writing(kind: ErrorKind) -> bool from {} {
+    match kind {
+        .MissingColumn | .MissingTable | .MissingPath | .PathExists | .Syntax => true,
+        .Other => false,
+    }
+}
+
+// What a failed execution says about the destination.
+priv fn write_failure(reason: Failure) -> WriteFailure from {} {
+    match reason {
+        .Release(detail) => .Cleanup(detail.clone()),
+        .Query(e) if refused_before_writing(e.kind()) => .Refused(e.clone()),
+        other => .Unknown(other.clone()),
     }
 }
 
@@ -57,8 +94,5 @@ pub fn Writer.save(move writer: Writer, mut client: Client, move path: str)
     }
     try {
         let _ = execute(mut client, move plan, true)?
-    } catch {
-        Failure.Release(_) => fail WriteFailure.Cleanup,
-        _ => fail WriteFailure.Unknown,
-    }
+    } catch { reason => fail write_failure(reason) }
 }

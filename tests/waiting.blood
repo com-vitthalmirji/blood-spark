@@ -40,7 +40,7 @@ priv fn limited(mut client: spark.Client, path: str) -> bool
         }
         false
     } catch {
-        spark.WriteFailure.Unknown => true,
+        spark.WriteFailure.Unknown(spark.Failure.Limit(_)) => true,
         _ => false,
     }
     let quick = client.within(std.time.seconds(60)) { c => spark.scalar("SELECT 7L", mut c)? }

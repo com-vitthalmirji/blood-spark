@@ -431,11 +431,19 @@ the preview. Save defaults to `.ErrorIfExists`. Choose `.mode(.Append)` or
 `.mode(.Overwrite)` explicitly. Overwriting can destroy data. Spark and the
 storage provider determine commit and permission semantics.
 
-- `WriteFailure.Invalid` means the client rejected the request before submission.
-- `Unknown` means Spark may have changed the destination. Check it before retrying,
-  especially for appends. This includes errors reported by the server.
-- `Cleanup` means execution completed but operation release failed.
-  A later preview or session close can also fail after a successful save.
+| `WriteFailure` | What it means for the destination | What it carries |
+| --- | --- | --- |
+| `Invalid` | Unchanged. The client sent nothing. | What to fix |
+| `Refused` | Unchanged. Spark found the problem before writing. | A [`QueryError`](./sessions#acting-on-a-spark-error) |
+| `Unknown` | It may have changed. Check it before retrying, especially for appends. | The `Failure` behind it |
+| `Cleanup` | The write finished, but Spark did not confirm the cleanup. | What went wrong |
+
+`Refused` covers a missing column, table or input path, a syntax error and a destination that
+already exists. Every other error is `Unknown`, even if Spark probably wrote nothing.
+`message()` includes Spark's name for the error, such as `PATH_ALREADY_EXISTS`. It leaves out
+the full text, which can contain paths and values. Read that from the `message` inside.
+
+A later preview or session close can also fail after a successful save.
 
 ## Check a result contract
 
