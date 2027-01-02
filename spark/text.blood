@@ -1,0 +1,58 @@
+namespace spark
+
+// Clean-up steps for text columns. Each one takes and returns a typed expression, so they
+// can be chained and compared. `call` reaches every other Spark function by name.
+
+/// Remove spaces from both ends. Tabs and line breaks stay.
+pub fn TypedExpr.trim(move text: TypedExpr<str>) -> TypedExpr<str> from {} {
+    TypedExpr<str> { expr: call("trim", [text.expr]) }
+}
+
+/// Change every letter to lower case.
+pub fn TypedExpr.lower(move text: TypedExpr<str>) -> TypedExpr<str> from {} {
+    TypedExpr<str> { expr: call("lower", [text.expr]) }
+}
+
+/// Change every letter to upper case. The result can be longer than the input.
+pub fn TypedExpr.upper(move text: TypedExpr<str>) -> TypedExpr<str> from {} {
+    TypedExpr<str> { expr: call("upper", [text.expr]) }
+}
+
+/// Take `count` characters from `start`. The first character is 1, as in SQL, and 0 means
+/// the same. A negative start counts from the end, so -4 starts at the fourth last character.
+pub fn TypedExpr.substring(move text: TypedExpr<str>, start: i32, count: u32) -> TypedExpr<str> from {} {
+    // Spark takes a signed count. No text is longer than its largest one.
+    let most = if count > 2147483647u32 { 2147483647i32 } else { count.to_i32() }
+    TypedExpr<str> { expr: call("substring", [text.expr, literal_expr(.Integer(start)), literal_expr(.Integer(most))]) }
+}
+
+/// Count characters, not bytes. Spaces at the end count too.
+pub fn TypedExpr.length(move text: TypedExpr<str>) -> TypedExpr<i64> from {} {
+    // Spark returns an INT. Widen it, so that the result is the i64 the type promises.
+    let count = call("length", [text.expr])
+    let cast = spark.connect.Expression_Cast {
+        expr: .Some(std.Box.new(count.inner)),
+        cast_to_type: .Some(.TypeStr("bigint")),
+    }
+    TypedExpr<i64> { expr: Expr { inner: spark.connect.Expression { expr_type: .Some(.Cast(std.Box.new(move cast))) } } }
+}
+
+/// Replace every match of a Java regular expression. In the replacement, a dollar sign and a
+/// number insert that group of the match.
+pub fn TypedExpr.regexp_replace(move text: TypedExpr<str>, move pattern: str, move replacement: str) -> TypedExpr<str> from {} {
+    TypedExpr<str> { expr: call("regexp_replace", [text.expr, lit_str(pattern), lit_str(replacement)]) }
+}
+
+/// Join texts in order. The result is null if any of them is null. See `concat_ws`.
+pub fn concat(move parts: Vec<TypedExpr<str>>) -> TypedExpr<str> from {} {
+    let args: Vec<Expr> = Vec.new()
+    for part in move parts { args.push(part.expr) }
+    TypedExpr<str> { expr: call("concat", args) }
+}
+
+/// Join texts with a separator between them. Nulls are skipped, and empty texts are not.
+pub fn concat_ws(move separator: str, move parts: Vec<TypedExpr<str>>) -> TypedExpr<str> from {} {
+    let args: Vec<Expr> = [lit_str(separator)]
+    for part in move parts { args.push(part.expr) }
+    TypedExpr<str> { expr: call("concat_ws", args) }
+}

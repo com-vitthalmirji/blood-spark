@@ -106,6 +106,50 @@ pub fn verify_sides(mut c: spark.Client)
     if !refused { fail spark.Failure.Decode("an unclear column was accepted") }
 }
 
+@derive(Eq, spark.Row)
+priv struct Cleaned {
+    id: i64, trimmed: Option<str>, lowered: Option<str>, raised: Option<str>, first: Option<str>,
+    last: Option<str>, size: Option<i64>, digits: Option<str>, joined: Option<str>, spaced: str,
+}
+
+pub fn verify_text(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let rows = "SELECT * FROM VALUES (1L,'  Ana B-42 ','x'),(2L,'',''),(3L,NULL,'y'),(4L,'Stra\u{00df}e \u{0130}',NULL),(5L,'\t\u{00c9}t\u{00e9} 7','z') AS t(id,a,b)"
+    let a = spark.column<str>("a")
+    let b = spark.column<str>("b")
+    let plan = spark.query(rows.clone())?.select_expr([
+        spark.col("id"), a.clone().trim().alias("trimmed"), a.clone().lower().alias("lowered"),
+        a.clone().upper().alias("raised"), a.clone().substring(1, 3).alias("first"),
+        a.clone().substring(-2, 5).alias("last"), a.clone().length().alias("size"),
+        a.clone().regexp_replace("([0-9]+)", "<$$1>").alias("digits"),
+        spark.concat([a.clone(), b.clone()]).alias("joined"),
+        spark.concat_ws("|", [a.clone(), b]).alias("spaced"),
+    ]).order_by([spark.col("id")])
+    let sql = spark.query("""
+SELECT id, trim(a) AS trimmed, lower(a) AS lowered, upper(a) AS raised, substring(a, 1, 3) AS first,
+       substring(a, -2, 5) AS last, CAST(length(a) AS BIGINT) AS size,
+       regexp_replace(a, '([0-9]+)', '<$$1>') AS digits, concat(a, b) AS joined, concat_ws('|', a, b) AS spaced
+FROM ($rows) ORDER BY id
+""")?
+    let found = plan.collect_into<Cleaned>(mut c)?
+    if found.len() != 5 || found != sql.collect_into<Cleaned>(mut c)? { fail spark.Failure.Decode("text functions differ from SQL") }
+    let ana = Cleaned {
+        id: 1, trimmed: .Some("Ana B-42"), lowered: .Some("  ana b-42 "), raised: .Some("  ANA B-42 "), first: .Some("  A"),
+        last: .Some("2 "), size: .Some(11), digits: .Some("  Ana B-<42> "), joined: .Some("  Ana B-42 x"), spaced: "  Ana B-42 |x",
+    }
+    let missing = Cleaned {
+        id: 3, trimmed: .None, lowered: .None, raised: .None, first: .None,
+        last: .None, size: .None, digits: .None, joined: .None, spaced: "y",
+    }
+    if found[0] != ana || found[2] != missing { fail spark.Failure.Decode("unexpected clean text") }
+    if found[1].spaced != "|" || !(found[3].raised is .Some(r) && r.starts_with("STRASSE")) || !(found[4].trimmed is .Some(t) && t.starts_with("\t")) {
+        fail spark.Failure.Decode("unexpected empty text, letter case or tab")
+    }
+    // Chained steps stay typed, so the result can be compared.
+    let same = a.trim().lower().equal_to(spark.lit("ana b-42"))
+    if spark.query(rows)?.filter_expr(same).count(mut c)? != 1 { fail spark.Failure.Decode("chained text steps") }
+}
+
 priv fn overflow(mut c: spark.Client, ansi: bool, move plan: spark.Query, move sql: str, wrapped: i64)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
     let reference = spark.query(sql.clone())?
