@@ -25,6 +25,7 @@ The API may change before 1.0.0.
 
 ### Added
 
+- `nulls_first` and `nulls_last` choose where a sort puts nulls.
 - Text functions for `str` columns: `trim`, `lower`, `upper`, `substring`, `length`,
   `regexp_replace`, `concat` and `concat_ws`.
 - `Query.join_on` joins on columns with different names, using the names given with

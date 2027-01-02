@@ -680,6 +680,23 @@ pub fn Expr.desc(move e: Expr) -> Expr { sort_order(move e, .Descending) }
 /// Sort ascending on e, for Query.order_by - the same as passing e bare, stated explicitly.
 pub fn Expr.asc(move e: Expr) -> Expr { sort_order(move e, .Ascending) }
 
+/// Put nulls before all other values, as in `col("shipped_at").desc().nulls_first()`.
+/// Choose the direction first. Without one, the sort is ascending.
+pub fn Expr.nulls_first(move e: Expr) -> Expr { place_nulls(move e, .SortNullsFirst) }
+
+/// Put nulls after all other values, as in `col("due_at").asc().nulls_last()`.
+/// Choose the direction first. Without one, the sort is ascending.
+pub fn Expr.nulls_last(move e: Expr) -> Expr { place_nulls(move e, .SortNullsLast) }
+
+priv fn place_nulls(move e: Expr, nulls: spark.connect.Expression_SortOrder_NullOrdering) -> Expr {
+    let key = match e.inner.expr_type {
+        .Some(.SortOrder(so)) => so.view().to_owned(),
+        _ => sort_key(move e, .Ascending),
+    }
+    key.null_ordering = nulls
+    Expr { inner: spark.connect.Expression { expr_type: .Some(.SortOrder(std.Box.new(move key))) } }
+}
+
 /// Replace the select list with typed column expressions instead of SQL expression strings.
 /// Named `select_expr`, not `select`, since Blood has no overloading by parameter type and
 /// `Query.select` already owns that name.

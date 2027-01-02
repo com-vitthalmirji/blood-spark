@@ -239,3 +239,23 @@ test "counting and the empty check wrap the query and keep its values private" {
     let .Some(.Project(p)) = inner.view().rel_type else { fail Failure.Decode("expected a projection") }
     assert p.view().expressions.len() == 1
 }
+
+test "placing nulls keeps the direction and a bare key sorts ascending" {
+    let typed = column<i64>("d")
+    let q = table("t").order_by([
+        col("a").desc().nulls_first(), col("b").asc().nulls_last(), col("c").nulls_last(),
+        typed.desc().nulls_first(), col("e").desc().nulls_first().nulls_last(),
+    ])
+    let .Some(.Sort(s)) = q.relation.rel_type else { assert false; return }
+    let keys = s.view().order
+    assert keys.len() == 5
+    assert keys[0].direction is .Descending && keys[0].null_ordering is .SortNullsFirst
+    assert keys[1].direction is .Ascending && keys[1].null_ordering is .SortNullsLast
+    assert keys[2].direction is .Ascending && keys[2].null_ordering is .SortNullsLast
+    assert keys[3].direction is .Descending && keys[3].null_ordering is .SortNullsFirst
+    assert keys[4].direction is .Descending && keys[4].null_ordering is .SortNullsLast
+    for key in keys {
+        let .Some(child) = key.child else { assert false; return }
+        assert child.view().expr_type is .Some(.UnresolvedAttribute(_))
+    }
+}

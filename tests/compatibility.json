@@ -57,6 +57,12 @@
       "scope": "Inner, left, right and full joins on a condition and on a shared key, plus a cross join. Both sides have an id column, with repeated, null and unmatched keys and an empty right side. Also a self join, and a bare name that both sides have."
     },
     {
+      "test": "edges.verify_null_order",
+      "operations": ["Expr.nulls_first", "Expr.nulls_last"],
+      "result": "Matches",
+      "scope": "Both directions with nulls first and last, ties, a key without a direction and a typed column. Spark refuses a direction chosen after the place of the nulls."
+    },
+    {
       "test": "edges.verify_text",
       "operations": ["TypedExpr.trim", "TypedExpr.lower", "TypedExpr.upper", "TypedExpr.substring", "TypedExpr.length", "TypedExpr.regexp_replace", "concat", "concat_ws"],
       "result": "Matches",

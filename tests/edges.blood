@@ -107,6 +107,40 @@ pub fn verify_sides(mut c: spark.Client)
 }
 
 @derive(Eq, spark.Row)
+priv struct Placed { id: i64 }
+
+// Two nulls and two equal values, so the second key has to settle every tie.
+pub fn verify_null_order(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let rows = "SELECT * FROM VALUES (1L,5L),(2L,NULL),(3L,7L),(4L,NULL),(5L,5L) AS t(id,n)"
+    let n = spark.col("n")
+    let cases: Vec<(spark.Expr, str, Vec<i64>)> = [
+        (n.clone().asc().nulls_first(), "ASC NULLS FIRST", [2, 4, 1, 5, 3]),
+        (n.clone().asc().nulls_last(), "ASC NULLS LAST", [1, 5, 3, 2, 4]),
+        (n.clone().desc().nulls_first(), "DESC NULLS FIRST", [2, 4, 3, 1, 5]),
+        (n.clone().desc().nulls_last(), "DESC NULLS LAST", [3, 1, 5, 2, 4]),
+        (n.clone().nulls_last(), "NULLS LAST", [1, 5, 3, 2, 4]),
+        (n.clone().desc(), "DESC", [3, 1, 5, 2, 4]),
+        (spark.column<i64>("n").desc().nulls_first(), "DESC NULLS FIRST", [2, 4, 3, 1, 5]),
+    ]
+    for (key, clause, ids) in move cases {
+        let plan = spark.query(rows.clone())?.order_by([move key, spark.col("id")]).select(["id"])
+        let sql = spark.query("SELECT id FROM (SELECT * FROM ($rows) ORDER BY n $clause, id)")?
+        spark.check_semantics(mut c, plan, sql, true, clause)?
+        let found = plan.collect_into<Placed>(mut c)?
+        if found.len() != ids.len() { fail spark.Failure.Decode("$clause row count") }
+        for i in 0u64..ids.len() {
+            if found[i].id != ids[i] { fail spark.Failure.Decode("$clause wrong row at $i") }
+        }
+    }
+    // A direction chosen after the nulls must not quietly drop that choice.
+    let late = spark.query(rows)?.order_by([n.nulls_last().desc()])
+    let refused = try { let _ = late.collect(mut c)?
+        false } catch { spark.Failure.Query(_) => true, _ => ? }
+    if !refused { fail spark.Failure.Decode("a late direction was accepted") }
+}
+
+@derive(Eq, spark.Row)
 priv struct Cleaned {
     id: i64, trimmed: Option<str>, lowered: Option<str>, raised: Option<str>, first: Option<str>,
     last: Option<str>, size: Option<i64>, digits: Option<str>, joined: Option<str>, spaced: str,
