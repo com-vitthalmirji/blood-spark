@@ -25,6 +25,11 @@ priv fn limited(mut client: spark.Client, path: str) -> bool
         }
         false
     } catch { e => stopped(e, 2000) }
+    let counted = try {
+        // Spark skips columns a count does not need, so make it need the slow one.
+        let _ = client.within(std.time.seconds(2)) { c => slow(10)?.filter("waited <> ''").count(mut c)? }
+        false
+    } catch { e => stopped(e, 2000) }
     let unsent = try {
         client.within(std.time.seconds(0)) { c =>
             spark.query("SELECT 1L AS id")?.write("parquet").save(mut c, "$path-unsent")?
@@ -46,7 +51,7 @@ priv fn limited(mut client: spark.Client, path: str) -> bool
     let quick = client.within(std.time.seconds(60)) { c => spark.scalar("SELECT 7L", mut c)? }
     let after = slow(0)?.collect(mut client)?
     let waited = (std.sys.Clock.now() - start) / 1_000_000_000
-    inner && outer && unsent && stopped_write && quick is .Some(7) && after.len() == 4 && waited < 30
+    inner && outer && counted && unsent && stopped_write && quick is .Some(7) && after.len() == 4 && waited < 30
 }
 
 pub fn main() -> u8 {

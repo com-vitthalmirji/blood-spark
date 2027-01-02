@@ -124,3 +124,24 @@ pub fn Query.scalar(move q: Query, mut c: Client) -> Option<i64>
         _ => fail Failure.Decode("expected an integer"),
     }
 }
+
+// One row holding the number of rows in `q`.
+priv fn count_plan(q: Query) -> Query from {} { q.clone().group_by([]).count() }
+
+// At most one row with one fixed value. None of the query's own columns are fetched.
+priv fn any_row_plan(q: Query) -> Query from {} { q.clone().select_expr([lit_i64(1)]).limit(1u32) }
+
+/// How many rows the query returns. Spark runs the whole query to find out, and only
+/// the number comes back, so the limits of `collect` do not apply.
+pub fn Query.count(q: Query, mut c: Client) -> u64
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
+    if count_plan(q).scalar(mut c)? is .Some(n) && n >= 0 { return n.to_u64() }
+    fail Failure.Decode("expected a row count")
+}
+
+/// Whether the query returns no rows. Spark can stop at the first row it finds, but a
+/// sort, a join or a total before that still has to run.
+pub fn Query.is_empty(q: Query, mut c: Client) -> bool
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { Failure } {
+    any_row_plan(q).collect(mut c)?.is_empty()
+}
