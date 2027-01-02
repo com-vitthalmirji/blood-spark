@@ -138,7 +138,8 @@ priv fn check_fields(fields: Vec<RowField>, schema: arrow.Schema) fails { Failur
             .TimestampNtz => got.data_type is .Timestamp { timezone: .None, .. } ||
                 got.data_type is .Timestamp { timezone: .Some(""), .. },
             .BigInt => got.data_type is .Int64,
-            .Text => got.data_type is .Utf8,
+            // A server setting picks the size. The values are the same.
+            .Text => got.data_type is .Utf8 | .LargeUtf8,
             .Boolean => got.data_type is .Boolean,
             .Double => got.data_type is .Float64,
             .Decimal { precision, scale } => match got.data_type {
