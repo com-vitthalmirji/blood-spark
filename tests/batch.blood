@@ -269,12 +269,34 @@ priv fn verify(mut c: spark.Client)
     let rejected = try {
         let _ = spark.bound("SELECT ? AS id, missing", [.Text("private")])?.schema(mut c)?
         false
-    } catch { spark.Failure.Query(message) => message == "Spark request failed", _ => ? }
+    } catch { spark.Failure.Query(e) =>
+        e.message == "Spark request failed" && e.kind() == .MissingColumn, _ => ? }
     if !rejected { fail spark.Failure.Decode("expected a redacted analysis error") }
     let answer = spark.query("SELECT 1L")?.limit(2147483647u32).scalar(mut c)?
     if !(answer is .Some(1)) { fail spark.Failure.Decode("session recovery failed") }
     // This final check changes ANSI mode only in this disposable session.
     verify_overflow(mut c)?
+}
+
+priv fn refusal(mut c: spark.Client, move plan: spark.Query) -> spark.QueryError
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    try { let _ = plan.collect(mut c)? } catch { spark.Failure.Query(e) => return e.clone(), _ => ? }
+    fail spark.Failure.Decode("expected Spark to refuse the query")
+}
+
+// Spark sends its own name for an error beside the text. Check the names it really uses.
+priv fn verify_errors(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let column = refusal(mut c, spark.query("SELECT nope FROM VALUES (1L) AS t(id)")?)?
+    let table = refusal(mut c, spark.table("no_such_table"))?
+    let path = refusal(mut c, spark.read_parquet(["no-such-path"]))?
+    let syntax = refusal(mut c, spark.query("SELECT 1 1 1")?)?
+    let other = refusal(mut c, spark.query("SELECT CAST('x' AS BIGINT) AS id")?)?
+    let kinds = column.kind() == .MissingColumn && table.kind() == .MissingTable &&
+        path.kind() == .MissingPath && syntax.kind() == .Syntax && other.kind() == .Other
+    let named = column.error_class is .Some("UNRESOLVED_COLUMN.WITH_SUGGESTION") && column.sql_state is .Some("42703") &&
+        other.error_class is .Some("CAST_INVALID_INPUT") && other.sql_state is .Some("22018")
+    if !kinds || !named { fail spark.Failure.Decode("wrong error class or SQLSTATE") }
 }
 
 pub fn main() -> u8 {
@@ -286,6 +308,7 @@ pub fn main() -> u8 {
                 verify_files(mut c)?
                 verify_local_csv(mut c)?
                 verify_csv(mut c)?
+                verify_errors(mut c)?
                 verify(mut c)?
                 0u8
             }?

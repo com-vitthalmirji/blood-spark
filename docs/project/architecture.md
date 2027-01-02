@@ -89,6 +89,7 @@ Keep them out of new application-facing signatures.
 |---|---|
 | `spark/relation.blood` | Query construction, typed expressions, predicates and local input conversion |
 | `spark/transform.blood` | Table reads, joins, set operations and typed column transformations |
+| `spark/errors.blood` | The error class and SQLSTATE Spark sends with a failure |
 | `spark/statement.blood` | Telling a SQL query from a command |
 | `spark/analysis.blood` | Positional SQL values and schema inspection |
 | `spark/rows.blood` | Derived columns and checked result contracts |

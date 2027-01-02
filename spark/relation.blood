@@ -6,7 +6,7 @@ namespace spark
 pub enum Failure {
     Input(str),
     Connect(str),
-    Query(str),
+    Query(QueryError),
     Decode(str),
     Limit(str),
     Release(str),
@@ -17,7 +17,7 @@ pub fn Failure.message(e: Failure) -> str {
     match e {
         .Input(m) => "input: $m",
         .Connect(m) => "connect: $m",
-        .Query(m) => "query: $m",
+        .Query(reason) => "query: ${reason.message}",
         .Decode(m) => "decode: $m",
         .Limit(m) => "limit: $m",
         .Release(m) => "release: $m",

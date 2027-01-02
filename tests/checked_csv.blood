@@ -46,8 +46,8 @@ priv fn expect_csv_error(mut c: spark.Client, move plan: spark.Query, label: str
     let rejected = try {
         let _ = plan.collect(mut c)?
         false
-    } catch { spark.Failure.Query(message) => {
-        if message != "Spark request failed" { fail spark.Failure.Decode("unexpected CSV error for $label") }
+    } catch { spark.Failure.Query(e) => {
+        if e.message != "Spark request failed" { fail spark.Failure.Decode("unexpected CSV error for $label") }
         true
     }, _ => ? }
     if !rejected { fail spark.Failure.Decode("accepted $label") }

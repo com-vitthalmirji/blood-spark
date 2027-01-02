@@ -15,7 +15,7 @@ pub fn main() -> u8 {
                 if row.len() == 2 && row[0] is .I64(id) && row[1] is .I64(v) {
                     std.sys.Stdio.write_out("$id\t$v\n")?
                 } else {
-                    fail spark.Failure.Query("expected two integer columns")
+                    fail spark.Failure.Decode("expected two integer columns")
                 }
             }
             0u8

@@ -3,6 +3,12 @@
   "spark": "4.1.3",
   "cases": [
     {
+      "test": "batch.verify_errors",
+      "operations": ["QueryError.kind"],
+      "result": "Matches",
+      "scope": "A missing column, table and path, a syntax error and an invalid cast. Two cases also compare the exact error class and SQLSTATE."
+    },
+    {
       "test": "ingestion.verify_local_csv",
       "operations": ["values_csv", "read_csv", "Query.select"],
       "result": "Matches",

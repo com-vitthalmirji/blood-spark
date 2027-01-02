@@ -1,0 +1,91 @@
+namespace spark
+
+/// Why a query failed. Spark names most of its errors. The class and SQLSTATE are
+/// absent when Spark did not send them or when this client found the problem itself.
+pub struct QueryError {
+    pub message: str,
+    /// Spark's own name, such as `UNRESOLVED_COLUMN.WITH_SUGGESTION`. Newer servers can
+    /// send names this library has never seen.
+    pub error_class: Option<str> = .None,
+    /// The five-character SQL standard code, such as `42703`.
+    pub sql_state: Option<str> = .None,
+}
+
+/// The errors a caller most often handles. Everything else is `Other`, with its name
+/// still in `QueryError.error_class`.
+@derive(Copy, Eq)
+pub enum ErrorKind { MissingColumn, MissingTable, MissingPath, PathExists, Syntax, Other }
+
+/// Decide what to do about a failure without reading its text. Spark adds details to
+/// some names after a dot, and those do not change the kind.
+pub fn QueryError.kind(e: QueryError) -> ErrorKind from {} {
+    let .Some(name) = e.error_class else { return .Other }
+    match name.split(".")[0] {
+        "UNRESOLVED_COLUMN" => .MissingColumn,
+        "TABLE_OR_VIEW_NOT_FOUND" => .MissingTable,
+        "PATH_NOT_FOUND" => .MissingPath,
+        "PATH_ALREADY_EXISTS" => .PathExists,
+        "PARSE_SYNTAX_ERROR" => .Syntax,
+        _ => .Other,
+    }
+}
+
+// A problem this client found, so there is no Spark name for it.
+priv fn query_failure(move message: str) -> Failure from {} { .Query(QueryError { message }) }
+
+// Names are printed and compared, so accept only the characters Spark uses in them.
+priv fn is_name(text: str) -> bool from {} {
+    let bytes: [u8] = text
+    for c in bytes {
+        if !((c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9') || c == '_' || c == '.') { return false }
+    }
+    bytes.len > 0
+}
+
+// One entry of google.rpc.ErrorInfo.metadata.
+priv fn read_entry(data: [u8], move entry: proto.Reader) -> (str, str) from {} fails { proto.Error } {
+    let r = entry
+    let key = ""
+    let value = ""
+    while r.next(data)? is .Some(f) {
+        match f.number() {
+            1 => key = r.string(data, f)?,
+            2 => value = r.string(data, f)?,
+            _ => {},
+        }
+    }
+    (key, value)
+}
+
+// The class and SQLSTATE in a google.rpc.ErrorInfo. Spark also sends the values that
+// went into the message. Those can be the caller's own data, so they stay here.
+priv fn read_error_info(data: [u8]) -> (Option<str>, Option<str>) from {} fails { proto.Error } {
+    let r = proto.Reader.new(data, proto.Options.standard())?
+    let domain = ""
+    let class: Option<str> = .None
+    let state: Option<str> = .None
+    while r.next(data)? is .Some(f) {
+        match f.number() {
+            2 => domain = r.string(data, f)?,
+            3 => {
+                let (key, value) = read_entry(data, r.child(data, f)?)?
+                if key == "errorClass" && is_name(value) { class = .Some(value) }
+                else if key == "sqlState" && value.len() == 5 && is_name(value) { state = .Some(value) }
+            },
+            _ => {},
+        }
+    }
+    if domain == "org.apache.spark" { (class, state) } else { (.None, .None) }
+}
+
+// Missing or damaged details must never hide the failure they belong to.
+priv fn query_error(status: grpc.Status) -> QueryError from {} {
+    let plain = QueryError { message: status.message.clone() }
+    let .Some(details) = status.details() else { return plain }
+    for detail in details.details {
+        if detail.type_url != grpc.ERROR_INFO_TYPE_URL { continue }
+        let (error_class, sql_state) = read_error_info(detail.value) catch { proto.Error { .. } => return plain }
+        return QueryError { message: status.message.clone(), error_class, sql_state }
+    }
+    plain
+}

@@ -108,8 +108,8 @@ priv fn next_reply(mut r: Replies, mut c: Client) -> Option<spark.connect.Execut
 // Check who sent a reply before it can move the position Spark resumes from.
 priv fn accept(mut r: Replies, mut c: Client, reply: spark.connect.ExecutePlanResponse) fails { Failure } {
     observe(mut c, reply.session_id, reply.server_side_session_id)?
-    if reply.operation_id != r.id { fail Failure.Query("unexpected Spark operation") }
-    if r.complete { fail Failure.Query("unexpected response after ResultComplete") }
+    if reply.operation_id != r.id { fail query_failure("unexpected Spark operation") }
+    if r.complete { fail query_failure("unexpected response after ResultComplete") }
     r.complete = reply.response_type is .Some(.ResultComplete(_))
     r.last = .Some(reply.response_id.clone())
     r.hasty_ends = 0
@@ -124,7 +124,7 @@ priv fn resume(mut r: Replies, mut c: Client)
     let waited = now.saturating_sub(r.opened)
     if waited >= WAIT_NS { check_answering(mut c)? }
     if waited < HASTY_NS {
-        if r.hasty_ends == HASTY_ENDS { fail Failure.Query("missing ResultComplete") }
+        if r.hasty_ends == HASTY_ENDS { fail query_failure("missing ResultComplete") }
         r.hasty_ends += 1
     } else {
         r.hasty_ends = 0

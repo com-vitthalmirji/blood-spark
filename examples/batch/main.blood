@@ -29,7 +29,7 @@ pub fn main() -> u8 {
             let output = "$root/totals"
             let rows = spark.with_client<Vec<Total>>("127.0.0.1", port) { client =>
                 try { totals(root).write("parquet").save(mut client, output.clone())? } catch {
-                    reason => fail spark.Failure.Query(reason.message()),
+                    reason => fail spark.Failure.Query(spark.QueryError { message: reason.message() }),
                 }
                 spark.read_parquet([output])
                     .order_by([spark.col("country").asc()])

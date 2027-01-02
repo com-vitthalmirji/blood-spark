@@ -103,10 +103,37 @@ description, or match the variant to decide what to do.
 | --- | --- |
 | `Input` | Local validation, reading a file or building a literal relation failed. |
 | `Connect` | Session setup or opening the channel failed. |
-| `Query` | A Spark request or response stream failed, including a rejected plan or a lost connection. |
+| `Query` | A Spark request or response stream failed, including a rejected plan or a lost connection. Carries a [`QueryError`](#acting-on-a-spark-error). |
 | `Decode` | Arrow decoding failed or the result had the wrong shape or type. |
 | `Limit` | The result exceeded 100 rows or 1 MiB of cumulative Arrow IPC data, or the time given to `within` passed. |
 | `Release` | Spark did not confirm operation or session release after success. |
+
+### Acting on a Spark error
+
+Spark names most of its errors. Use the name to decide what to do, because the text
+changes between Spark versions. This treats a missing path as no rows and passes every
+other failure on:
+
+```blood
+let rows = try { spark.read_parquet([path]).collect(mut client)? } catch {
+    spark.Failure.Query(e) if e.kind() == .MissingPath => [],
+    _ => ?,
+}
+```
+
+| Part | Example | When it is absent |
+| --- | --- | --- |
+| `message` | Text for people. It can contain your data. | Never |
+| `error_class` | `UNRESOLVED_COLUMN.WITH_SUGGESTION` | Spark did not send it, or the client found the problem itself. |
+| `sql_state` | `42703` | The same. |
+
+`kind()` covers the errors you are most likely to handle: `MissingColumn`, `MissingTable`,
+`MissingPath`, `PathExists` and `Syntax`. Everything else is `Other`, and `error_class` still
+has its name.
+
+Spark also sends the values that went into the message. The client does not keep them. For
+queries with [bound values](./queries#bind-values-and-inspect-a-plan) the text is replaced, and the class and
+SQLSTATE stay available.
 
 `with_client` attempts release once and closes the channel even if release fails. If both
 the body and release fail, the original error wins, including decoder errors from

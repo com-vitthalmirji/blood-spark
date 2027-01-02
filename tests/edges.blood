@@ -57,7 +57,7 @@ priv fn overflow(mut c: spark.Client, ansi: bool, move plan: spark.Query, move s
                 let _ = query.scalar(mut c)?
                 false
             } catch {
-                spark.Failure.Query(message) => message.contains("ARITHMETIC_OVERFLOW"),
+                spark.Failure.Query(e) => e.error_class is .Some("ARITHMETIC_OVERFLOW"),
                 _ => ?,
             }
             if !rejected { fail spark.Failure.Decode("expected arithmetic overflow for $sql") }
