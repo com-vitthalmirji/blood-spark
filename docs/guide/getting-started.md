@@ -1,18 +1,31 @@
 ---
 title: Try it in 5 minutes
-description: Start Spark Connect, run SQL with bspark and build the same query in Blood.
+description: Get 45 from a real Spark Connect server, filter three rows and run the same query in Blood.
 ---
 
 # Try it in 5 minutes
 
-Go from a clean checkout to a real Spark Connect query, then build the same query in a
-standalone Blood program. Spark generates all the data. You need Docker, Git, curl and a
-working C toolchain. The first run downloads Spark and the Blood packages.
+Add ten numbers, then build a small table and filter it. Spark generates
+the data, so you can start without a file or a cloud account.
 
-## 1. Start Spark
+You need Docker and a terminal. The prebuilt CLI runs without a Blood
+compiler or local JVM. The first image download can take longer than five minutes.
 
-Use macOS on Apple silicon or Linux on x86-64 or ARM64. Keep one terminal open through
-the walkthrough.
+## 1. Install bspark
+
+Use Homebrew on Apple silicon with macOS 15 or later, or Linux x86-64.
+
+```sh
+brew tap com-vitthalmirji/blood-spark https://github.com/com-vitthalmirji/blood-spark.git
+brew install com-vitthalmirji/blood-spark/bspark
+```
+
+Already have `bspark` and Spark Connect? [Run the first query](#run-sql). For [Linux without Homebrew](/guide/installation#linux-without-homebrew)
+or a [source build](/guide/installation#build-from-source), follow the installation guide and come back here.
+
+## 2. Start Spark
+
+Skip this step if you already have Spark Connect at `127.0.0.1:15002`.
 
 ```sh
 docker run -d --rm --name bspark-demo -p 127.0.0.1:15002:15002 \
@@ -20,53 +33,20 @@ docker run -d --rm --name bspark-demo -p 127.0.0.1:15002:15002 \
   /opt/spark/sbin/start-connect-server.sh
 ```
 
-A container ID means Docker started the process. Run `docker logs bspark-demo` and look
-for **Spark Connect server started** before sending a query.
+Check `docker logs bspark-demo` for `Spark Connect server started`. The client
+uses plaintext, so keep the demo on localhost.
 
-::: tip Already running Spark Connect?
-Skip Docker if your server listens on `127.0.0.1:15002`. For another trusted endpoint,
-put `--host HOST --port PORT` before the CLI subcommand. The starter program below takes
-its host and port in `spark.with_client`. See [configuration](./configuration) for
-connection limits.
-:::
-
-## 2. Get bspark
-
-::: tip Prefer a package?
-Homebrew and Linux release packages install `bspark` without a local build; see
-[Installation](./installation). This guide still uses the checkout in step 4 for the
-standalone Blood example.
-:::
-
-If `blood --version` already reports 0.0.30, skip the installer.
+## 3. Get your first result {#run-sql}
 
 ```sh
-curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.30/tools/install/install.sh -o install-blood.sh
-sh install-blood.sh --version 0.0.30
-export PATH="$HOME/.blood/bin:$PATH"
+bspark scalar "SELECT sum(id) FROM range(10)"
 ```
 
-Build the CLI in a fresh checkout. If you already have the repository, start at
-`blood pkg fetch` from its root.
+Expect **45**. Spark adds 0 through 9. Use `scalar` for one integer or null.
+Switch to `sql` for rows.
 
 ```sh
-git clone --depth 1 https://github.com/com-vitthalmirji/blood-spark.git
-cd blood-spark
-blood pkg fetch
-blood build bspark.main -o ./bspark
-```
-
-## 3. Run SQL
-
-```sh
-./bspark scalar "SELECT sum(id) FROM range(10)"
-```
-
-Spark generates the integers 0 through 9. Their sum is **45**.
-Use `sql` to see several rows and columns.
-
-```sh
-./bspark sql "SELECT id, id * 10 AS v FROM range(3)"
+bspark sql "SELECT id, id * 10 AS v FROM range(3) ORDER BY id"
 ```
 
 ```text
@@ -75,85 +55,101 @@ Use `sql` to see several rows and columns.
 2   20
 ```
 
-The first column is the ID from `range(3)`. The second is the expression `id * 10`, named
-`v`. The CLI separates columns with tabs.
+## 4. Make it yours
 
-## 4. Run the same query in Blood {#first-query}
-
-Use the starter from the `main` checkout in step 2. It pins the Spark library to
-v0.3.0. That tag uses an Arrow function renamed in Blood 0.0.29. Install
-0.0.28 alongside 0.0.30 and select it only for the starter. The starter bundled
-inside the v0.3.0 source archive still points to v0.1.0 and uses an older manifest format.
-
-From the checkout root, copy both files into a new directory beside the
-repository. This gives your program its own package and lock file.
+Which row disappears if you keep only the even IDs?
 
 ```sh
-mkdir ../first_query &&
-  cp examples/first_query/*.blood ../first_query/ &&
-  cd ../first_query &&
-  blood toolchain install 0.0.28 &&
-  BLOOD_TOOLCHAIN=0.0.28 blood pkg lock &&
-  BLOOD_TOOLCHAIN=0.0.28 blood run
+bspark sql "SELECT id, id * 10 AS v FROM range(3) WHERE id % 2 = 0 ORDER BY id"
 ```
-
-You should see the same three rows as before.
-
-Here is the complete `main.blood` you just ran.
-
-<<< @/../examples/first_query/main.blood{blood}
-
-`with_client` opens a session and attempts to close it even on failure. `select` defines
-the columns and `order_by` sorts the rows by ID. `collect` sends the plan to Spark and
-decodes the Arrow result. The loop checks that both cells are 64-bit integers before
-printing them.
-
-::: details How the starter gets its dependencies
-The manifest pins the Spark library to the v0.3.0 source tag and Blood to 0.0.28. It lists the capabilities
-required by the client and its dependencies, including the network access needed for Spark
-Connect. Review them before using the starter in another project. Keep the generated
-`package.lock` with your program to reuse the resolved versions.
-
-<<< @/../examples/first_query/package.blood{blood}
-:::
-
-## 5. Keep only the even IDs
-
-In your copy of `main.blood`, add this line between `spark.query(...)?` and
-`.select(...)`.
-
-```blood
-.filter("id % 2 = 0")
-```
-
-Run `BLOOD_TOOLCHAIN=0.0.28 blood run` again. Spark filters the rows before returning them.
 
 ```text
 0   0
 2   20
 ```
 
+You just ran a filter, a calculation and a sort on Spark. If you started the
+demo, run `docker stop bspark-demo` to remove it, or leave it running for Blood.
+
+## Run the same query in Blood {#first-query}
+
+Keep Spark running on port 15002. This optional step builds a standalone
+program with the released Spark library. You need `curl` and a C toolchain.
+
+### Get the starter
+
+In a fresh directory outside any Blood workspace, download the two files
+from [the current starter](https://github.com/com-vitthalmirji/blood-spark/tree/main/examples/first_query).
+It pins **blood-spark v0.3.0** and **Blood 0.0.28**. The starter bundled in
+the older source archive points to a different tag.
+
+```sh
+mkdir first_query && cd first_query &&
+base=https://raw.githubusercontent.com/com-vitthalmirji/blood-spark/main/examples/first_query &&
+curl -fsSLO "$base/main.blood" && curl -fsSLO "$base/package.blood"
+```
+
+::: details New to Blood? Install the compiler first
+If you already have the Blood launcher, skip this install. Otherwise, run
+the [Blood installer](https://github.com/anomalyco/blood/releases/tag/v0.0.28)
+in the same terminal.
+
+```sh
+curl -fsSL https://raw.githubusercontent.com/anomalyco/blood/v0.0.28/tools/install/install.sh -o install-blood.sh &&
+  sh install-blood.sh --version 0.0.28
+export PATH="$HOME/.blood/bin:$PATH"
+```
+:::
+
+### Run the program
+
+```sh
+blood toolchain install 0.0.28 &&
+  BLOOD_TOOLCHAIN=0.0.28 blood pkg lock &&
+  BLOOD_TOOLCHAIN=0.0.28 blood run
+```
+
+Expect the original three rows. Here is the query in `main.blood`.
+
+<<< @/../examples/first_query/main.blood#query{blood}
+
+`with_client` opens a session and handles cleanup. `select` defines the columns,
+`order_by` sorts by ID and `collect` sends the plan to Spark.
+
+### Make the same change
+
+Add one line between `spark.query(...)?` and `.select(...)` in `main.blood`.
+
+```blood
+.filter("id % 2 = 0")
+```
+
+Run `BLOOD_TOOLCHAIN=0.0.28 blood run` again. You should see just IDs 0 and 2.
+Stop the demo with `docker stop bspark-demo` when you finish.
+
+::: details How the starter gets its dependencies
+The manifest grants the client and its dependencies access to services
+such as the network. Keep the generated `package.lock` with your program
+to reuse the resolved versions.
+
+<<< @/../examples/first_query/package.blood{blood}
+:::
+
 ## Troubleshooting
 
-| Symptom | What to check |
+| What happened | What to try |
 | --- | --- |
-| `bspark: decode:` after `scalar` | Spark returned a result that the command could not read. For example, `SELECT id FROM range(2)` returns two rows. Use `./bspark sql "SELECT id FROM range(2)"` to see both. |
-| `bspark: query:` with `UNRESOLVED_COLUMN` | Spark could not resolve a name. The column in `range(2)` is `id`. Try `./bspark scalar "SELECT sum(id) FROM range(2)"` to get 1. |
-| `bspark: limit:` | The result exceeded 100 rows or 1 MiB of Arrow data. To count all rows, try `./bspark scalar "SELECT count(*) FROM range(101)"`. For a preview, order the rows and add `LIMIT 2`. |
-| `blood` is missing | Run `export PATH="$HOME/.blood/bin:$PATH"` in this terminal and check `blood --version`. |
-| A dependency is missing from the cache | Run `blood pkg fetch` in the checkout, then repeat the build. |
-| The container name is taken | Run `docker ps -a --filter name=bspark-demo`. Reuse your running demo if it already serves port 15002. |
-| Connection refused or an HTTP/2 error during startup | Check `docker logs bspark-demo` and `docker port bspark-demo`. Retry `./bspark scalar 'SELECT 1'` from the checkout when Spark is ready. |
-| Blood asks for dependency grants | Check that you copied both starter files, including `package.blood`, into a directory outside the workspace. Run `BLOOD_TOOLCHAIN=0.0.28 blood pkg lock` there. |
+| `bspark: command not found` | Check `command -v bspark`. Follow [installation](./installation) in the same terminal. |
+| Docker says the name is taken | Run `docker ps -a --filter name=bspark-demo`. Reuse the demo if it is running. |
+| Connection refused or HTTP/2 error | Check `docker logs bspark-demo` and `docker port bspark-demo`. When Spark is ready, run `bspark scalar "SELECT 1"`. |
+| `bspark: decode:` from `scalar` | Use `bspark sql "SELECT id FROM range(2)"` for several rows. |
+| `UNRESOLVED_COLUMN` | The column in `range` is `id`. Try `bspark scalar "SELECT sum(id) FROM range(2)"` and expect 1. |
+| `bspark: limit:` | Reads allow 100 rows and 1 MiB of Arrow IPC data. Use `ORDER BY id LIMIT 2` for a preview or `bspark scalar "SELECT count(*) FROM range(101)"` for the total. |
+| Blood reports a missing grant or package | Check that both starter files are together outside the checkout. Run `BLOOD_TOOLCHAIN=0.0.28 blood pkg lock` there. |
+| Blood cannot find `union_by_name` or `collect_projected` | Those examples use [the source checkout](./installation#build-from-source) with Blood 0.0.30. |
 
-## Finish or keep exploring
+## Keep exploring
 
-Return to the checkout with `cd ../blood-spark`. Try
-[ranking failed jobs from a CSV](./examples#which-two-jobs-failed-most-often).
-Change one argument to rank successful runs instead.
-
-You can also explore [grouping rows](./queries#grouping-aggregating-and-ordering),
-[reading files](./examples#reading-csv-and-parquet) or [reusing a session](./sessions).
-
-Stop the demo with `docker stop bspark-demo` when you finish. The container is removed and
-your files remain. Run step 1 again to restart it.
+Try [word count in three languages](/#word-count-the-same-server-three-clients),
+[rank failed jobs from a CSV](./examples#which-two-jobs-failed-most-often)
+or [reuse one session for two queries](./sessions).
