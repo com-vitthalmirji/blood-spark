@@ -19,6 +19,8 @@ The API may change before 1.0.0.
   a parenthesis or a comment. An `INSERT` after `WITH` is still refused.
 - `Failure.Query` carries a `QueryError` instead of text. Use `reason.message` where you read
   the text before, or `Failure.message`, which is unchanged.
+- `WriteFailure.Refused` says that Spark refused a write before changing the destination.
+  `Unknown` and `Cleanup` now carry their reason.
 - Typed rows read text from servers that set `spark.sql.execution.arrow.useLargeVarTypes`.
 
 ### Added

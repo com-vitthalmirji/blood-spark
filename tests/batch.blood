@@ -299,6 +299,39 @@ priv fn verify_errors(mut c: spark.Client)
     if !kinds || !named { fail spark.Failure.Decode("wrong error class or SQLSTATE") }
 }
 
+priv fn save(mut c: spark.Client, move plan: spark.Query, path: str, move mode: spark.SaveMode) -> Option<spark.WriteFailure>
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } {
+    try {
+        plan.write("parquet").mode(mode).save(mut c, path.clone())?
+        .None
+    } catch { reason => .Some(reason.clone()) }
+}
+
+// Refused must mean that the destination is as it was. Anything less certain is unknown.
+priv fn verify_writes(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let path = "write-reasons"
+    let good = spark.query("SELECT id FROM range(3)")?
+    if save(mut c, good.clone(), path, .ErrorIfExists) is .Some(_) { fail spark.Failure.Decode("first write failed") }
+    let again = save(mut c, good.clone(), path, .ErrorIfExists)
+    if !(again is .Some(.Refused(e)) && e.kind() == .PathExists) { fail spark.Failure.Decode("existing path") }
+    let refused: Vec<(spark.Query, spark.ErrorKind)> = [
+        (spark.query("SELECT nope FROM VALUES (1L) AS t(id)")?, .MissingColumn),
+        (spark.table("no_such_table"), .MissingTable),
+        (spark.read_parquet(["no-such-path"]), .MissingPath),
+        (spark.query("SELECT 1 1 1")?, .Syntax),
+    ]
+    for (plan, kind) in move refused {
+        // Overwrite is the dangerous mode, so the old rows must survive every refusal.
+        let reason = save(mut c, plan, path, .Overwrite)
+        if !(reason is .Some(.Refused(e)) && e.kind() == kind) { fail spark.Failure.Decode("expected a refused write") }
+        if spark.read_parquet([path.clone()]).collect(mut c)?.len() != 3 { fail spark.Failure.Decode("a refused write changed the data") }
+    }
+    // This one fails in a task, after the write has started.
+    let late = save(mut c, spark.query("SELECT id, assert_true(id < 2) AS ok FROM range(3)")?, "write-late", .ErrorIfExists)
+    if !(late is .Some(.Unknown(spark.Failure.Query(_)))) { fail spark.Failure.Decode("expected an unknown write") }
+}
+
 pub fn main() -> u8 {
     provide { std.sys.Host, http.DnsLookup } {
         try {
@@ -309,6 +342,7 @@ pub fn main() -> u8 {
                 verify_local_csv(mut c)?
                 verify_csv(mut c)?
                 verify_errors(mut c)?
+                verify_writes(mut c)?
                 verify(mut c)?
                 0u8
             }?

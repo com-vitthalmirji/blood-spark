@@ -58,3 +58,35 @@ test "write modes require explicit intent and blank formats fail locally" {
     } catch { WriteFailure.Invalid(_) => true, _ => ? }
     assert rejected
 }
+
+priv fn outcome(class: str) -> WriteFailure {
+    write_failure(.Query(QueryError { message: "private path", error_class: .Some(class.clone()) }))
+}
+
+test "only errors Spark raises before writing count as refused" {
+    for class in ["UNRESOLVED_COLUMN.WITH_SUGGESTION", "TABLE_OR_VIEW_NOT_FOUND", "PATH_NOT_FOUND", "PATH_ALREADY_EXISTS", "PARSE_SYNTAX_ERROR"] {
+        let reason = outcome(class)
+        assert reason is .Refused(e) && e.message == "private path"
+        assert reason.message() == "write refused ($class), nothing was written"
+    }
+    for class in ["CAST_INVALID_INPUT", "TASK_WRITE_FAILED", "BRAND_NEW"] {
+        let reason = outcome(class)
+        assert reason is .Unknown(.Query(e)) && e.message == "private path"
+        assert reason.message() == "write outcome unknown ($class), check the destination before retrying"
+    }
+}
+
+test "a write with no Spark error name stays unknown and keeps its reason" {
+    let lost = write_failure(query_failure("private host went away"))
+    assert lost is .Unknown(.Query(e)) && e.message == "private host went away"
+    assert lost.message() == "write outcome unknown, check the destination before retrying"
+    let late = write_failure(.Limit("stopped waiting"))
+    assert late is .Unknown(.Limit("stopped waiting"))
+    assert late.message() == lost.message()
+}
+
+test "a cleanup failure after a finished write keeps its reason" {
+    let reason = write_failure(.Release("private detail"))
+    assert reason is .Cleanup("private detail")
+    assert !reason.message().contains("private")
+}
