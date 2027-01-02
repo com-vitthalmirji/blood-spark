@@ -220,3 +220,22 @@ test "binary columns fail before decoding even in an empty later batch" {
         assert rejected
     }
 }
+
+test "counting and the empty check wrap the query and keep its values private" {
+    let q = bound("SELECT ? AS id", [.Long(7)])?
+    let total = count_plan(q)
+    assert total.sensitive
+    let .Some(.Aggregate(a)) = total.relation.rel_type else { fail Failure.Decode("expected a total") }
+    let a = a.view()
+    assert a.grouping_expressions.is_empty() && a.aggregate_expressions.len() == 1
+    assert a.input is .Some(input) && input.view().rel_type is .Some(.Sql(_))
+
+    let any = any_row_plan(q)
+    assert any.sensitive
+    let .Some(.Limit(l)) = any.relation.rel_type else { fail Failure.Decode("expected a limit") }
+    let l = l.view()
+    assert l.limit == 1
+    let .Some(inner) = l.input else { fail Failure.Decode("expected an input") }
+    let .Some(.Project(p)) = inner.view().rel_type else { fail Failure.Decode("expected a projection") }
+    assert p.view().expressions.len() == 1
+}

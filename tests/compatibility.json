@@ -9,6 +9,12 @@
       "scope": "Five kinds of refused Parquet write leave three saved rows in place, four of them in overwrite mode. A failure inside a task is reported as unknown."
     },
     {
+      "test": "aggregates.verify_counts",
+      "operations": ["Query.count", "Query.is_empty", "Query.limit", "Query.filter"],
+      "result": "Matches",
+      "scope": "Queries of 0, 1, 100, 101 and 150 rows with a sort, a repeated column name and a null column. A limit and a filter before the count, and a missing column."
+    },
+    {
       "test": "batch.verify_errors",
       "operations": ["QueryError.kind"],
       "result": "Matches",
@@ -101,7 +107,7 @@
   ],
   "unverified": [
     "Decimal.to_str", "Timestamp.to_str", "Failure.message", "WriteFailure.message",
-    "Expr.eq_null_safe", "Expr.equal_to", "Expr.gt", "GroupedQuery.agg", "Query.filter",
+    "Expr.eq_null_safe", "Expr.equal_to", "Expr.gt", "GroupedQuery.agg",
     "Query.try_limit", "call", "lit_i64", "lit_str",
     "Query.collect_as", "scalar", "derive_row",
     "Client.close", "Client.close_quiet", "Client.config_get", "Client.within", "config_get", "connect", "with_client",

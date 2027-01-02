@@ -24,7 +24,7 @@ it again each time you collect. `FROM` at the start is refused for the same reas
 | Start | `table`, `bound`, `query`, `values`, `values_str`, `values_csv`, `read`, `read_csv`, `read_csv_checked`, `read_parquet`, `read_text` |
 | Shape | `join`, `union`, `union_by_name`, `distinct`, `with_column`, `select`, `filter`, `filter_expr`, `limit`, `group_by`, `agg_expr`, `agg`, `order_by` |
 | Expressions | `column`, `literal_column`, `col`, `explode`, `split`, `.equal_to`, `.not_equal_to`, `.lt`, `.le`, `.gt`, `.ge`, `.alias`, `.desc`, `.asc`, `lit`, `lit_i64`, `lit_str` |
-| Run | `schema`, `write(...).save`, `collect_projected`, `collect_into`, `collect_checked`, `collect`, `collect_batches`, `collect_as`, `scalar` |
+| Run | `schema`, `write(...).save`, `collect_projected`, `collect_into`, `collect_checked`, `collect`, `collect_batches`, `collect_as`, `scalar`, `count`, `is_empty` |
 
 See [Save a batch](#save-a-batch-and-preview-two-rows) for a complete pipeline.
 
@@ -352,6 +352,26 @@ number's type from the column. A null on either side never passes the filter.
 Blood checks the operand types and restricts this sum to `i64`. Spark resolves
 the actual column names and types when the plan runs. A misspelled column
 or a valid ID assigned to the wrong field still needs a data check.
+
+## Count rows
+
+Inside `with_client`, ask for the number of rows, or only whether there are any:
+
+```blood
+let late = spark.table("orders").filter("shipped_at > due_at")
+if !late.is_empty(mut client)? {
+    let total = late.count(mut client)?
+    std.sys.Stdio.eprintln("$total late orders")
+}
+```
+
+Both leave the query usable, and the 100-row limit of `collect` does not apply. Each call
+runs the query again, so the data can change between two calls. `count` reads everything the
+query needs. `is_empty` can stop at the first row, but a sort, a join or a total before that
+still has to run.
+
+`group_by(["shop"]).count()` is different. It adds a count for every group to the plan and
+runs nothing.
 
 ## Read one integer from a plan
 

@@ -94,6 +94,29 @@ ORDER BY id
     ], "union by name")?
 }
 
+// Sizes on both sides of the limit that collect has.
+pub fn verify_counts(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    for size in [0u64, 1, 100, 101, 150] {
+        let q = spark.query("SELECT id, id AS id, CAST(NULL AS STRING) AS note FROM range($size) ORDER BY 1 DESC")?
+        if q.count(mut c)? != size || q.is_empty(mut c)? != (size == 0) {
+            fail spark.Failure.Decode("wrong count for $size rows")
+        }
+    }
+    let all = spark.query("SELECT id FROM range(150)")?
+    let few = all.clone().limit(5u32)
+    let none = all.clone().filter("id < 0")
+    if few.count(mut c)? != 5 || none.count(mut c)? != 0 || !none.is_empty(mut c)? {
+        fail spark.Failure.Decode("wrong count after a limit or a filter")
+    }
+    let missing = all.select(["nope"])
+    let counted = try { let _ = missing.count(mut c)?
+        false } catch { spark.Failure.Query(e) => e.kind() == .MissingColumn, _ => ? }
+    let checked = try { let _ = missing.is_empty(mut c)?
+        false } catch { spark.Failure.Query(e) => e.kind() == .MissingColumn, _ => ? }
+    if !counted || !checked { fail spark.Failure.Decode("a count hid a missing column") }
+}
+
 pub fn verify_aggregates(mut c: spark.Client)
     needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
     check_named_union(mut c)?
