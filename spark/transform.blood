@@ -12,18 +12,57 @@ pub fn table(move identifier: str) -> Query from {} {
     } }
 }
 
-/// A shared key appears once in the output. Left retains unmatched left rows.
-pub enum JoinKind { Inner, Left }
+/// Which rows without a match stay in the result. Their missing side is null.
+pub enum JoinKind {
+    /// Only rows that match.
+    Inner,
+    /// Also every left row without a match.
+    Left,
+    /// Also every right row without a match.
+    Right,
+    /// Also every row without a match, from both sides.
+    Full,
+}
 
-/// Match rows by equality on one shared column. Null keys do not match.
-/// Rename ambiguous non-key columns before joining.
-pub fn Query.join(move left: Query, move right: Query, move key: str, kind: JoinKind) -> Query from {} {
-    let join = spark.connect.Join {
-        left: .Some(std.Box.new(left.relation)),
-        right: .Some(std.Box.new(right.relation)),
-        join_type: match kind { .Inner => .Inner, .Left => .LeftOuter },
-        using_columns: [key],
+/// Name a query, so that its columns can be told apart after a join: a column `id` of
+/// `orders.alias("o")` is `o.id`. The name replaces any given before it.
+pub fn Query.alias(move q: Query, move name: str) -> Query from {} {
+    Query {
+        sensitive: q.sensitive,
+        relation: spark.connect.Relation { rel_type: .Some(.SubqueryAlias(std.Box.new(spark.connect.SubqueryAlias {
+            input: .Some(std.Box.new(q.relation)),
+            alias: name,
+        }))) },
     }
+}
+
+/// Match rows by equality on one column that both sides have. Null keys do not match.
+/// The key appears once in the result. Use `join_on` when the names differ.
+pub fn Query.join(move left: Query, move right: Query, move key: str, kind: JoinKind) -> Query from {} {
+    join_plan(move left, move right, spark.connect.Join { join_type: join_type(kind), using_columns: [key] })
+}
+
+/// Match rows by a condition. Give both sides a name with `alias` and use it in the
+/// condition. All columns of both sides stay in the result, also the keys.
+pub fn Query.join_on(move left: Query, move right: Query, move on: Predicate, kind: JoinKind) -> Query from {} {
+    join_plan(move left, move right, spark.connect.Join {
+        join_type: join_type(kind),
+        join_condition: .Some(on.expr.inner),
+    })
+}
+
+/// Pair every left row with every right row. 1,000 rows on each side give 1,000,000.
+pub fn Query.cross_join(move left: Query, move right: Query) -> Query from {} {
+    join_plan(move left, move right, spark.connect.Join { join_type: .Cross })
+}
+
+priv fn join_type(kind: JoinKind) -> spark.connect.Join_JoinType from {} {
+    match kind { .Inner => .Inner, .Left => .LeftOuter, .Right => .RightOuter, .Full => .FullOuter }
+}
+
+priv fn join_plan(move left: Query, move right: Query, move join: spark.connect.Join) -> Query from {} {
+    join.left = .Some(std.Box.new(left.relation))
+    join.right = .Some(std.Box.new(right.relation))
     Query {
         sensitive: left.sensitive || right.sensitive,
         relation: spark.connect.Relation { rel_type: .Some(.Join(std.Box.new(move join))) },

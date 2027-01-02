@@ -9,7 +9,7 @@ test "named table preserves identifier quoting and stays a batch read" {
 }
 
 test "shared key joins encode one using column and no condition" {
-    for kind in [JoinKind.Inner, JoinKind.Left] {
+    for kind in [JoinKind.Inner, JoinKind.Left, JoinKind.Right, JoinKind.Full] {
         let q = table("orders").join(table("accounts"), "account", kind)
         let bytes = q.relation.encode()
         let plan = spark.connect.Relation.decode(bytes.view_of(), proto.Options {})?
@@ -22,8 +22,30 @@ test "shared key joins encode one using column and no condition" {
         match kind {
             .Inner => { assert j.view().join_type is .Inner },
             .Left => { assert j.view().join_type is .LeftOuter },
+            .Right => { assert j.view().join_type is .RightOuter },
+            .Full => { assert j.view().join_type is .FullOuter },
         }
     }
+}
+
+test "a join on a condition names both sides and keeps bound values private" {
+    let on = column<i64>("o.customer_id").equal_to(column<i64>("c.id"))
+    let orders = bound("SELECT ? AS customer_id", [.Long(7)])?.alias("o")
+    let q = orders.join_on(table("customers").alias("c"), on, .Right)
+    assert q.sensitive
+    let .Some(.Join(j)) = q.relation.rel_type else { assert false; return }
+    assert j.view().join_type is .RightOuter && j.view().using_columns.is_empty()
+    assert j.view().join_condition is .Some(_)
+    let .Some(left) = j.view().left else { assert false; return }
+    let .Some(.SubqueryAlias(a)) = left.view().rel_type else { assert false; return }
+    assert a.view().alias == "o" && a.view().input is .Some(_)
+}
+
+test "only cross_join pairs every row, without a key or a condition" {
+    let q = table("sizes").cross_join(table("colors"))
+    let .Some(.Join(j)) = q.relation.rel_type else { assert false; return }
+    assert j.view().join_type is .Cross && j.view().using_columns.is_empty()
+    assert j.view().join_condition is .None
 }
 
 test "union appends by position and distinct uses all output columns" {

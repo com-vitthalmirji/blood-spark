@@ -51,6 +51,12 @@
       "scope": "Inner and left joins on one BIGINT key. Duplicate matches survive, null keys do not match, and replacing price keeps its position."
     },
     {
+      "test": "edges.verify_sides",
+      "operations": ["Query.alias", "Query.join_on", "Query.cross_join", "Query.join"],
+      "result": "Matches",
+      "scope": "Inner, left, right and full joins on a condition and on a shared key, plus a cross join. Both sides have an id column, with repeated, null and unmatched keys and an empty right side. Also a self join, and a bare name that both sides have."
+    },
+    {
       "test": "edges.verify_overflow",
       "operations": ["TypedExpr.plus", "TypedExpr.minus", "TypedExpr.multiply", "TypedExpr.sum", "Query.scalar"],
       "result": "Matches",

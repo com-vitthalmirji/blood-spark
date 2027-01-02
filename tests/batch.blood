@@ -344,6 +344,7 @@ pub fn main() -> u8 {
                 verify_errors(mut c)?
                 verify_writes(mut c)?
                 verify_counts(mut c)?
+                verify_sides(mut c)?
                 verify(mut c)?
                 0u8
             }?

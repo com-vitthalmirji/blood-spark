@@ -22,7 +22,7 @@ it again each time you collect. `FROM` at the start is refused for the same reas
 | Step | Calls |
 | --- | --- |
 | Start | `table`, `bound`, `query`, `values`, `values_str`, `values_csv`, `read`, `read_csv`, `read_csv_checked`, `read_parquet`, `read_text` |
-| Shape | `join`, `union`, `union_by_name`, `distinct`, `with_column`, `select`, `filter`, `filter_expr`, `limit`, `group_by`, `agg_expr`, `agg`, `order_by` |
+| Shape | `alias`, `join`, `join_on`, `cross_join`, `union`, `union_by_name`, `distinct`, `with_column`, `select`, `filter`, `filter_expr`, `limit`, `group_by`, `agg_expr`, `agg`, `order_by` |
 | Expressions | `column`, `literal_column`, `col`, `explode`, `split`, `.equal_to`, `.not_equal_to`, `.lt`, `.le`, `.gt`, `.ge`, `.alias`, `.desc`, `.asc`, `lit`, `lit_i64`, `lit_str` |
 | Run | `schema`, `write(...).save`, `collect_projected`, `collect_into`, `collect_checked`, `collect`, `collect_batches`, `collect_as`, `scalar`, `count`, `is_empty` |
 
@@ -406,7 +406,7 @@ summing order amounts.
 | 1, 1, 2, null | 1, 1, null | `.Left` | 1, 1, 1, 1, 2, null |
 
 Null keys never match. A left join keeps unmatched rows with nulls on the
-right. Use `Option<T>` for those fields. To distinguish an unmatched row from
+right. `.Right` keeps the unmatched rows of the right side, and `.Full` keeps those of both. Use `Option<T>` for those fields. To distinguish an unmatched row from
 a matched row with a missing value, keep a right-side field that is always
 present on a match.
 
@@ -415,6 +415,32 @@ at execution. Rename overlapping non-key fields first so a checked read can
 identify each field. An application can [keep customer and order IDs distinct](#which-shops-sold-the-most-units-to-customer-7)
 when filtering. The join key itself is a name, so verify that both sides
 identify the same entity.
+
+## Join on columns with different names
+
+Orders have a `customer_id` and customers have an `id`. Give each side a short name, and use
+it to say which column you mean:
+
+```blood
+let on = spark.column<i64>("o.customer_id").equal_to(spark.column<i64>("c.id"))
+let sales = spark.table("orders").alias("o")
+    .join_on(spark.table("customers").alias("c"), on, .Left)
+    .select(["o.id AS order_id", "c.id AS customer_id", "c.name"])
+```
+
+All columns of both sides stay in the result, also both keys. If both sides have an `id`, a
+bare `id` fails with `AMBIGUOUS_REFERENCE`, so select the columns you need and name them. The
+short names work until you select or group, because those steps make a new result.
+
+Comparing an `i64` column with a `str` column does not compile. The types are the ones you
+declare, so Spark still checks the real columns. Use `.and` for a second key. A query can also
+join itself, with a different name on each side.
+
+Blood does not check that the condition uses both sides. If it compares two columns of the
+same side, each matching row is paired with every row of the other.
+
+`cross_join` pairs every row with every row and takes no condition. Two sides of 1,000 rows
+give 1,000,000.
 
 ## Save a batch and preview two rows
 

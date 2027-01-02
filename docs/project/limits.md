@@ -19,7 +19,7 @@ This page lists the boundaries that matter when deciding whether to rely on it.
 | Local data | Literals and `LocalRelation` through `values`, `values_str` and `values_csv`. |
 | File reads | `Relation.Read.DataSource` through `read`, `read_csv`, `read_parquet` and `read_text`. Spark opens the path. |
 | Expressions | Typed `Expr` for `col`, `explode`, `split`, `.alias`, `.desc`, `.asc`, plus typed comparisons that build a `Predicate`. |
-| Batch | [Tables, positional and name-based union, distinct, inner and left joins on one key, integer arithmetic, null checks and path writes](/guide/queries#save-a-batch-and-preview-two-rows). |
+| Batch | [Tables, positional and name-based union, distinct, inner, left, right, full and cross joins, integer arithmetic, null checks and path writes](/guide/queries#save-a-batch-and-preview-two-rows). |
 | Contracts | Positional parameters, schema analysis and checked BIGINT, STRING, BOOLEAN, DOUBLE, [DECIMAL](/guide/queries#read-an-exact-decimal) and [temporal fields](/guide/queries#read-dates-and-timestamps). |
 
 Still pending are window functions, catalog administration, streaming, ML, pipelines

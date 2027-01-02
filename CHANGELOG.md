@@ -25,6 +25,8 @@ The API may change before 1.0.0.
 
 ### Added
 
+- `Query.join_on` joins on columns with different names, using the names given with
+  `Query.alias`. `JoinKind` has `Right` and `Full`, and `Query.cross_join` pairs all rows.
 - `Query.count` and `Query.is_empty`, which are not limited to 100 rows.
 - `QueryError` with Spark's error class and SQLSTATE, and `QueryError.kind` for common errors.
 - `Client.within`, a time limit for everything in a block. The session stays usable after it.

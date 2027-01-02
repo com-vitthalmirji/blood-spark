@@ -19,7 +19,7 @@ pub fn verify_replacement(mut c: spark.Client)
     let orders = "SELECT * FROM VALUES (1L,10L,2L),(2L,20L,1L),(NULL,30L,3L) AS t(id,price,units)"
     let fees = "SELECT * FROM VALUES (1L,5L),(1L,3L),(NULL,9L) AS t(id,fee)"
     for kind in [spark.JoinKind.Inner, spark.JoinKind.Left] {
-        let join = match kind { .Inner => "INNER", .Left => "LEFT" }
+        let join = match kind { .Inner => "INNER", .Left => "LEFT", .Right => "RIGHT", .Full => "FULL" }
         let plan = adjusted(spark.query(orders.clone())?, spark.query(fees.clone())?, kind)
         let sql = spark.query("""
 SELECT id, price + fee AS price, units, fee
@@ -44,6 +44,66 @@ ORDER BY id, fee
             if rows != expected { fail spark.Failure.Decode("$join join replaced price") }
         }
     }
+}
+
+@derive(Eq, spark.Row)
+priv struct Matched { order_id: Option<i64>, customer_id: Option<i64>, name: Option<str> }
+
+priv fn same_rows(mut c: spark.Client, move plan: spark.Query, move sql: str, count: u64, label: str)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let reference = spark.query("SELECT * FROM ($sql) ORDER BY order_id, customer_id, name")?
+    let rows = plan.order_by([spark.col("order_id"), spark.col("customer_id"), spark.col("name")]).collect_into<Matched>(mut c)?
+    if rows.len() != count { fail spark.Failure.Decode("$label expected $count rows, found ${rows.len()}") }
+    if rows != reference.collect_into<Matched>(mut c)? { fail spark.Failure.Decode("$label differs from SQL") }
+}
+
+// Both sides have an id. Keys repeat, are null and miss their match on either side.
+pub fn verify_sides(mut c: spark.Client)
+    needs { std.sys.Net, std.sys.Poll, std.sys.Clock } fails { spark.Failure } {
+    let orders = "SELECT * FROM VALUES (1L,10L),(2L,10L),(3L,99L),(4L,NULL) AS t(id,customer_id)"
+    let all = "SELECT * FROM VALUES (10L,'Ana'),(10L,'Bo'),(20L,'Cy'),(NULL,'Di') AS t(id,name)"
+    let fields: Vec<str> = ["o.id AS order_id", "c.id AS customer_id", "c.name"]
+    let cases: Vec<(spark.JoinKind, str, u64, u64)> = [
+        (.Inner, "INNER", 4, 0), (.Left, "LEFT", 6, 4), (.Right, "RIGHT", 6, 0), (.Full, "FULL", 8, 4),
+    ]
+    for (kind, word, matched, alone) in move cases {
+        let empty = "SELECT * FROM ($all) WHERE false"
+        let sources = [(all.clone(), matched), (empty, alone)]
+        for (customers, count) in move sources {
+            let on = spark.column<i64>("o.customer_id").equal_to(spark.column<i64>("c.id"))
+            let plan = spark.query(orders.clone())?.alias("o")
+                .join_on(spark.query(customers.clone())?.alias("c"), on, kind)
+                .select(fields.clone())
+            let sql = "SELECT o.id AS order_id, c.id AS customer_id, c.name FROM ($orders) o $word JOIN ($customers) c ON o.customer_id = c.id"
+            spark.check_semantics(mut c, plan, spark.query(sql.clone())?, true, "$word join on a condition")?
+            same_rows(mut c, plan, sql, count, word)?
+        }
+        // The shared key comes from the side that has the row.
+        let shared = spark.query("SELECT customer_id AS id, id AS order_id FROM ($orders)")?
+            .join(spark.query(all.clone())?, "id", kind)
+            .select(["order_id", "id AS customer_id", "name"])
+        same_rows(mut c, shared, "SELECT order_id, id AS customer_id, name FROM (SELECT customer_id AS id, id AS order_id FROM ($orders)) $word JOIN ($all) USING (id)", matched, "$word join on a shared key")?
+    }
+    let pairs = spark.query(orders.clone())?.alias("o").cross_join(spark.query(all.clone())?.alias("c")).select(fields.clone())
+    same_rows(mut c, pairs, "SELECT o.id AS order_id, c.id AS customer_id, c.name FROM ($orders) o CROSS JOIN ($all) c", 16, "cross join")?
+
+    // The same query on both sides, and then a joined query named again.
+    let people = spark.query("SELECT * FROM VALUES (1L,2L,'Ana'),(2L,NULL,'Bo'),(3L,2L,'Cy') AS t(id,boss_id,name)")?
+    let on = spark.column<i64>("worker.boss_id").equal_to(spark.column<i64>("boss.id"))
+    let teams = people.clone().alias("worker").join_on(people.clone().alias("boss"), on, .Inner)
+        .select(["worker.id AS worker_id", "boss.id AS boss_id"]).alias("team")
+    let again = spark.column<i64>("team.boss_id").equal_to(spark.column<i64>("p.id"))
+        .and(spark.column<i64>("team.worker_id").gt(spark.lit(1i64)))
+    let named = teams.join_on(people.alias("p"), again, .Inner).select(["worker_id AS order_id", "p.id AS customer_id", "p.name"])
+    let rows = named.collect_into<Matched>(mut c)?
+    if rows != [Matched { order_id: .Some(3), customer_id: .Some(2), name: .Some("Bo") }] { fail spark.Failure.Decode("self join") }
+
+    // A bare name that both sides have must fail and not pick one.
+    let on = spark.column<i64>("customer_id").equal_to(spark.column<i64>("id"))
+    let unclear = spark.query(orders)?.alias("o").join_on(spark.query(all)?.alias("c"), on, .Inner)
+    let refused = try { let _ = unclear.count(mut c)?
+        false } catch { spark.Failure.Query(e) => e.error_class is .Some("AMBIGUOUS_REFERENCE"), _ => ? }
+    if !refused { fail spark.Failure.Decode("an unclear column was accepted") }
 }
 
 priv fn overflow(mut c: spark.Client, ansi: bool, move plan: spark.Query, move sql: str, wrapped: i64)
